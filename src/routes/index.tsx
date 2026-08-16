@@ -46,10 +46,10 @@ function HomePage() {
     if (!name.trim()) return;
     setIsCreating(true);
     try {
-      const selected = CURRENCIES.find((c) => c.code === currency) ?? CURRENCIES[0];
+      const selected = CURRENCIES.find((c) => c.code === currency) ?? CURRENCIES[0]!;
       const result = await createPotFn({ data: { name: name.trim(), currency: selected.code, currencySymbol: selected.symbol } });
       toast.success("Jar created!");
-      navigate({ to: "/p/$token", params: { token: result.ownerToken } });
+      navigate({ to: "/p/$token", params: { token: result.token } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create jar");
     } finally {
