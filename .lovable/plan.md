@@ -12,9 +12,10 @@ Setup is three taps, not a wizard:
 2. **Currency** — searchable, remembered after that.
 3. **Done** — you land on the pot with a share link ready to copy.
 
-People are created as you type them. First time you record money out, you type "Cleaner" and it becomes a chip you can tap next time. No add-a-person screen, no roles to assign.
+**People are saved, never retyped.** The pot has a small "People" list you manage in one place (add, rename, remove). When you record an entry you just tap a name — no typing, no risk of "Cleaner" and "cleaner" becoming two different people. If you do type a new name in the moment, it's saved to the list automatically so it's a tap next time. Renaming a person updates them everywhere.
 
-A repeating payment is optional and added later from the pot page: "This repeats — every 2 weeks, $150." If you never set one, the pot is just a running in/out log. If you do set one, the pot starts telling you when the money will run out.
+A repeating payment is optional and added later from the pot page: "This repeats — every 2 weeks, $150, to Cleaner." If you never set one, the pot is just a running in/out log. If you do set one, the pot starts telling you when the money will run out.
+
 
 ## The one screen
 
@@ -40,9 +41,33 @@ A repeating payment is optional and added later from the pot page: "This repeats
 - Adding an entry is a single sheet: amount keypad, who, date (defaults to today), optional note. Two taps for a repeat payment because everything is pre-filled.
 - Tap any row to edit or delete it.
 
-## Sharing
+## People
 
-The pot lives at a secret link. Copy it, send it to whoever's involved, they open it and see the same page — no signup, no app install. Anyone with the link can add entries. The page says so plainly.
+A short list, reachable from the pot's menu. Each person is just a name (optional note like "pays the cleaner"). Add, rename, remove — that's it. A person used in entries can't be deleted by accident; you archive them instead so history stays correct.
+
+## Sharing with permissions
+
+Instead of one all-powerful link, you create links — as many as you want — and each one carries a permission. Making a link is one sheet:
+
+```text
+   Share this pot
+   Who's this for?  [ Sam ]
+
+   They can…
+   ( ) Just look
+   (•) Add and edit entries
+   ( ) Only entries for…   [ Cleaner ×]  [+ person]
+   ( ) Full access (settings, people, sharing)
+
+   [ Create link ]   → copied to clipboard
+```
+
+- **Just look** — read-only. Sees balances and history, no buttons.
+- **Add and edit** — the everyday collaborator.
+- **Only entries for…** — scoped to chosen people, e.g. your son can only log the cleaner's payments and can't touch anything else.
+- **Full access** — same as you.
+
+Existing links are listed with their label and permission, and can be changed or revoked at any time. Revoking takes effect immediately.
 
 ## Design
 
@@ -51,13 +76,15 @@ Minimal and quiet, like a well-made receipt. Warm off-white background, near-bla
 ## Technical notes
 
 - Lovable Cloud for storage.
-- Two tables: `pots` (name, currency, share token, optional repeat rule) and `entries` (pot_id, direction, amount, person name, date, note).
-- People are just distinct names on entries — no separate table, no join, nothing to manage.
-- Access by unguessable share token; row policies require a matching token, tokens are never listable.
-- Balance, "covers N more payments", top-up amount, and owed total are all derived in the client from entries plus the optional repeat rule.
+- Tables: `pots` (name, currency, optional repeat rule), `people` (pot_id, name, archived), `entries` (pot_id, direction, amount, person_id, date, note), `share_links` (pot_id, token, label, role, allowed person ids, revoked).
+- Entries reference `person_id`, so renaming a person is a single update.
+- Every read and write goes through server functions that take the share token, resolve the link, and enforce its permission server-side — the token, not the UI, decides what's allowed. A scoped link's writes are rejected unless the entry's person is in its allowed list. Direct table access from the browser stays closed.
+- Tokens are long and random, stored hashed, never listable, and revocation is a flag checked on every request.
+- Balance, "covers N more payments", top-up amount, and owed total are derived from entries plus the optional repeat rule.
 - Amounts stored as integer minor units.
-- Routes: `/` (create a pot + one-line explainer) and `/p/$token` (the pot).
+- Routes: `/` (create a pot) and `/p/$token` (the pot, rendered according to that token's permission).
 
 ## Tradeoff
 
-Anyone with the link can edit. That's the price of no-login sharing, and it's the right call for a two-person family ledger. Accounts and view-only links can be layered on later without changing the data model.
+Anyone holding a link has whatever access that link grants — no accounts, no identity checks. That's the point: instant sharing with no signup. Revoking a link is the way to remove someone.
+
