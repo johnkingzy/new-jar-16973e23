@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import crypto from "crypto";
 
 export type ShareRole = "viewer" | "editor" | "scoped_editor" | "owner";
 export type EntryDirection = "in" | "out";
