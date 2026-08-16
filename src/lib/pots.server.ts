@@ -64,12 +64,10 @@ function getAdminClient() {
 }
 
 export function hashToken(token: string): string {
-  const crypto = require("crypto");
   return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 export function generateToken(): string {
-  const crypto = require("crypto");
   return crypto.randomBytes(32).toString("base64url");
 }
 
