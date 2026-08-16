@@ -102,7 +102,7 @@ function PotPage() {
   const updatePotSettingsFn = useServerFn(updatePotSettings);
 
   const createEntryMutation = useMutation({
-    mutationFn: (values: { direction: "in" | "out"; amount: number; personId: string; entryDate: string; note?: string }) =>
+    mutationFn: (values: { direction: "in" | "out"; amount: number; personId: string; entryDate: string; note?: string | undefined }) =>
       createEntryFn({ data: { token, ...values } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
@@ -113,7 +113,7 @@ function PotPage() {
   });
 
   const updateEntryMutation = useMutation({
-    mutationFn: (values: { id: string; direction?: "in" | "out"; amount?: number; personId?: string; entryDate?: string; note?: string }) =>
+    mutationFn: (values: { id: string; direction?: "in" | "out" | undefined; amount?: number | undefined; personId?: string | undefined; entryDate?: string | undefined; note?: string | undefined }) =>
       updateEntryFn({ data: { token, entryId: values.id, ...values } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
@@ -218,7 +218,7 @@ function PotPage() {
             New jar
           </Link>
           <div className="rounded-full glass px-3 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            {role}
+            {permission}
           </div>
         </div>
 
@@ -534,7 +534,7 @@ function EntryRow({
   );
 }
 
-function PeopleManager({ people, onSave }: { people: Person[]; onSave: (p: { id?: string; name: string; note?: string; archived?: boolean }) => void }) {
+function PeopleManager({ people, onSave }: { people: Person[]; onSave: (p: { id?: string | undefined; name: string; note?: string | undefined; archived?: boolean | undefined }) => void }) {
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
 
@@ -581,7 +581,7 @@ function ShareManager({
   links: { id: string; label: string | null; role: ShareRole; allowed_person_ids: string[]; revoked: boolean }[];
   people: Person[];
   potToken: string;
-  onCreate: (l: { label: string; role: ShareRole; allowedPersonIds?: string[] }) => void;
+  onCreate: (l: { label: string; role: ShareRole; allowedPersonIds?: string[] | undefined }) => void;
   onRevoke: (id: string) => void;
 }) {
   const [label, setLabel] = useState("");

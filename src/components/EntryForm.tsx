@@ -17,8 +17,8 @@ interface EntryFormProps {
     note?: string | undefined;
   }) => void;
   onCancel?: () => void;
-  submitLabel?: string;
-  defaultDirection?: "in" | "out";
+  submitLabel?: string | undefined;
+  defaultDirection?: "in" | "out" | undefined;
 }
 
 export function EntryForm({
