@@ -12,9 +12,10 @@ Setup is three taps, not a wizard:
 2. **Currency** — searchable, remembered after that.
 3. **Done** — you land on the pot with a share link ready to copy.
 
-People are created as you type them. First time you record money out, you type "Cleaner" and it becomes a chip you can tap next time. No add-a-person screen, no roles to assign.
+**People are saved, never retyped.** The pot has a small "People" list you manage in one place (add, rename, remove). When you record an entry you just tap a name — no typing, no risk of "Cleaner" and "cleaner" becoming two different people. If you do type a new name in the moment, it's saved to the list automatically so it's a tap next time. Renaming a person updates them everywhere.
 
-A repeating payment is optional and added later from the pot page: "This repeats — every 2 weeks, $150." If you never set one, the pot is just a running in/out log. If you do set one, the pot starts telling you when the money will run out.
+A repeating payment is optional and added later from the pot page: "This repeats — every 2 weeks, $150, to Cleaner." If you never set one, the pot is just a running in/out log. If you do set one, the pot starts telling you when the money will run out.
+
 
 ## The one screen
 
