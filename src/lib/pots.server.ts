@@ -356,11 +356,11 @@ export async function revokeShareLink(token: string, linkId: string) {
 export async function updatePotSettings(
   token: string,
   input: {
-    name?: string;
-    repeatAmount?: number | null;
-    repeatIntervalDays?: number | null;
-    repeatStartDate?: string | null;
-    repeatPersonId?: string | null;
+    name?: string | undefined;
+    repeatAmount?: number | null | undefined;
+    repeatIntervalDays?: number | null | undefined;
+    repeatStartDate?: string | null | undefined;
+    repeatPersonId?: string | null | undefined;
   },
 ) {
   const resolved = await resolveLink(token);
