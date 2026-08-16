@@ -133,7 +133,7 @@ function PotPage() {
   });
 
   const upsertPersonMutation = useMutation({
-    mutationFn: (values: { id?: string; name: string; note?: string; archived?: boolean }) =>
+    mutationFn: (values: { id?: string | undefined; name: string; note?: string | undefined; archived?: boolean | undefined }) =>
       upsertPersonFn({ data: { token, ...values } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
@@ -143,7 +143,7 @@ function PotPage() {
   });
 
   const createShareLinkMutation = useMutation({
-    mutationFn: (values: { label: string; role: ShareRole; allowedPersonIds?: string[] }) =>
+    mutationFn: (values: { label: string; role: ShareRole; allowedPersonIds?: string[] | undefined }) =>
       createShareLinkFn({ data: { token, ...values } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
