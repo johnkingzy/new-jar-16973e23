@@ -71,7 +71,8 @@ Existing links are listed with their label and permission, and can be changed or
 
 ## Design
 
-Minimal and quiet, like a well-made receipt. Warm off-white background, near-black text, one green tint for money in and one muted red for money out — no other color. Large tabular numbers, generous whitespace, no cards-within-cards, no icons except the two action buttons. Mobile-first; it should feel like a native note-taking app, not a dashboard.
+Playful, colorful, and minimal — a digital money jar, not a spreadsheet. The whole experience is built around a single, oversized jar that fills and empties as money moves in and out. Big, friendly buttons float on a soft glassmorphism surface. Color shifts with state: fresh greens and sunny yellows when funded, warm amber when running low, a gentle coral pulse when you owe money. Motion is everywhere but never loud: coins drop in with a satisfying plink, the liquid level rises and falls with a springy wobble, numbers tick over, and the jar lets out a tiny celebratory shimmer when a top-up covers the next payment. It should feel like a toy you trust — the kind of first interaction that makes someone smile and say "oh, that's nice."
+
 
 ## Technical notes
 
