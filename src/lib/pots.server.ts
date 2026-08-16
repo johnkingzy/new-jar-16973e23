@@ -188,7 +188,7 @@ export async function createEntry(
     amount: number;
     personId: string;
     entryDate: string;
-    note?: string;
+    note?: string | undefined;
   },
 ) {
   const resolved = await resolveLink(token);
