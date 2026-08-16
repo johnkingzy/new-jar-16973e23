@@ -222,11 +222,11 @@ export async function updateEntry(
   token: string,
   entryId: string,
   input: {
-    direction?: EntryDirection;
-    amount?: number;
-    personId?: string;
-    entryDate?: string;
-    note?: string;
+    direction?: EntryDirection | undefined;
+    amount?: number | undefined;
+    personId?: string | undefined;
+    entryDate?: string | undefined;
+    note?: string | undefined;
   },
 ) {
   const resolved = await resolveLink(token);
