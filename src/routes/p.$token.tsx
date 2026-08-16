@@ -197,7 +197,7 @@ function PotPage() {
     );
   }
 
-  const { pot, people, entries, links, role } = data;
+  const { pot, people, entries, links, permission } = data;
   const totalIn = entries.filter((e) => e.direction === "in").reduce((sum, e) => sum + e.amount, 0);
   const totalOut = entries.filter((e) => e.direction === "out").reduce((sum, e) => sum + e.amount, 0);
   const balance = totalIn - totalOut;
@@ -205,8 +205,8 @@ function PotPage() {
   const projection = useProjection(balance, pot.repeat_amount, pot.repeat_interval_days, pot.repeat_start_date);
   const status = computeStatus(balance, projection);
 
-  const canEdit = role === "owner" || role === "editor" || role === "scoped_editor";
-  const isOwner = role === "owner";
+  const canEdit = permission === "owner" || permission === "editor" || permission === "scoped_editor";
+  const isOwner = permission === "owner";
 
   return (
     <div className="surface-playful min-h-screen">
