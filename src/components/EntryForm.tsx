@@ -14,7 +14,7 @@ interface EntryFormProps {
     amount: number;
     personId: string;
     entryDate: string;
-    note?: string;
+    note?: string | undefined;
   }) => void;
   onCancel?: () => void;
   submitLabel?: string;
