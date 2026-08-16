@@ -1,40 +1,63 @@
-# Shared Fund Flow Ledger
+# Shared Money Pot
 
-A flexible, shareable tracker for money flowing from one funder, through a middleman, out to a recipient on a recurring schedule. Works for any fund flow, not just a cleaner.
+One shared page that answers three questions at a glance: how much went in, how much went out, and what's left. Nothing else on screen unless you ask for it.
 
-## How it works
+## The simpler idea
 
-1. **Setup wizard** (the first screen) — anyone can create a flow in under a minute:
-   - Name the flow (e.g. "Cleaner payments")
-   - Label the three roles: funder ("Me"), holder ("My son"), recipient ("Cleaner")
-   - Currency (searchable list of world currencies, symbol + code)
-   - Payout rule: fixed amount + frequency (weekly / bi-weekly / monthly / custom days) + start date, **or** "manual, no schedule"
-   - Whether each scheduled payout must be confirmed as paid, or is assumed automatic
-2. **Shareable link** — creating a flow returns a secret URL (long random token). Anyone with the link can view and add entries; no login. The link is shown with a copy button and a warning to keep it private.
-3. **Ledger page** — the shared workspace at that link:
-   - Balance header: total sent in, total paid out, current balance held, and a clear status line — "Funded through Nov 4" or "Shortfall: you owe $X"
-   - "Next payment due" card: date, amount, and how much must be sent before then to cover it
-   - Two quick actions: **Record money in** (amount, date, note) and **Record payout** (pre-filled from schedule, editable)
-   - Upcoming projected payouts list, and a full chronological history of every entry with running balance
-   - Any entry can be edited or deleted
+Drop the fixed funder / holder / recipient roles. There is just **a pot** and **people**. Money goes *in* from someone, money goes *out* to someone. That covers one person tracking their own savings, two people (you and your son), or a whole group splitting a shared fund — same app, no configuration branching.
 
-## The owed / shortfall logic
+Setup is three taps, not a wizard:
 
-Running balance = sum of money in − sum of payouts made. When a scheduled payout falls due and the balance can't cover it, the payout is still recorded as owed to the holder, and the shortfall accumulates across missed periods. The header always answers: how much is owed right now, and how much to send before the next due date to get back to zero.
+1. **Name the pot** — "Cleaner money", "Trip fund", anything.
+2. **Currency** — searchable, remembered after that.
+3. **Done** — you land on the pot with a share link ready to copy.
+
+People are created as you type them. First time you record money out, you type "Cleaner" and it becomes a chip you can tap next time. No add-a-person screen, no roles to assign.
+
+A repeating payment is optional and added later from the pot page: "This repeats — every 2 weeks, $150." If you never set one, the pot is just a running in/out log. If you do set one, the pot starts telling you when the money will run out.
+
+## The one screen
+
+```text
+   Cleaner money
+   ┌───────────────────────────┐
+   │        $340 left          │
+   │   in $1,200 · out $860    │
+   └───────────────────────────┘
+   Covers 2 more payments
+   Top up $110 before Nov 4
+
+   [ + Money in ]  [ − Money out ]
+
+   Nov 1   out  Cleaner    −$150
+   Oct 20  in   Dad       +$400
+   Oct 18  out  Cleaner    −$150
+```
+
+- The big number is the balance. Everything else is quieter.
+- One line of plain English underneath tells you the only thing you need to decide on: keep going, or send more.
+- If the pot goes negative, that line becomes "You owe Sam $110" and grows each time a payment is covered out of pocket.
+- Adding an entry is a single sheet: amount keypad, who, date (defaults to today), optional note. Two taps for a repeat payment because everything is pre-filled.
+- Tap any row to edit or delete it.
+
+## Sharing
+
+The pot lives at a secret link. Copy it, send it to whoever's involved, they open it and see the same page — no signup, no app install. Anyone with the link can add entries. The page says so plainly.
 
 ## Design
 
-Calm financial-ledger feel: warm off-white surface, ink-dark text, a single confident accent for money-in vs a muted tone for money-out, tabular figures for all amounts, generous spacing. Mobile-first — this gets opened on a phone.
+Minimal and quiet, like a well-made receipt. Warm off-white background, near-black text, one green tint for money in and one muted red for money out — no other color. Large tabular numbers, generous whitespace, no cards-within-cards, no icons except the two action buttons. Mobile-first; it should feel like a native note-taking app, not a dashboard.
 
 ## Technical notes
 
-- Enable Lovable Cloud for storage.
-- Tables: `flows` (config: labels, currency, schedule rule, share token) and `entries` (flow_id, direction in/out, amount, date, note).
-- Access is by unguessable share token, not user accounts. Row-level policies allow read/write only when the request supplies a matching token; the token is never listed or enumerable.
-- Balance, projections, shortfall and next-due-date are derived in the client from entries + schedule rule, so no scheduled jobs are needed.
-- Amounts stored as integer minor units to avoid rounding drift.
-- Routes: `/` (setup wizard + short explainer) and `/f/$token` (ledger).
+- Lovable Cloud for storage.
+- Two tables: `pots` (name, currency, share token, optional repeat rule) and `entries` (pot_id, direction, amount, person name, date, note).
+- People are just distinct names on entries — no separate table, no join, nothing to manage.
+- Access by unguessable share token; row policies require a matching token, tokens are never listable.
+- Balance, "covers N more payments", top-up amount, and owed total are all derived in the client from entries plus the optional repeat rule.
+- Amounts stored as integer minor units.
+- Routes: `/` (create a pot + one-line explainer) and `/p/$token` (the pot).
 
-## Security note
+## Tradeoff
 
-Anyone with the link has full access, including editing entries. That is the tradeoff for no-login sharing. If you later want per-person accounts and view-only access for some people, that can be added on top.
+Anyone with the link can edit. That's the price of no-login sharing, and it's the right call for a two-person family ledger. Accounts and view-only links can be layered on later without changing the data model.
