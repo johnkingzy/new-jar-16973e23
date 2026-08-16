@@ -286,7 +286,12 @@ export async function deleteEntry(token: string, entryId: string) {
 
 export async function upsertPerson(
   token: string,
-  input: { id?: string; name: string; note?: string; archived?: boolean },
+  input: {
+    id?: string | undefined;
+    name: string;
+    note?: string | undefined;
+    archived?: boolean | undefined;
+  },
 ) {
   const resolved = await resolveLink(token);
   if (!resolved) throw new Error("Invalid or revoked link");
