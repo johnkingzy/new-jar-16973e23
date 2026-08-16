@@ -32,7 +32,10 @@ export function EntryForm({
   const [direction, setDirection] = useState<"in" | "out">(defaultDirection);
   const [amount, setAmount] = useState("");
   const [personId, setPersonId] = useState(people[0]?.id ?? "");
-  const [entryDate, setEntryDate] = useState(new Date().toISOString().split("T")[0]);
+  const [entryDate, setEntryDate] = useState(() => {
+    const iso = new Date().toISOString();
+    return iso.slice(0, 10);
+  });
   const [note, setNote] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
