@@ -322,7 +322,7 @@ export async function upsertPerson(
 
 export async function createShareLink(
   token: string,
-  input: { label: string; role: ShareRole; allowedPersonIds?: string[] },
+  input: { label: string; role: ShareRole; allowedPersonIds?: string[] | undefined },
 ): Promise<{ token: string }> {
   const resolved = await resolveLink(token);
   if (!resolved) throw new Error("Invalid or revoked link");
