@@ -40,7 +40,14 @@ export function EntryForm({
     const parsed = parseFloat(amount);
     if (!amount || Number.isNaN(parsed) || parsed <= 0) return;
     if (!personId) return;
-    onSubmit({ direction, amount: parsed, personId, entryDate, ...(note ? { note } : {}) });
+    const values: { direction: "in" | "out"; amount: number; personId: string; entryDate: string; note?: string } = {
+      direction,
+      amount: parsed,
+      personId,
+      entryDate,
+    };
+    if (note.trim()) values.note = note.trim();
+    onSubmit(values);
     setAmount("");
     setNote("");
   };
