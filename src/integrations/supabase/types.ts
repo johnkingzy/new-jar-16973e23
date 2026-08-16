@@ -14,16 +14,183 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      entries: {
+        Row: {
+          amount: number
+          created_at: string
+          direction: Database["public"]["Enums"]["entry_direction"]
+          entry_date: string
+          id: string
+          note: string | null
+          person_id: string | null
+          pot_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          direction: Database["public"]["Enums"]["entry_direction"]
+          entry_date?: string
+          id?: string
+          note?: string | null
+          person_id?: string | null
+          pot_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          direction?: Database["public"]["Enums"]["entry_direction"]
+          entry_date?: string
+          id?: string
+          note?: string | null
+          person_id?: string | null
+          pot_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entries_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entries_pot_id_fkey"
+            columns: ["pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      people: {
+        Row: {
+          archived: boolean
+          created_at: string
+          id: string
+          name: string
+          note: string | null
+          pot_id: string
+        }
+        Insert: {
+          archived?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          note?: string | null
+          pot_id: string
+        }
+        Update: {
+          archived?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          note?: string | null
+          pot_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "people_pot_id_fkey"
+            columns: ["pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pots: {
+        Row: {
+          created_at: string
+          currency: string
+          currency_symbol: string
+          id: string
+          name: string
+          repeat_amount: number | null
+          repeat_interval_days: number | null
+          repeat_person_id: string | null
+          repeat_start_date: string | null
+        }
+        Insert: {
+          created_at?: string
+          currency: string
+          currency_symbol: string
+          id?: string
+          name: string
+          repeat_amount?: number | null
+          repeat_interval_days?: number | null
+          repeat_person_id?: string | null
+          repeat_start_date?: string | null
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          currency_symbol?: string
+          id?: string
+          name?: string
+          repeat_amount?: number | null
+          repeat_interval_days?: number | null
+          repeat_person_id?: string | null
+          repeat_start_date?: string | null
+        }
+        Relationships: []
+      }
+      share_links: {
+        Row: {
+          allowed_person_ids: string[] | null
+          created_at: string
+          id: string
+          label: string | null
+          pot_id: string
+          revoked: boolean
+          role: Database["public"]["Enums"]["share_role"]
+          token_hash: string
+        }
+        Insert: {
+          allowed_person_ids?: string[] | null
+          created_at?: string
+          id?: string
+          label?: string | null
+          pot_id: string
+          revoked?: boolean
+          role: Database["public"]["Enums"]["share_role"]
+          token_hash: string
+        }
+        Update: {
+          allowed_person_ids?: string[] | null
+          created_at?: string
+          id?: string
+          label?: string | null
+          pot_id?: string
+          revoked?: boolean
+          role?: Database["public"]["Enums"]["share_role"]
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "share_links_pot_id_fkey"
+            columns: ["pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      can_access_pot: {
+        Args: {
+          _pot_id: string
+          _required_role?: Database["public"]["Enums"]["share_role"]
+          _token_hash: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      entry_direction: "in" | "out"
+      share_role: "viewer" | "editor" | "scoped_editor" | "owner"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +317,9 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      entry_direction: ["in", "out"],
+      share_role: ["viewer", "editor", "scoped_editor", "owner"],
+    },
   },
 } as const
