@@ -214,7 +214,15 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
               maximumFractionDigits: 2,
             })}
           </div>
+          {pendingBalance != null && pendingBalance !== balance && (
+            <div className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-white/70" : "text-muted-foreground"}`}>
+              {currencySymbol}
+              {(pendingBalance / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+              pending {pendingLabel ?? ""}
+            </div>
+          )}
         </motion.div>
+
       </div>
     </div>
   );
