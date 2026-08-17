@@ -159,7 +159,7 @@ export function JarVisualization({ balance, target, status, currencySymbol }: Ja
           <div className="text-sm font-medium text-white/80 drop-shadow-md">Balance</div>
           <div className="number-tabular text-4xl font-black text-white drop-shadow-lg">
             {currencySymbol}
-            {Math.abs(balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {(Math.abs(balance) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
         </motion.div>
       </div>

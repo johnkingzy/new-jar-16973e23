@@ -33,7 +33,7 @@ export const Route = createFileRoute("/p/$token")({
 });
 
 function formatCurrency(symbol: string, value: number) {
-  return `${symbol}${Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${symbol}${(Math.abs(value) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function computeStatus(balance: number, projection: ReturnType<typeof useProjection>) {
@@ -103,7 +103,7 @@ function PotPage() {
 
   const createEntryMutation = useMutation({
     mutationFn: (values: { direction: "in" | "out"; amount: number; personId: string; entryDate: string; note?: string | undefined }) =>
-      createEntryFn({ data: { token, ...values } }),
+      createEntryFn({ data: { token, ...values, amount: Math.round(values.amount * 100) } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       setShowEntryForm(false);
@@ -114,7 +114,14 @@ function PotPage() {
 
   const updateEntryMutation = useMutation({
     mutationFn: (values: { id: string; direction?: "in" | "out" | undefined; amount?: number | undefined; personId?: string | undefined; entryDate?: string | undefined; note?: string | undefined }) =>
-      updateEntryFn({ data: { token, entryId: values.id, ...values } }),
+      updateEntryFn({
+        data: {
+          token,
+          entryId: values.id,
+          ...values,
+          ...(values.amount !== undefined ? { amount: Math.round(values.amount * 100) } : {}),
+        },
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       setEditingEntryId(null);
@@ -689,7 +696,7 @@ function SettingsForm({
 }) {
   const [name, setName] = useState(pot.name);
   const [enabled, setEnabled] = useState(!!pot.repeat_amount && !!pot.repeat_interval_days && !!pot.repeat_start_date);
-  const [repeatAmount, setRepeatAmount] = useState(pot.repeat_amount?.toString() ?? "");
+  const [repeatAmount, setRepeatAmount] = useState(pot.repeat_amount != null ? (pot.repeat_amount / 100).toString() : "");
   const [repeatIntervalDays, setRepeatIntervalDays] = useState(pot.repeat_interval_days?.toString() ?? "14");
   const [repeatStartDate, setRepeatStartDate] = useState(pot.repeat_start_date ?? new Date().toISOString().split("T")[0]);
   const [repeatPersonId, setRepeatPersonId] = useState(pot.repeat_person_id ?? "");
@@ -745,7 +752,7 @@ function SettingsForm({
         onClick={() =>
           onSave({
             name,
-            repeatAmount: enabled ? (repeatAmount ? parseFloat(repeatAmount) : null) : null,
+            repeatAmount: enabled ? (repeatAmount ? Math.round(parseFloat(repeatAmount) * 100) : null) : null,
             repeatIntervalDays: enabled ? (repeatIntervalDays ? parseInt(repeatIntervalDays) : null) : null,
             repeatStartDate: enabled ? repeatStartDate || null : null,
             repeatPersonId: enabled ? repeatPersonId || null : null,
