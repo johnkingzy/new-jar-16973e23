@@ -151,18 +151,20 @@
   --input: oklch(1 0 0 / 16%);
   --ring: oklch(0.72 0.14 185 / 60%);
 
-  --jar-fill: oklch(0.65 0.16 145 / 70%);
-  --jar-stroke: oklch(0.7 0.08 200 / 35%);
-  --coin: oklch(0.78 0.16 80);
-  --coin-shadow: oklch(0.5 0.08 80 / 30%);
-  --money-in: oklch(0.72 0.16 145);
-  --money-out: oklch(0.68 0.18 25);
+  --jar-fill: oklch(0.85 0.16 100);
+  --jar-fill-2: oklch(0.78 0.15 160);
+  --jar-stroke: oklch(0.8 0.05 190 / 30%);
+  --coin: oklch(0.84 0.16 92);
+  --coin-shadow: oklch(0.6 0.1 78 / 45%);
+  --money-in: oklch(0.78 0.15 160);
+  --money-out: oklch(0.72 0.16 30);
   --glass: oklch(1 0 0 / 10%);
   --glass-border: oklch(1 0 0 / 20%);
   --glass-highlight: oklch(1 0 0 / 40%);
-  --state-funded: oklch(0.72 0.16 145);
-  --state-low: oklch(0.78 0.14 75);
-  --state-owe: oklch(0.68 0.18 25);
+  --state-funded: oklch(0.8 0.15 155);
+  --state-low: oklch(0.86 0.16 95);
+  --state-owe: oklch(0.72 0.16 28);
+
 }
 
 @layer base {
