@@ -234,7 +234,7 @@ export async function updateEntry(
 
   const supabase = getAdminClient();
 
-  const { data: existing } = await supabase.from("entries").select("*").eq("id", entryId).single();
+  const { data: existing } = await supabase.from("entries").select("*").eq("id", entryId).maybeSingle();
   if (!existing || existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
 
   if (
@@ -269,8 +269,10 @@ export async function deleteEntry(token: string, entryId: string) {
 
   const supabase = getAdminClient();
 
-  const { data: existing } = await supabase.from("entries").select("*").eq("id", entryId).single();
-  if (!existing || existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
+  const { data: existing } = await supabase.from("entries").select("*").eq("id", entryId).maybeSingle();
+  // Already gone (e.g. double-click or stale list): treat as success.
+  if (!existing) return { ok: true };
+  if (existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
 
   if (
     resolved.link.role === "scoped_editor" &&
@@ -281,6 +283,7 @@ export async function deleteEntry(token: string, entryId: string) {
 
   const { error } = await supabase.from("entries").delete().eq("id", entryId);
   if (error) throw new Error("Failed to delete entry");
+  return { ok: true };
 }
 
 export async function upsertPerson(
