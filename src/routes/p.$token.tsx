@@ -3,10 +3,24 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Settings, Share2, Users, ArrowLeft, Trash2, Pencil, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  Plus,
+  Minus,
+  Settings,
+  Share2,
+  Users,
+  ArrowLeft,
+  Trash2,
+  Pencil,
+  Clock,
+  Check,
+  Copy,
+  Eye,
+  PencilLine,
+  UserCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +29,16 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { JarVisualization } from "@/components/JarVisualization";
 import { EntryForm } from "@/components/EntryForm";
-import { getPotData, createEntry, updateEntry, deleteEntry, upsertPerson, createShareLink, revokeShareLink, updatePotSettings } from "@/lib/pots.functions";
+import {
+  getPotData,
+  createEntry,
+  updateEntry,
+  deleteEntry,
+  upsertPerson,
+  createShareLink,
+  revokeShareLink,
+  updatePotSettings,
+} from "@/lib/pots.functions";
 import type { Person, ShareRole } from "@/lib/pots.server";
 
 export const Route = createFileRoute("/p/$token")({
@@ -32,8 +55,27 @@ export const Route = createFileRoute("/p/$token")({
   component: PotPage,
 });
 
+type EntryRecord = {
+  id: string;
+  direction: "in" | "out";
+  amount: number;
+  person_id: string | null;
+  entry_date: string;
+  note: string | null;
+};
+
 function formatCurrency(symbol: string, value: number) {
   return `${symbol}${(Math.abs(value) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function todayISO() {
+  return new Date().toISOString().split("T")[0] ?? "";
+}
+
+function formatDay(dateStr: string) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function computeStatus(balance: number, projection: ReturnType<typeof useProjection>) {
@@ -89,9 +131,10 @@ function PotPage() {
     queryFn: () => fetchPot({ data: { token } }),
   });
 
-  const [showEntryForm, setShowEntryForm] = useState(false);
+  const [entrySheet, setEntrySheet] = useState<null | "in" | "out">(null);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
-  const [expandedSections, setExpandedSections] = useState({ ledger: true, people: false, share: false, settings: false });
+  const [manageTab, setManageTab] = useState<"people" | "share" | "settings">("share");
+  const [manageOpen, setManageOpen] = useState(false);
 
   const createEntryFn = useServerFn(createEntry);
   const updateEntryFn = useServerFn(updateEntry);
@@ -106,7 +149,7 @@ function PotPage() {
       createEntryFn({ data: { token, ...values, amount: Math.round(values.amount * 100) } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
-      setShowEntryForm(false);
+      setEntrySheet(null);
       toast.success("Entry added");
     },
     onError: (err: Error) => toast.error(err.message),
@@ -180,7 +223,7 @@ function PotPage() {
 
   if (isLoading) {
     return (
-      <div className="surface-playful min-h-screen p-6 flex items-center justify-center">
+      <div className="surface-playful flex min-h-screen items-center justify-center p-6">
         <div className="glass rounded-3xl p-8 text-center">
           <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           <p className="text-lg font-semibold text-muted-foreground">Loading your jar...</p>
@@ -191,10 +234,10 @@ function PotPage() {
 
   if (error || !data) {
     return (
-      <div className="surface-playful min-h-screen p-6 flex items-center justify-center">
-        <div className="glass rounded-3xl p-8 text-center max-w-md">
-          <h1 className="text-2xl font-black mb-2">Oops</h1>
-          <p className="text-muted-foreground mb-6">{error?.message ?? "This link doesn't seem to work."}</p>
+      <div className="surface-playful flex min-h-screen items-center justify-center p-6">
+        <div className="glass max-w-md rounded-3xl p-8 text-center">
+          <h1 className="mb-2 text-2xl font-black">Oops</h1>
+          <p className="mb-6 text-muted-foreground">{error?.message ?? "This link doesn't seem to work."}</p>
           <Link to="/" className="btn-jar">
             <ArrowLeft className="h-5 w-5" />
             Make a new jar
@@ -205,9 +248,19 @@ function PotPage() {
   }
 
   const { pot, people, entries, links, permission } = data;
-  const totalIn = entries.filter((e) => e.direction === "in").reduce((sum, e) => sum + e.amount, 0);
-  const totalOut = entries.filter((e) => e.direction === "out").reduce((sum, e) => sum + e.amount, 0);
+
+  const today = todayISO();
+  const settled = (entries as EntryRecord[]).filter((e) => e.entry_date <= today);
+  const upcoming = (entries as EntryRecord[])
+    .filter((e) => e.entry_date > today)
+    .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+
+  const totalIn = settled.filter((e) => e.direction === "in").reduce((sum, e) => sum + e.amount, 0);
+  const totalOut = settled.filter((e) => e.direction === "out").reduce((sum, e) => sum + e.amount, 0);
   const balance = totalIn - totalOut;
+  const upcomingNet = upcoming.reduce((sum, e) => sum + (e.direction === "in" ? e.amount : -e.amount), 0);
+  const projectedBalance = balance + upcomingNet;
+  const nextUpcoming = upcoming[0];
 
   const projection = useProjection(balance, pot.repeat_amount, pot.repeat_interval_days, pot.repeat_start_date);
   const status = computeStatus(balance, projection);
@@ -215,149 +268,200 @@ function PotPage() {
   const canEdit = permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const isOwner = permission === "owner";
 
+  const openManage = (tab: "people" | "share" | "settings") => {
+    setManageTab(tab);
+    setManageOpen(true);
+  };
+
   return (
-    <div className="surface-playful min-h-screen">
-      <div className="mx-auto max-w-md px-4 py-6">
-        {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors">
-            <ArrowLeft className="h-4 w-4" />
-            New jar
-          </Link>
-          <div className="rounded-full glass px-3 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            {permission}
+    <div className="surface-playful min-h-screen pb-16">
+      {/* Floating top bar (bento reference) */}
+      <div className="sticky top-0 z-40 px-4 pt-4">
+        <div className="glass-strong mx-auto flex max-w-6xl items-center justify-between rounded-3xl px-5 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-accent text-lg">🏺</div>
+            <div className="min-w-0">
+              <div className="truncate font-display text-base font-bold leading-tight">{pot.name}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {pot.currency} · {permission.replace("_", " ")}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/" className="hidden rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground sm:block">
+              New jar
+            </Link>
+            {isOwner && (
+              <>
+                <Button size="icon" variant="ghost" className="h-10 w-10 rounded-full" onClick={() => openManage("share")}>
+                  <Share2 className="h-5 w-5" />
+                </Button>
+                <Button size="icon" variant="ghost" className="h-10 w-10 rounded-full" onClick={() => openManage("settings")}>
+                  <Settings className="h-5 w-5" />
+                </Button>
+              </>
+            )}
           </div>
         </div>
+      </div>
 
-        {/* Title */}
-        <motion.h1
-          initial={{ y: -10, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="mb-2 text-center text-3xl font-black text-gradient"
-        >
-          {pot.name}
-        </motion.h1>
-        <p className="mb-6 text-center text-sm font-medium text-muted-foreground">
-          {pot.currency} · Shared money pot
-        </p>
-
-        {/* Jar */}
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0 }}
+      <div className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-[1fr_1.15fr]">
+        {/* Jar panel */}
+        <motion.section
+          initial={{ scale: 0.96, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 120, damping: 14 }}
-          className="mb-6"
+          transition={{ type: "spring", stiffness: 120, damping: 16 }}
+          className="glass relative overflow-hidden rounded-[2.25rem] p-5"
         >
+          <div className="flex items-start justify-between gap-3">
+            <StatPill label="In" value={formatCurrency(pot.currency_symbol, totalIn)} tone="in" />
+            <StatPill label="Out" value={formatCurrency(pot.currency_symbol, totalOut)} tone="out" />
+          </div>
+
           <JarVisualization
             balance={balance}
             target={projection ? balance + projection.owed : null}
             status={status}
             currencySymbol={pot.currency_symbol}
+            pendingBalance={upcoming.length > 0 ? projectedBalance : null}
+            pendingLabel={nextUpcoming ? `on ${formatDay(nextUpcoming.entry_date)}` : undefined}
           />
-        </motion.div>
 
-        {/* Status card */}
-        <motion.div
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          className="mb-6 rounded-3xl glass-strong p-5 text-center"
-        >
-          {status === "funded" && (
-            <>
-              <div className="text-lg font-bold" style={{ color: "var(--color-state-funded)" }}>
-                All good
-              </div>
-              <p className="text-sm text-muted-foreground">The jar is funded for upcoming payments.</p>
-            </>
+          {canEdit && (
+            <div className="mt-2 grid grid-cols-2 gap-3">
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setEntrySheet("in")}
+                className="btn-money-in"
+              >
+                <Plus className="h-5 w-5" />
+                Money In
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setEntrySheet("out")}
+                className="btn-money-out"
+              >
+                <Minus className="h-5 w-5" />
+                Money Out
+              </motion.button>
+            </div>
           )}
-          {status === "low" && projection && (
-            <>
-              <div className="text-lg font-bold" style={{ color: "var(--color-state-low)" }}>
-                Running low
-              </div>
-              <p className="text-sm text-muted-foreground">
-                You owe {formatCurrency(pot.currency_symbol, projection.owed)} by {projection.nextPaymentDate}.
-              </p>
-            </>
-          )}
-          {status === "owe" && (
-            <>
-              <div className="text-lg font-bold" style={{ color: "var(--color-state-owe)" }}>
-                Top up needed
-              </div>
-              <p className="text-sm text-muted-foreground">
-                The jar is short {formatCurrency(pot.currency_symbol, Math.abs(balance))}.
-              </p>
-            </>
-          )}
-        </motion.div>
+        </motion.section>
 
-        {/* Quick stats */}
-        <div className="mb-6 grid grid-cols-2 gap-4">
-          <Card className="glass rounded-3xl border-0">
-            <CardContent className="p-4 text-center">
-              <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Money In</div>
-              <div className="number-tabular text-2xl font-black" style={{ color: "var(--color-money-in)" }}>
-                {formatCurrency(pot.currency_symbol, totalIn)}
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="glass rounded-3xl border-0">
-            <CardContent className="p-4 text-center">
-              <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Money Out</div>
-              <div className="number-tabular text-2xl font-black" style={{ color: "var(--color-money-out)" }}>
-                {formatCurrency(pot.currency_symbol, totalOut)}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Add entry CTA */}
-        {canEdit && (
-          <motion.div whileTap={{ scale: 0.98 }} className="mb-6">
-            <Button
-              onClick={() => setShowEntryForm((s) => !s)}
-              className="btn-jar h-16 w-full text-xl"
-            >
-              <Plus className="h-6 w-6" />
-              {showEntryForm ? "Close" : "Add entry"}
-            </Button>
-          </motion.div>
-        )}
-
-        <AnimatePresence>
-          {showEntryForm && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="mb-6 overflow-hidden"
-            >
-              <EntryForm
-                people={people}
-                currencySymbol={pot.currency_symbol}
-                submitLabel="Add to jar"
-                onCancel={() => setShowEntryForm(false)}
-                onSubmit={(values) => createEntryMutation.mutate(values)}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Sections */}
-        <div className="space-y-4">
-          <Section
-            title="Ledger"
-            icon={<ChevronDown className="h-4 w-4" />}
-            expanded={expandedSections.ledger}
-            onToggle={() => setExpandedSections((s) => ({ ...s, ledger: !s.ledger }))}
+        {/* Right bento column */}
+        <div className="grid gap-5 content-start">
+          {/* Status / projection tile */}
+          <motion.div
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: 0.05 }}
+            className="glass rounded-[2rem] p-5"
           >
-            <div className="space-y-3">
-              {entries.length === 0 && (
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Status</span>
+              <span
+                className="rounded-full px-3 py-1 text-xs font-bold"
+                style={{
+                  background: `color-mix(in oklab, var(--color-state-${status === "owe" ? "owe" : status === "low" ? "low" : "funded"}) 30%, transparent)`,
+                }}
+              >
+                {status === "funded" ? "All good" : status === "low" ? "Running low" : "Top up needed"}
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {status === "funded" && "The jar is funded for upcoming payments."}
+              {status === "low" && projection &&
+                `You owe ${formatCurrency(pot.currency_symbol, projection.owed)} by ${projection.nextPaymentDate}.`}
+              {status === "owe" && `The jar is short ${formatCurrency(pot.currency_symbol, Math.abs(balance))}.`}
+            </p>
+
+            {projection && (
+              <div className="mt-4">
+                <div className="mb-1 flex items-center justify-between text-xs font-semibold text-muted-foreground">
+                  <span>Next payment {projection.nextPaymentDate}</span>
+                  <span>{formatCurrency(pot.currency_symbol, pot.repeat_amount ?? 0)}</span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{
+                      width: `${Math.min(100, Math.max(0, ((balance) / Math.max(1, balance + projection.owed)) * 100))}%`,
+                    }}
+                    transition={{ type: "spring", stiffness: 60, damping: 18 }}
+                    className="h-full rounded-full"
+                    style={{ background: "linear-gradient(90deg, var(--color-state-low), var(--color-state-funded))" }}
+                  />
+                </div>
+              </div>
+            )}
+          </motion.div>
+
+          {/* Upcoming tile */}
+          <AnimatePresence initial={false}>
+            {upcoming.length > 0 && (
+              <motion.div
+                initial={{ y: 16, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="glass rounded-[2rem] p-5"
+              >
+                <div className="mb-3 flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Upcoming</span>
+                  <span className="ml-auto number-tabular text-sm font-bold text-muted-foreground">
+                    {upcomingNet >= 0 ? "+" : "−"}
+                    {formatCurrency(pot.currency_symbol, upcomingNet)}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {upcoming.map((entry) => (
+                    <EntryRow
+                      key={entry.id}
+                      entry={entry}
+                      people={people}
+                      currencySymbol={pot.currency_symbol}
+                      canEdit={canEdit}
+                      pending
+                      onEdit={() => setEditingEntryId(entry.id)}
+                      onDelete={() => {
+                        if (deleteEntryMutation.isPending) return;
+                        deleteEntryMutation.mutate(entry.id);
+                      }}
+                    />
+                  ))}
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Not counted in the jar yet — they land on their date.
+                </p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Activity tile */}
+          <motion.div
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={{ delay: 0.1 }}
+            className="glass rounded-[2rem] p-5"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Activity</span>
+              {isOwner && (
+                <button
+                  onClick={() => openManage("people")}
+                  className="flex items-center gap-1 text-xs font-bold text-primary"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  People
+                </button>
+              )}
+            </div>
+            <div className="space-y-2">
+              {settled.length === 0 && (
                 <p className="py-6 text-center text-sm text-muted-foreground">No entries yet. Add the first one!</p>
               )}
-              {entries.map((entry) => (
+              {settled.map((entry) => (
                 <EntryRow
                   key={entry.id}
                   entry={entry}
@@ -372,52 +476,76 @@ function PotPage() {
                 />
               ))}
             </div>
-          </Section>
-
-          {isOwner && (
-            <>
-              <Section
-                title="People"
-                icon={<Users className="h-4 w-4" />}
-                expanded={expandedSections.people}
-                onToggle={() => setExpandedSections((s) => ({ ...s, people: !s.people }))}
-              >
-                <PeopleManager people={people} onSave={(p) => upsertPersonMutation.mutate(p)} />
-              </Section>
-
-              <Section
-                title="Share"
-                icon={<Share2 className="h-4 w-4" />}
-                expanded={expandedSections.share}
-                onToggle={() => setExpandedSections((s) => ({ ...s, share: !s.share }))}
-              >
-                <ShareManager
-                  links={links}
-                  people={people}
-                  potToken={token}
-                  onCreate={(l) => createShareLinkMutation.mutate(l)}
-                  onRevoke={(id) => revokeShareLinkMutation.mutate(id)}
-                />
-              </Section>
-
-              <Section
-                title="Settings"
-                icon={<Settings className="h-4 w-4" />}
-                expanded={expandedSections.settings}
-                onToggle={() => setExpandedSections((s) => ({ ...s, settings: !s.settings }))}
-              >
-                <SettingsForm pot={pot} people={people} onSave={(s) => updateSettingsMutation.mutate(s)} />
-              </Section>
-            </>
-          )}
+          </motion.div>
         </div>
       </div>
+
+      {/* Add entry sheet */}
+      <Sheet open={!!entrySheet} onOpenChange={(open) => !open && setEntrySheet(null)}>
+        <SheetContent side="bottom" className="glass-strong rounded-t-[2rem] border-0">
+          <SheetHeader>
+            <SheetTitle className="font-display text-xl font-bold">
+              {entrySheet === "out" ? "Money out" : "Money in"}
+            </SheetTitle>
+          </SheetHeader>
+          <div className="mx-auto w-full max-w-md pb-6">
+            {entrySheet && (
+              <EntryForm
+                people={people}
+                currencySymbol={pot.currency_symbol}
+                submitLabel={entrySheet === "out" ? "Take out" : "Add to jar"}
+                defaultDirection={entrySheet}
+                onCancel={() => setEntrySheet(null)}
+                onSubmit={(values) => createEntryMutation.mutate(values)}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Manage sheet: people / share / settings */}
+      <Sheet open={manageOpen} onOpenChange={setManageOpen}>
+        <SheetContent side="right" className="glass-strong w-full overflow-y-auto border-0 sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle className="font-display text-xl font-bold">Manage jar</SheetTitle>
+          </SheetHeader>
+          <div className="space-y-5 px-4 pb-10">
+            <div className="glass flex gap-1 rounded-full p-1">
+              {(["share", "people", "settings"] as const).map((tab) => (
+                <button
+                  key={tab}
+                  onClick={() => setManageTab(tab)}
+                  className={`flex-1 rounded-full px-3 py-2 text-sm font-bold capitalize transition-colors ${
+                    manageTab === tab ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+
+            {manageTab === "people" && <PeopleManager people={people} onSave={(p) => upsertPersonMutation.mutate(p)} />}
+            {manageTab === "share" && (
+              <ShareManager
+                links={links}
+                people={people}
+                potToken={token}
+                onCreate={(l) => createShareLinkMutation.mutate(l)}
+                onRevoke={(id) => revokeShareLinkMutation.mutate(id)}
+              />
+            )}
+            {manageTab === "settings" && (
+              <SettingsForm pot={pot} people={people} onSave={(s) => updateSettingsMutation.mutate(s)} />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Edit entry dialog */}
       <Dialog open={!!editingEntryId} onOpenChange={(open) => !open && setEditingEntryId(null)}>
         <DialogContent className="glass-strong rounded-3xl border-0 sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-xl font-black">Edit entry</DialogTitle>
+            <DialogTitle className="font-display text-xl font-bold">Edit entry</DialogTitle>
           </DialogHeader>
           {editingEntryId && (
             <EntryForm
@@ -425,7 +553,7 @@ function PotPage() {
               currencySymbol={pot.currency_symbol}
               submitLabel="Save changes"
               onCancel={() => setEditingEntryId(null)}
-              defaultDirection={entries.find((e) => e.id === editingEntryId)?.direction}
+              defaultDirection={(entries as EntryRecord[]).find((e) => e.id === editingEntryId)?.direction}
               onSubmit={(values) => updateEntryMutation.mutate({ id: editingEntryId, ...values })}
             />
           )}
@@ -435,46 +563,20 @@ function PotPage() {
   );
 }
 
-function Section({
-  title,
-  icon,
-  expanded,
-  onToggle,
-  children,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  expanded: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
+function StatPill({ label, value, tone }: { label: string; value: string; tone: "in" | "out" }) {
   return (
-    <div className="glass rounded-3xl overflow-hidden">
-      <button
-        onClick={onToggle}
-        className="flex w-full items-center justify-between px-5 py-4 text-left font-bold"
-      >
-        <span className="flex items-center gap-2">
-          {icon}
-          {title}
-        </span>
-        <motion.div animate={{ rotate: expanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          <ChevronDown className="h-5 w-5 text-muted-foreground" />
-        </motion.div>
-      </button>
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
-          >
-            <div className="px-5 pb-5">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <div className="glass-strong flex items-center gap-2 rounded-full py-2 pl-2 pr-4">
+      <span
+        className="h-6 w-6 rounded-full"
+        style={{
+          background: tone === "in" ? "var(--color-money-in)" : "var(--color-money-out)",
+          boxShadow: "inset 0 1px 0 0 oklch(1 0 0 / 45%)",
+        }}
+      />
+      <div className="leading-tight">
+        <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
+        <div className="number-tabular text-sm font-bold">{value}</div>
+      </div>
     </div>
   );
 }
@@ -484,13 +586,15 @@ function EntryRow({
   people,
   currencySymbol,
   canEdit,
+  pending,
   onEdit,
   onDelete,
 }: {
-  entry: { id: string; direction: "in" | "out"; amount: number; person_id: string | null; entry_date: string; note: string | null };
+  entry: EntryRecord;
   people: Person[];
   currencySymbol: string;
   canEdit: boolean;
+  pending?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -502,40 +606,42 @@ function EntryRow({
       layout
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center justify-between rounded-2xl glass-strong p-3"
+      className={`group flex items-center justify-between rounded-2xl bg-card px-3 py-2.5 ${
+        pending ? "border border-dashed border-border" : ""
+      }`}
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span
-            className="rounded-full px-2 py-0.5 text-xs font-bold"
-            style={{
-              background: isIn ? "var(--color-money-in)" : "var(--color-money-out)",
-              color: "white",
-            }}
-          >
-            {isIn ? "IN" : "OUT"}
-          </span>
-          <span className="truncate text-sm font-semibold">{person?.name ?? "Unknown"}</span>
-        </div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          {entry.entry_date} {entry.note ? `· ${entry.note}` : ""}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"
+          style={{
+            background: `color-mix(in oklab, ${isIn ? "var(--color-money-in)" : "var(--color-money-out)"} 30%, transparent)`,
+          }}
+        >
+          {isIn ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+        </span>
+        <div className="min-w-0">
+          <div className="truncate text-sm font-bold">{person?.name ?? "Unknown"}</div>
+          <div className="truncate text-xs text-muted-foreground">
+            {pending ? `Scheduled ${formatDay(entry.entry_date)}` : formatDay(entry.entry_date)}
+            {entry.note ? ` · ${entry.note}` : ""}
+          </div>
         </div>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <div
-          className={`number-tabular text-lg font-black ${isIn ? "" : ""}`}
+          className={`number-tabular text-sm font-black ${pending ? "opacity-60" : ""}`}
           style={{ color: isIn ? "var(--color-money-in)" : "var(--color-money-out)" }}
         >
-          {isIn ? "+" : "-"}
+          {isIn ? "+" : "−"}
           {formatCurrency(currencySymbol, entry.amount)}
         </div>
         {canEdit && (
-          <div className="flex gap-1">
+          <div className="flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
             <Button size="icon" variant="ghost" onClick={onEdit} className="h-8 w-8 rounded-full">
-              <Pencil className="h-4 w-4" />
+              <Pencil className="h-3.5 w-3.5" />
             </Button>
             <Button size="icon" variant="ghost" onClick={onDelete} className="h-8 w-8 rounded-full text-destructive">
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
             </Button>
           </div>
         )}
@@ -558,20 +664,20 @@ function PeopleManager({ people, onSave }: { people: Person[]; onSave: (p: { id?
           setName("");
           setNote("");
         }}
-        className="flex flex-col gap-2"
+        className="glass space-y-2 rounded-3xl p-4"
       >
-        <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className="rounded-2xl" />
-        <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="rounded-2xl" />
-        <Button type="submit" className="btn-jar-secondary rounded-2xl">
+        <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} className="h-12 rounded-2xl" />
+        <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="h-12 rounded-2xl" />
+        <Button type="submit" className="btn-jar-secondary w-full rounded-2xl">
           <Plus className="h-4 w-4" />
           Add person
         </Button>
       </form>
-      <div className="space-y-2 pt-2">
+      <div className="space-y-2">
         {people.map((p) => (
-          <div key={p.id} className="flex items-center justify-between rounded-2xl bg-secondary/50 px-3 py-2">
+          <div key={p.id} className="flex items-center justify-between rounded-2xl bg-card px-4 py-3">
             <div>
-              <div className="font-semibold">{p.name}</div>
+              <div className="font-bold">{p.name}</div>
               {p.note && <div className="text-xs text-muted-foreground">{p.note}</div>}
             </div>
           </div>
@@ -580,6 +686,12 @@ function PeopleManager({ people, onSave }: { people: Person[]; onSave: (p: { id?
     </div>
   );
 }
+
+const ROLE_OPTIONS: { value: ShareRole; title: string; blurb: string; icon: React.ReactNode }[] = [
+  { value: "viewer", title: "Just look", blurb: "Sees balance and history. No buttons.", icon: <Eye className="h-4 w-4" /> },
+  { value: "editor", title: "Add and edit", blurb: "The everyday collaborator.", icon: <PencilLine className="h-4 w-4" /> },
+  { value: "scoped_editor", title: "Only entries for…", blurb: "Limited to the people you pick.", icon: <UserCheck className="h-4 w-4" /> },
+];
 
 function ShareManager({
   links,
@@ -597,6 +709,7 @@ function ShareManager({
   const [label, setLabel] = useState("");
   const [role, setRole] = useState<ShareRole>("viewer");
   const [allowedPersonIds, setAllowedPersonIds] = useState<string[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
 
   const handleCreate = (e: React.FormEvent) => {
@@ -612,72 +725,115 @@ function ShareManager({
     setAllowedPersonIds([]);
   };
 
+  const copy = (id: string, url: string) => {
+    navigator.clipboard.writeText(url);
+    setCopiedId(id);
+    toast.success("Link copied");
+    setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1800);
+  };
+
   return (
-    <div className="space-y-4">
-      <form onSubmit={handleCreate} className="space-y-3">
-        <Input placeholder="Label (e.g. Son - read only)" value={label} onChange={(e) => setLabel(e.target.value)} className="rounded-2xl" />
-        <Select value={role} onValueChange={(v) => setRole(v as ShareRole)}>
-          <SelectTrigger className="rounded-2xl">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="viewer">Just look</SelectItem>
-            <SelectItem value="editor">Add and edit</SelectItem>
-            <SelectItem value="scoped_editor">Only certain people</SelectItem>
-          </SelectContent>
-        </Select>
+    <div className="space-y-5">
+      <form onSubmit={handleCreate} className="glass space-y-4 rounded-3xl p-4">
+        <div className="space-y-2">
+          <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Who's this for?</Label>
+          <Input placeholder="e.g. Sam" value={label} onChange={(e) => setLabel(e.target.value)} className="h-12 rounded-2xl" />
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">They can…</Label>
+          <div className="space-y-2">
+            {ROLE_OPTIONS.map((opt) => {
+              const active = role === opt.value;
+              return (
+                <button
+                  type="button"
+                  key={opt.value}
+                  onClick={() => setRole(opt.value)}
+                  className={`flex w-full items-start gap-3 rounded-2xl px-4 py-3 text-left transition-all ${
+                    active ? "bg-card ring-2 ring-primary" : "bg-card/60 hover:bg-card"
+                  }`}
+                >
+                  <span
+                    className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                    style={{ background: active ? "var(--color-state-funded)" : "var(--color-secondary)" }}
+                  >
+                    {opt.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold">{opt.title}</span>
+                    <span className="block text-xs text-muted-foreground">{opt.blurb}</span>
+                  </span>
+                  <span
+                    className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                      active ? "border-primary bg-primary" : "border-border"
+                    }`}
+                  >
+                    {active && <Check className="h-3 w-3 text-primary-foreground" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {role === "scoped_editor" && (
-          <div className="space-y-2 rounded-2xl bg-secondary/40 p-3">
-            <div className="text-xs font-bold uppercase text-muted-foreground">Can edit entries for:</div>
-            {people.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={allowedPersonIds.includes(p.id)}
-                  onChange={(e) =>
-                    setAllowedPersonIds((prev) => (e.target.checked ? [...prev, p.id] : prev.filter((id) => id !== p.id)))
-                  }
-                  className="rounded border-muted"
-                />
-                {p.name}
-              </label>
-            ))}
+          <div className="space-y-2 rounded-2xl bg-secondary/50 p-3">
+            <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Can log entries for</div>
+            <div className="flex flex-wrap gap-2">
+              {people.map((p) => {
+                const on = allowedPersonIds.includes(p.id);
+                return (
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={() =>
+                      setAllowedPersonIds((prev) => (on ? prev.filter((id) => id !== p.id) : [...prev, p.id]))
+                    }
+                    className={`rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${
+                      on ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground"
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                );
+              })}
+              {people.length === 0 && <span className="text-xs text-muted-foreground">Add people first.</span>}
+            </div>
           </div>
         )}
-        <Button type="submit" className="btn-jar-secondary w-full rounded-2xl">
+
+        <Button type="submit" className="btn-jar w-full rounded-2xl">
           <Share2 className="h-4 w-4" />
-          Create share link
+          Create link
         </Button>
       </form>
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         {links
           .filter((l) => !l.revoked)
           .map((l) => {
             const url = `${baseUrl}/p/${potToken}?link=${l.id}`;
             return (
-              <div key={l.id} className="rounded-2xl glass-strong p-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="font-semibold">{l.label ?? "Link"}</div>
+              <div key={l.id} className="glass rounded-3xl p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="truncate font-bold">{l.label ?? "Link"}</div>
                     <div className="text-xs capitalize text-muted-foreground">{l.role.replace("_", " ")}</div>
                   </div>
-                  <Button size="sm" variant="destructive" onClick={() => onRevoke(l.id)} className="rounded-xl">
+                  <button onClick={() => onRevoke(l.id)} className="text-xs font-bold text-destructive">
                     Revoke
-                  </Button>
+                  </button>
                 </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <Input readOnly value={url} className="rounded-xl text-xs" />
+                <div className="mt-3 flex items-center gap-2 rounded-2xl bg-card px-3 py-2">
+                  <span className="truncate text-xs text-muted-foreground">{url}</span>
                   <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      navigator.clipboard.writeText(url);
-                      toast.success("Copied to clipboard");
-                    }}
-                    className="rounded-xl whitespace-nowrap"
+                    size="icon"
+                    variant="ghost"
+                    onClick={() => copy(l.id, url)}
+                    className="ml-auto h-8 w-8 shrink-0 rounded-full"
                   >
-                    Copy
+                    {copiedId === l.id ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
                   </Button>
                 </div>
               </div>
@@ -701,42 +857,42 @@ function SettingsForm({
   const [enabled, setEnabled] = useState(!!pot.repeat_amount && !!pot.repeat_interval_days && !!pot.repeat_start_date);
   const [repeatAmount, setRepeatAmount] = useState(pot.repeat_amount != null ? (pot.repeat_amount / 100).toString() : "");
   const [repeatIntervalDays, setRepeatIntervalDays] = useState(pot.repeat_interval_days?.toString() ?? "14");
-  const [repeatStartDate, setRepeatStartDate] = useState(pot.repeat_start_date ?? new Date().toISOString().split("T")[0]);
+  const [repeatStartDate, setRepeatStartDate] = useState(pot.repeat_start_date ?? todayISO());
   const [repeatPersonId, setRepeatPersonId] = useState(pot.repeat_person_id ?? "");
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      <div className="glass space-y-2 rounded-3xl p-4">
         <Label>Pot name</Label>
-        <Input value={name} onChange={(e) => setName(e.target.value)} className="rounded-2xl" />
+        <Input value={name} onChange={(e) => setName(e.target.value)} className="h-12 rounded-2xl" />
       </div>
 
-      <div className="flex items-center justify-between rounded-2xl glass-strong p-3">
+      <div className="glass flex items-center justify-between rounded-3xl p-4">
         <div>
-          <div className="font-semibold">Repeating payment</div>
+          <div className="font-bold">Repeating payment</div>
           <div className="text-xs text-muted-foreground">Track when the jar will run dry</div>
         </div>
         <Switch checked={enabled} onCheckedChange={setEnabled} />
       </div>
 
       {enabled && (
-        <div className="space-y-3 rounded-2xl bg-secondary/40 p-3">
+        <div className="glass space-y-3 rounded-3xl p-4">
           <div className="space-y-2">
             <Label>Amount per payment</Label>
-            <Input type="number" step="0.01" min="0" value={repeatAmount} onChange={(e) => setRepeatAmount(e.target.value)} className="rounded-2xl" />
+            <Input type="number" step="0.01" min="0" value={repeatAmount} onChange={(e) => setRepeatAmount(e.target.value)} className="h-12 rounded-2xl" />
           </div>
           <div className="space-y-2">
             <Label>Every (days)</Label>
-            <Input type="number" min="1" value={repeatIntervalDays} onChange={(e) => setRepeatIntervalDays(e.target.value)} className="rounded-2xl" />
+            <Input type="number" min="1" value={repeatIntervalDays} onChange={(e) => setRepeatIntervalDays(e.target.value)} className="h-12 rounded-2xl" />
           </div>
           <div className="space-y-2">
             <Label>First payment date</Label>
-            <Input type="date" value={repeatStartDate} onChange={(e) => setRepeatStartDate(e.target.value)} className="rounded-2xl" />
+            <Input type="date" value={repeatStartDate} onChange={(e) => setRepeatStartDate(e.target.value)} className="h-12 rounded-2xl" />
           </div>
           <div className="space-y-2">
             <Label>Paid to</Label>
             <Select value={repeatPersonId} onValueChange={setRepeatPersonId}>
-              <SelectTrigger className="rounded-2xl">
+              <SelectTrigger className="h-12 rounded-2xl">
                 <SelectValue placeholder="Select receiver" />
               </SelectTrigger>
               <SelectContent>
