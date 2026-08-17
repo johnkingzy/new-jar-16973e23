@@ -61,9 +61,10 @@
   --color-state-low: var(--state-low);
   --color-state-owe: var(--state-owe);
 
-  --font-display: "Outfit", var(--font-sans);
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Comfortaa", "Quicksand", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Quicksand", ui-rounded, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Quicksand", ui-monospace, monospace;
+
 }
 
 :root {
