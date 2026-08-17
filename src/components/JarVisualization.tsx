@@ -6,6 +6,8 @@ interface JarVisualizationProps {
   target?: number | null;
   status: "funded" | "low" | "owe";
   currencySymbol: string;
+  pendingBalance?: number | null;
+  pendingLabel?: string | undefined;
 }
 
 const JAR_PATH =
@@ -15,7 +17,8 @@ const JAR_PATH =
 const WAVE_PATH =
   "M0 12 C 25 0, 50 24, 75 12 S 125 0, 150 12 S 200 24, 225 12 S 275 0, 300 12 L300 260 L0 260 Z";
 
-export function JarVisualization({ balance, target, status, currencySymbol }: JarVisualizationProps) {
+export function JarVisualization({ balance, target, status, currencySymbol, pendingBalance, pendingLabel }: JarVisualizationProps) {
+
   const fillPercent =
     target && target > 0
       ? Math.min(100, Math.max(0, (balance / target) * 100))
@@ -211,7 +214,15 @@ export function JarVisualization({ balance, target, status, currencySymbol }: Ja
               maximumFractionDigits: 2,
             })}
           </div>
+          {pendingBalance != null && pendingBalance !== balance && (
+            <div className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-white/70" : "text-muted-foreground"}`}>
+              {currencySymbol}
+              {(pendingBalance / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
+              pending {pendingLabel ?? ""}
+            </div>
+          )}
         </motion.div>
+
       </div>
     </div>
   );
