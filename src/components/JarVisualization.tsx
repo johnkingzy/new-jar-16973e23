@@ -73,13 +73,14 @@ export function JarVisualization({ balance, target, status, currencySymbol }: Ja
         : "var(--color-state-owe)";
 
   const isOwe = status === "owe";
+  const onLiquid = fillPercent > 40;
 
   return (
     <div className="relative mx-auto aspect-square w-full max-w-[340px]">
       {/* Soft glow backdrop */}
       <motion.div
         className="absolute inset-4 rounded-full blur-3xl"
-        animate={{ backgroundColor: statusColor, opacity: [0.28, 0.5, 0.28], scale: [0.95, 1.03, 0.95] }}
+        animate={{ backgroundColor: statusColor, opacity: [0.18, 0.32, 0.18], scale: [0.95, 1.03, 0.95] }}
         transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
       />
 
@@ -200,10 +201,10 @@ export function JarVisualization({ balance, target, status, currencySymbol }: Ja
           transition={{ type: "spring", stiffness: 200, damping: 15 }}
           className="text-center"
         >
-          <div className="text-xs font-semibold uppercase tracking-widest text-white/85 drop-shadow-md">
+          <div className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-white/85" : "text-muted-foreground"}`}>
             {isOwe ? "Shortfall" : "In the jar"}
           </div>
-          <div className="number-tabular text-4xl font-bold text-white drop-shadow-lg">
+          <div className={`number-tabular text-4xl font-bold drop-shadow-lg ${onLiquid ? "text-white" : "text-foreground"}`}>
             {currencySymbol}
             {(Math.abs(balance) / 100).toLocaleString(undefined, {
               minimumFractionDigits: 2,
