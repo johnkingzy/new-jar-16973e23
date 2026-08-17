@@ -49,7 +49,9 @@
 
   /* Playful money jar palette */
   --color-jar-fill: var(--jar-fill);
+  --color-jar-fill-2: var(--jar-fill-2);
   --color-jar-stroke: var(--jar-stroke);
+
   --color-coin: var(--coin);
   --color-coin-shadow: var(--coin-shadow);
   --color-money-in: var(--money-in);
