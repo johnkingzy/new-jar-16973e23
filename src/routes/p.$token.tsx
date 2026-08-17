@@ -365,7 +365,10 @@ function PotPage() {
                   currencySymbol={pot.currency_symbol}
                   canEdit={canEdit}
                   onEdit={() => setEditingEntryId(entry.id)}
-                  onDelete={() => deleteEntryMutation.mutate(entry.id)}
+                  onDelete={() => {
+                    if (deleteEntryMutation.isPending) return;
+                    deleteEntryMutation.mutate(entry.id);
+                  }}
                 />
               ))}
             </div>
