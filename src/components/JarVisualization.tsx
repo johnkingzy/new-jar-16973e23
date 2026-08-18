@@ -79,7 +79,7 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
   const onLiquid = fillPercent > 40;
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[340px]">
+    <div className="relative mx-auto aspect-square w-full max-w-[300px] sm:max-w-[340px]">
       {/* Soft glow backdrop */}
       <motion.div
         className="absolute inset-4 rounded-full blur-3xl"
@@ -207,7 +207,7 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
           <div className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-white/85" : "text-muted-foreground"}`}>
             {isOwe ? "Shortfall" : "In the jar"}
           </div>
-          <div className={`number-tabular text-4xl font-bold drop-shadow-lg ${onLiquid ? "text-white" : "text-foreground"}`}>
+          <div className={`number-tabular text-3xl font-bold sm:text-4xl drop-shadow-lg ${onLiquid ? "text-white" : "text-foreground"}`}>
             {currencySymbol}
             {(Math.abs(balance) / 100).toLocaleString(undefined, {
               minimumFractionDigits: 2,
