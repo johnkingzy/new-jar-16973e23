@@ -363,7 +363,8 @@ function PotPage() {
               <span
                 className="rounded-full px-3 py-1 text-xs font-bold"
                 style={{
-                  background: `color-mix(in oklab, var(--color-state-${status === "owe" ? "owe" : status === "low" ? "low" : "funded"}) 30%, transparent)`,
+                  background: `var(--color-state-${status === "owe" ? "owe" : status === "low" ? "low" : "funded"})`,
+                  color: "oklch(0.2 0.04 265)",
                 }}
               >
                 {status === "funded" ? "All good" : status === "low" ? "Running low" : "Top up needed"}
