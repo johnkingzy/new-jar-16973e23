@@ -59,7 +59,7 @@ function HomePage() {
 
   return (
     <div className="surface-playful min-h-screen">
-      <div className="mx-auto max-w-md px-4 py-12">
+      <div className="mx-auto max-w-md px-4 py-10 sm:py-14">
         <motion.div
           initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -68,7 +68,7 @@ function HomePage() {
           <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full glass text-5xl shadow-xl">
             🏺
           </div>
-          <h1 className="mb-3 text-4xl font-black text-gradient">Money Jar</h1>
+          <h1 className="mb-3 text-4xl font-black text-foreground">Money Jar</h1>
           <p className="text-lg text-muted-foreground">
             A shared pot for money in, money out. No spreadsheets. No confusion.
           </p>

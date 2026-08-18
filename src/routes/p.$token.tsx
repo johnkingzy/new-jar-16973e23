@@ -276,10 +276,10 @@ function PotPage() {
   return (
     <div className="surface-playful min-h-screen pb-16">
       {/* Floating top bar (bento reference) */}
-      <div className="sticky top-0 z-40 px-4 pt-4">
-        <div className="glass-strong mx-auto flex max-w-6xl items-center justify-between rounded-3xl px-5 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-accent text-lg">🏺</div>
+      <div className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
+        <div className="glass-strong mx-auto flex max-w-6xl items-center gap-3 rounded-3xl px-3 py-2.5 sm:px-5 sm:py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-lg">🏺</div>
             <div className="min-w-0">
               <div className="truncate font-display text-base font-bold leading-tight">{pot.name}</div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -287,7 +287,7 @@ function PotPage() {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Link to="/" className="hidden rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground sm:block">
               New jar
             </Link>
@@ -305,15 +305,15 @@ function PotPage() {
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-6xl gap-5 px-4 py-6 lg:grid-cols-[1fr_1.15fr]">
+      <div className="mx-auto grid max-w-6xl gap-4 px-3 py-5 sm:gap-5 sm:px-4 sm:py-6 lg:grid-cols-[1fr_1.15fr]">
         {/* Jar panel */}
         <motion.section
           initial={{ scale: 0.96, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 120, damping: 16 }}
-          className="glass relative overflow-hidden rounded-[2.25rem] p-5"
+          className="glass relative overflow-hidden rounded-[2rem] p-4 sm:rounded-[2.25rem] sm:p-5"
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
             <StatPill label="In" value={formatCurrency(pot.currency_symbol, totalIn)} tone="in" />
             <StatPill label="Out" value={formatCurrency(pot.currency_symbol, totalOut)} tone="out" />
           </div>
@@ -356,7 +356,7 @@ function PotPage() {
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.05 }}
-            className="glass rounded-[2rem] p-5"
+            className="glass rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Status</span>
@@ -391,7 +391,7 @@ function PotPage() {
                     }}
                     transition={{ type: "spring", stiffness: 60, damping: 18 }}
                     className="h-full rounded-full"
-                    style={{ background: "linear-gradient(90deg, var(--color-state-low), var(--color-state-funded))" }}
+                    style={{ background: "var(--color-state-funded)" }}
                   />
                 </div>
               </div>
@@ -405,7 +405,7 @@ function PotPage() {
                 initial={{ y: 16, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="glass rounded-[2rem] p-5"
+                className="glass rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
               >
                 <div className="mb-3 flex items-center gap-2">
                   <Clock className="h-4 w-4 text-muted-foreground" />
@@ -444,7 +444,7 @@ function PotPage() {
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.1 }}
-            className="glass rounded-[2rem] p-5"
+            className="glass rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Activity</span>
@@ -510,7 +510,7 @@ function PotPage() {
           <SheetHeader>
             <SheetTitle className="font-display text-xl font-bold">Manage jar</SheetTitle>
           </SheetHeader>
-          <div className="space-y-5 px-4 pb-10">
+          <div className="space-y-5 px-1 pb-10 sm:px-4">
             <div className="glass flex gap-1 rounded-full p-1">
               {(["share", "people", "settings"] as const).map((tab) => (
                 <button
@@ -615,7 +615,8 @@ function EntryRow({
         <span
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold"
           style={{
-            background: `color-mix(in oklab, ${isIn ? "var(--color-money-in)" : "var(--color-money-out)"} 30%, transparent)`,
+            background: isIn ? "var(--color-money-in)" : "var(--color-money-out)",
+            color: isIn ? "var(--color-money-in-foreground)" : "var(--color-money-out-foreground)",
           }}
         >
           {isIn ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
@@ -817,7 +818,7 @@ function ShareManager({
             const url = `${baseUrl}/p/${potToken}?link=${l.id}`;
             return (
               <div key={l.id} className="glass rounded-3xl p-4">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
                   <div className="min-w-0">
                     <div className="truncate font-bold">{l.label ?? "Link"}</div>
                     <div className="text-xs capitalize text-muted-foreground">{l.role.replace("_", " ")}</div>
