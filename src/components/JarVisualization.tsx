@@ -204,10 +204,10 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
           transition={{ type: "spring", stiffness: 200, damping: 15 }}
           className="text-center"
         >
-          <div className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-white/85" : "text-muted-foreground"}`}>
+          <div className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-[var(--color-jar-on-liquid)]/80" : "text-muted-foreground"}`}>
             {isOwe ? "Shortfall" : "In the jar"}
           </div>
-          <div className={`number-tabular text-3xl font-bold sm:text-4xl drop-shadow-lg ${onLiquid ? "text-white" : "text-foreground"}`}>
+          <div className={`number-tabular text-3xl font-bold sm:text-4xl drop-shadow-lg ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}>
             {currencySymbol}
             {(Math.abs(balance) / 100).toLocaleString(undefined, {
               minimumFractionDigits: 2,
@@ -215,7 +215,7 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
             })}
           </div>
           {pendingBalance != null && pendingBalance !== balance && (
-            <div className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-white/70" : "text-muted-foreground"}`}>
+            <div className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]/70" : "text-muted-foreground"}`}>
               {currencySymbol}
               {(pendingBalance / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
               pending {pendingLabel ?? ""}

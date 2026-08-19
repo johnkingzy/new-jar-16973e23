@@ -520,7 +520,13 @@ function PotPage() {
       </Sheet>
 
       {/* Manage sheet: people / share / settings */}
-      <Sheet open={manageOpen} onOpenChange={setManageOpen}>
+      <Sheet
+        open={manageOpen}
+        onOpenChange={(open) => {
+          setManageOpen(open);
+          if (!open) setReturnToEntry(null);
+        }}
+      >
         <SheetContent side="right" className="glass-strong w-full overflow-y-auto border-0 sm:max-w-lg">
           <SheetHeader>
             <SheetTitle className="font-display text-xl font-bold">Manage jar</SheetTitle>
@@ -893,9 +899,12 @@ function SettingsForm({
       </div>
 
       <div className="glass flex items-center justify-between rounded-3xl p-4">
-        <div>
+        <div className="min-w-0 pr-3">
           <div className="font-bold">Repeating payment</div>
-          <div className="text-xs text-muted-foreground">Track when the jar will run dry</div>
+          <div className="text-xs text-muted-foreground">
+            Turn this on if a fixed amount leaves the jar on a schedule (e.g. the cleaner gets £60
+            every 14 days). The jar then tells you when it will run dry and how much to top up.
+          </div>
         </div>
         <Switch checked={enabled} onCheckedChange={setEnabled} />
       </div>
