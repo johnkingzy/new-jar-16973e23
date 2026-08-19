@@ -219,14 +219,14 @@
   background: var(--color-glass);
   backdrop-filter: blur(20px) saturate(130%);
   border: 1px solid var(--color-glass-border);
-  box-shadow: 0 10px 30px -14px oklch(0 0 0 / 60%);
+  box-shadow: 0 10px 30px -14px var(--glass-shadow);
 }
 
 @utility glass-strong {
-  background: oklch(0.26 0.03 265 / 88%);
+  background: var(--glass-strong-bg);
   backdrop-filter: blur(26px) saturate(140%);
-  border: 1px solid oklch(1 0 0 / 16%);
-  box-shadow: 0 16px 40px -18px oklch(0 0 0 / 70%);
+  border: 1px solid var(--glass-strong-border);
+  box-shadow: 0 16px 40px -18px var(--glass-shadow);
 }
 
 @utility btn-jar {
