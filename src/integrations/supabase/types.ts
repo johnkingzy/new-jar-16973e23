@@ -179,14 +179,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      can_access_pot: {
-        Args: {
-          _pot_id: string
-          _required_role?: Database["public"]["Enums"]["share_role"]
-          _token_hash: string
-        }
-        Returns: boolean
-      }
+      [_ in never]: never
     }
     Enums: {
       entry_direction: "in" | "out"
