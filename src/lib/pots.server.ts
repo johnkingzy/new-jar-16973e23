@@ -167,7 +167,11 @@ export async function getPotData(token: string) {
       .eq("pot_id", resolved.pot.id)
       .order("entry_date", { ascending: false })
       .order("created_at", { ascending: false }),
-    supabase.from("share_links").select("*").eq("pot_id", resolved.pot.id).eq("revoked", false),
+    supabase
+      .from("share_links")
+      .select("id, pot_id, label, role, allowed_person_ids, revoked")
+      .eq("pot_id", resolved.pot.id)
+      .eq("revoked", false),
   ]);
 
   return {
@@ -176,7 +180,8 @@ export async function getPotData(token: string) {
     allowedPersonIds: resolved.link.allowed_person_ids,
     people: (people ?? []) as Person[],
     entries: (entries ?? []) as Entry[],
-    links: (links ?? []) as ShareLink[],
+    // token_hash is deliberately never returned to clients.
+    links: (links ?? []) as Omit<ShareLink, "token_hash">[],
   };
 }
 
