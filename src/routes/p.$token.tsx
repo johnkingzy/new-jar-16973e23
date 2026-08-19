@@ -29,6 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { JarVisualization } from "@/components/JarVisualization";
 import { EntryForm } from "@/components/EntryForm";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   getPotData,
   createEntry,
@@ -135,6 +136,7 @@ function PotPage() {
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [manageTab, setManageTab] = useState<"people" | "share" | "settings">("share");
   const [manageOpen, setManageOpen] = useState(false);
+  const [returnToEntry, setReturnToEntry] = useState<null | "in" | "out">(null);
 
   const createEntryFn = useServerFn(createEntry);
   const updateEntryFn = useServerFn(updateEntry);
@@ -188,6 +190,11 @@ function PotPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       toast.success("Person saved");
+      if (returnToEntry) {
+        setManageOpen(false);
+        setEntrySheet(returnToEntry);
+        setReturnToEntry(null);
+      }
     },
     onError: (err: Error) => toast.error(err.message),
   });
@@ -261,6 +268,7 @@ function PotPage() {
   const upcomingNet = upcoming.reduce((sum, e) => sum + (e.direction === "in" ? e.amount : -e.amount), 0);
   const projectedBalance = balance + upcomingNet;
   const nextUpcoming = upcoming[0];
+  const editingEntry = (entries as EntryRecord[]).find((e) => e.id === editingEntryId) ?? null;
 
   const projection = useProjection(balance, pot.repeat_amount, pot.repeat_interval_days, pot.repeat_start_date);
   const status = computeStatus(balance, projection);
@@ -274,7 +282,7 @@ function PotPage() {
   };
 
   return (
-    <div className="surface-playful min-h-screen pb-16">
+    <div className="surface-playful min-h-screen w-full max-w-full overflow-x-hidden pb-16">
       {/* Floating top bar (bento reference) */}
       <div className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
         <div className="glass-strong mx-auto flex max-w-6xl items-center gap-3 rounded-3xl px-3 py-2.5 sm:px-5 sm:py-3">
@@ -291,12 +299,13 @@ function PotPage() {
             <Link to="/" className="hidden rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground sm:block">
               New jar
             </Link>
+            <ThemeToggle />
             {isOwner && (
               <>
-                <Button size="icon" variant="ghost" className="h-10 w-10 rounded-full" onClick={() => openManage("share")}>
+                <Button size="icon" variant="ghost" aria-label="Share jar" className="h-10 w-10 rounded-full" onClick={() => openManage("share")}>
                   <Share2 className="h-5 w-5" />
                 </Button>
-                <Button size="icon" variant="ghost" className="h-10 w-10 rounded-full" onClick={() => openManage("settings")}>
+                <Button size="icon" variant="ghost" aria-label="Jar settings" className="h-10 w-10 rounded-full" onClick={() => openManage("settings")}>
                   <Settings className="h-5 w-5" />
                 </Button>
               </>
@@ -305,7 +314,7 @@ function PotPage() {
         </div>
       </div>
 
-      <div className="mx-auto grid max-w-6xl gap-4 px-3 py-5 sm:gap-5 sm:px-4 sm:py-6 lg:grid-cols-[1fr_1.15fr]">
+      <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 py-5 sm:gap-5 sm:px-4 sm:py-6 lg:grid-cols-[1fr_1.15fr]">
         {/* Jar panel */}
         <motion.section
           initial={{ scale: 0.96, opacity: 0 }}
@@ -350,7 +359,7 @@ function PotPage() {
         </motion.section>
 
         {/* Right bento column */}
-        <div className="grid gap-5 content-start">
+        <div className="grid min-w-0 content-start gap-5">
           {/* Status / projection tile */}
           <motion.div
             initial={{ y: 16, opacity: 0 }}
@@ -364,7 +373,7 @@ function PotPage() {
                 className="rounded-full px-3 py-1 text-xs font-bold"
                 style={{
                   background: `var(--color-state-${status === "owe" ? "owe" : status === "low" ? "low" : "funded"})`,
-                  color: "oklch(0.2 0.04 265)",
+                  color: "var(--color-state-foreground)",
                 }}
               >
                 {status === "funded" ? "All good" : status === "low" ? "Running low" : "Top up needed"}
@@ -483,19 +492,25 @@ function PotPage() {
 
       {/* Add entry sheet */}
       <Sheet open={!!entrySheet} onOpenChange={(open) => !open && setEntrySheet(null)}>
-        <SheetContent side="bottom" className="glass-strong rounded-t-[2rem] border-0">
+        <SheetContent side="bottom" className="glass-strong max-h-[92vh] overflow-y-auto rounded-t-[2rem] border-0">
           <SheetHeader>
             <SheetTitle className="font-display text-xl font-bold">
               {entrySheet === "out" ? "Money out" : "Money in"}
             </SheetTitle>
           </SheetHeader>
-          <div className="mx-auto w-full max-w-md pb-6">
+          <div className="mx-auto w-full min-w-0 max-w-md px-1 pb-6">
             {entrySheet && (
               <EntryForm
                 people={people}
                 currencySymbol={pot.currency_symbol}
                 submitLabel={entrySheet === "out" ? "Take out" : "Add to jar"}
                 defaultDirection={entrySheet}
+                lockDirection
+                onAddPerson={() => {
+                  setReturnToEntry(entrySheet);
+                  setEntrySheet(null);
+                  openManage("people");
+                }}
                 onCancel={() => setEntrySheet(null)}
                 onSubmit={(values) => createEntryMutation.mutate(values)}
               />
@@ -544,18 +559,26 @@ function PotPage() {
 
       {/* Edit entry dialog */}
       <Dialog open={!!editingEntryId} onOpenChange={(open) => !open && setEditingEntryId(null)}>
-        <DialogContent className="glass-strong rounded-3xl border-0 sm:max-w-md">
+        <DialogContent className="glass-strong max-h-[92vh] overflow-y-auto rounded-3xl border-0 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-xl font-bold">Edit entry</DialogTitle>
           </DialogHeader>
-          {editingEntryId && (
+          {editingEntry && (
             <EntryForm
+              key={editingEntry.id}
               people={people}
               currencySymbol={pot.currency_symbol}
               submitLabel="Save changes"
               onCancel={() => setEditingEntryId(null)}
-              defaultDirection={(entries as EntryRecord[]).find((e) => e.id === editingEntryId)?.direction}
-              onSubmit={(values) => updateEntryMutation.mutate({ id: editingEntryId, ...values })}
+              defaultDirection={editingEntry.direction}
+              lockDirection
+              initialValues={{
+                amount: editingEntry.amount,
+                personId: editingEntry.person_id ?? undefined,
+                entryDate: editingEntry.entry_date,
+                note: editingEntry.note ?? "",
+              }}
+              onSubmit={(values) => updateEntryMutation.mutate({ id: editingEntry.id, ...values })}
             />
           )}
         </DialogContent>
@@ -571,7 +594,7 @@ function StatPill({ label, value, tone }: { label: string; value: string; tone: 
         className="h-6 w-6 rounded-full"
         style={{
           background: tone === "in" ? "var(--color-money-in)" : "var(--color-money-out)",
-          boxShadow: "inset 0 1px 0 0 oklch(1 0 0 / 45%)",
+          boxShadow: "inset 0 1px 0 0 var(--color-glass-highlight)",
         }}
       />
       <div className="leading-tight">
