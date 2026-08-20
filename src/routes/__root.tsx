@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
 import appCss from "../styles.css?url";
@@ -130,7 +130,7 @@ function RootComponent() {
         position="top-center"
         theme="dark"
         richColors
-        style={{ "--width": "min(24rem, calc(100vw - 1.5rem))" } as React.CSSProperties}
+        style={{ "--width": "min(24rem, calc(100vw - 1.5rem))" } as CSSProperties}
       />
     </QueryClientProvider>
   );
