@@ -314,13 +314,13 @@ function PotPage() {
         </div>
       </div>
 
-      <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] py-5 sm:gap-5 sm:px-4 sm:py-6 lg:grid-cols-[1fr_1.15fr]">
+      <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] py-5 sm:gap-5 sm:px-4 sm:py-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         {/* Jar panel */}
         <motion.section
           initial={{ scale: 0.96, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 120, damping: 16 }}
-          className="glass relative overflow-hidden rounded-[2rem] p-4 sm:rounded-[2.25rem] sm:p-5"
+          className="glass relative min-w-0 overflow-hidden rounded-[2rem] p-4 sm:rounded-[2.25rem] sm:p-5"
         >
           <div className="grid grid-cols-2 items-start gap-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3">
             <StatPill label="In" value={formatCurrency(pot.currency_symbol, totalIn)} tone="in" />
@@ -359,13 +359,13 @@ function PotPage() {
         </motion.section>
 
         {/* Right bento column */}
-        <div className="grid min-w-0 content-start gap-5">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-5">
           {/* Status / projection tile */}
           <motion.div
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.05 }}
-            className="glass rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
+            className="glass min-w-0 rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Status</span>
@@ -414,7 +414,7 @@ function PotPage() {
                 initial={{ y: 16, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="glass rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
+                className="glass min-w-0 rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
               >
                 <div className="mb-3 flex items-center gap-2">
                   <Clock className="h-4 w-4 text-muted-foreground" />
@@ -453,7 +453,7 @@ function PotPage() {
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.1 }}
-            className="glass rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
+            className="glass min-w-0 rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5"
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Activity</span>
