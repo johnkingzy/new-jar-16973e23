@@ -284,8 +284,8 @@ function PotPage() {
   return (
     <div className="surface-playful min-h-screen w-full max-w-full overflow-x-hidden pb-16">
       {/* Floating top bar (bento reference) */}
-      <div className="sticky top-0 z-40 px-3 pt-3 sm:px-4 sm:pt-4">
-        <div className="glass-strong mx-auto flex max-w-6xl items-center gap-3 rounded-3xl px-3 py-2.5 sm:px-5 sm:py-3">
+      <div className="sticky top-0 z-40 px-3 pt-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] sm:pt-4">
+        <div className="glass-strong mx-auto flex w-full min-w-0 max-w-6xl items-center gap-2 rounded-3xl px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-lg">🏺</div>
             <div className="min-w-0">
@@ -314,7 +314,7 @@ function PotPage() {
         </div>
       </div>
 
-      <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 py-5 sm:gap-5 sm:px-4 sm:py-6 lg:grid-cols-[1fr_1.15fr]">
+      <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] py-5 sm:gap-5 sm:px-4 sm:py-6 lg:grid-cols-[1fr_1.15fr]">
         {/* Jar panel */}
         <motion.section
           initial={{ scale: 0.96, opacity: 0 }}
@@ -322,7 +322,7 @@ function PotPage() {
           transition={{ type: "spring", stiffness: 120, damping: 16 }}
           className="glass relative overflow-hidden rounded-[2rem] p-4 sm:rounded-[2.25rem] sm:p-5"
         >
-          <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
+          <div className="grid grid-cols-2 items-start gap-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3">
             <StatPill label="In" value={formatCurrency(pot.currency_symbol, totalIn)} tone="in" />
             <StatPill label="Out" value={formatCurrency(pot.currency_symbol, totalOut)} tone="out" />
           </div>
@@ -492,7 +492,7 @@ function PotPage() {
 
       {/* Add entry sheet */}
       <Sheet open={!!entrySheet} onOpenChange={(open) => !open && setEntrySheet(null)}>
-        <SheetContent side="bottom" className="glass-strong max-h-[92vh] overflow-y-auto rounded-t-[2rem] border-0">
+        <SheetContent side="bottom" className="glass-strong max-h-[92vh] w-full max-w-full overflow-x-hidden overflow-y-auto rounded-t-[2rem] border-0">
           <SheetHeader>
             <SheetTitle className="font-display text-xl font-bold">
               {entrySheet === "out" ? "Money out" : "Money in"}
@@ -527,7 +527,7 @@ function PotPage() {
           if (!open) setReturnToEntry(null);
         }}
       >
-        <SheetContent side="right" className="glass-strong w-full overflow-y-auto border-0 sm:max-w-lg">
+        <SheetContent side="right" className="glass-strong w-full max-w-full overflow-x-hidden overflow-y-auto border-0 sm:max-w-lg">
           <SheetHeader>
             <SheetTitle className="font-display text-xl font-bold">Manage jar</SheetTitle>
           </SheetHeader>
@@ -565,7 +565,7 @@ function PotPage() {
 
       {/* Edit entry dialog */}
       <Dialog open={!!editingEntryId} onOpenChange={(open) => !open && setEditingEntryId(null)}>
-        <DialogContent className="glass-strong max-h-[92vh] overflow-y-auto rounded-3xl border-0 sm:max-w-md">
+        <DialogContent className="glass-strong max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-full overflow-x-hidden overflow-y-auto rounded-3xl border-0 sm:w-full sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-xl font-bold">Edit entry</DialogTitle>
           </DialogHeader>
@@ -595,17 +595,17 @@ function PotPage() {
 
 function StatPill({ label, value, tone }: { label: string; value: string; tone: "in" | "out" }) {
   return (
-    <div className="glass-strong flex items-center gap-2 rounded-full py-2 pl-2 pr-4">
+    <div className="glass-strong flex min-w-0 max-w-full items-center gap-2 rounded-full py-2 pl-2 pr-4">
       <span
-        className="h-6 w-6 rounded-full"
+        className="h-6 w-6 shrink-0 rounded-full"
         style={{
           background: tone === "in" ? "var(--color-money-in)" : "var(--color-money-out)",
           boxShadow: "inset 0 1px 0 0 var(--color-glass-highlight)",
         }}
       />
-      <div className="leading-tight">
+      <div className="min-w-0 leading-tight">
         <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{label}</div>
-        <div className="number-tabular text-sm font-bold">{value}</div>
+        <div className="number-tabular truncate text-sm font-bold">{value}</div>
       </div>
     </div>
   );
@@ -636,7 +636,7 @@ function EntryRow({
       layout
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`group flex items-center justify-between rounded-2xl bg-card px-3 py-2.5 ${
+      className={`group flex w-full min-w-0 items-center justify-between rounded-2xl bg-card px-3 py-2.5 ${
         pending ? "border border-dashed border-border" : ""
       }`}
     >
@@ -658,9 +658,9 @@ function EntryRow({
           </div>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1 pl-2 sm:gap-2">
         <div
-          className={`number-tabular text-sm font-black ${pending ? "opacity-60" : ""}`}
+          className={`number-tabular whitespace-nowrap text-sm font-black ${pending ? "opacity-60" : ""}`}
           style={{ color: isIn ? "var(--color-money-in)" : "var(--color-money-out)" }}
         >
           {isIn ? "+" : "−"}
@@ -847,7 +847,7 @@ function ShareManager({
             const url = `${baseUrl}/p/${potToken}?link=${l.id}`;
             return (
               <div key={l.id} className="glass rounded-3xl p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2 sm:gap-3">
+                <div className="grid grid-cols-2 items-start gap-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3">
                   <div className="min-w-0">
                     <div className="truncate font-bold">{l.label ?? "Link"}</div>
                     <div className="text-xs capitalize text-muted-foreground">{l.role.replace("_", " ")}</div>
