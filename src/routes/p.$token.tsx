@@ -847,7 +847,8 @@ function ShareManager({
             const url = `${baseUrl}/p/${potToken}?link=${l.id}`;
             return (
               <div key={l.id} className="glass rounded-3xl p-4">
-                <div className="grid grid-cols-2 items-start gap-2 sm:flex sm:flex-wrap sm:justify-between sm:gap-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:gap-3">
+
                   <div className="min-w-0">
                     <div className="truncate font-bold">{l.label ?? "Link"}</div>
                     <div className="text-xs capitalize text-muted-foreground">{l.role.replace("_", " ")}</div>
