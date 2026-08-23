@@ -1,0 +1,142 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import {
+  createEntry,
+  createShareLink,
+  deleteEntry,
+  revokeShareLink,
+  updateEntry,
+  updatePotSettings,
+  upsertPerson,
+} from "@/lib/pots.functions";
+import type { PersonDraft, PotSettingsDraft, ShareLinkDraft } from "@/lib/jar-types";
+
+type EntryValues = {
+  direction: "in" | "out";
+  amount: number;
+  personId: string;
+  entryDate: string;
+  note?: string | undefined;
+};
+
+type EntryEdit = {
+  id: string;
+  direction?: "in" | "out" | undefined;
+  amount?: number | undefined;
+  personId?: string | undefined;
+  entryDate?: string | undefined;
+  note?: string | undefined;
+};
+
+type Callbacks = {
+  onEntryCreated: () => void;
+  onEntryUpdated: () => void;
+  onPersonSaved: () => void;
+};
+
+/**
+ * Every write for a single jar. They all invalidate the same query and surface
+ * errors as toasts, so keeping them together stops the route from being mostly
+ * mutation boilerplate.
+ */
+export function usePotMutations(token: string, callbacks: Callbacks) {
+  const queryClient = useQueryClient();
+
+  const createEntryFn = useServerFn(createEntry);
+  const updateEntryFn = useServerFn(updateEntry);
+  const deleteEntryFn = useServerFn(deleteEntry);
+  const upsertPersonFn = useServerFn(upsertPerson);
+  const createShareLinkFn = useServerFn(createShareLink);
+  const revokeShareLinkFn = useServerFn(revokeShareLink);
+  const updatePotSettingsFn = useServerFn(updatePotSettings);
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["pot", token] });
+  const onError = (err: Error) => toast.error(err.message);
+
+  // Amounts are entered as major units but stored as integer minor units.
+  const createEntryMutation = useMutation({
+    mutationFn: (values: EntryValues) =>
+      createEntryFn({ data: { token, ...values, amount: Math.round(values.amount * 100) } }),
+    onSuccess: () => {
+      invalidate();
+      callbacks.onEntryCreated();
+      toast.success("Entry added");
+    },
+    onError,
+  });
+
+  const updateEntryMutation = useMutation({
+    mutationFn: (values: EntryEdit) =>
+      updateEntryFn({
+        data: {
+          token,
+          entryId: values.id,
+          ...values,
+          ...(values.amount !== undefined ? { amount: Math.round(values.amount * 100) } : {}),
+        },
+      }),
+    onSuccess: () => {
+      invalidate();
+      callbacks.onEntryUpdated();
+      toast.success("Entry updated");
+    },
+    onError,
+  });
+
+  const deleteEntryMutation = useMutation({
+    mutationFn: (entryId: string) => deleteEntryFn({ data: { token, entryId } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Entry removed");
+    },
+    onError,
+  });
+
+  const upsertPersonMutation = useMutation({
+    mutationFn: (values: PersonDraft) => upsertPersonFn({ data: { token, ...values } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Person saved");
+      callbacks.onPersonSaved();
+    },
+    onError,
+  });
+
+  const createShareLinkMutation = useMutation({
+    mutationFn: (values: ShareLinkDraft) => createShareLinkFn({ data: { token, ...values } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Share link created");
+    },
+    onError,
+  });
+
+  const revokeShareLinkMutation = useMutation({
+    mutationFn: (linkId: string) => revokeShareLinkFn({ data: { token, linkId } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Link revoked");
+    },
+    onError,
+  });
+
+  const updateSettingsMutation = useMutation({
+    mutationFn: (values: PotSettingsDraft) => updatePotSettingsFn({ data: { token, ...values } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Settings saved");
+    },
+    onError,
+  });
+
+  return {
+    createEntry: createEntryMutation,
+    updateEntry: updateEntryMutation,
+    deleteEntry: deleteEntryMutation,
+    upsertPerson: upsertPersonMutation,
+    createShareLink: createShareLinkMutation,
+    revokeShareLink: revokeShareLinkMutation,
+    updateSettings: updateSettingsMutation,
+  };
+}
