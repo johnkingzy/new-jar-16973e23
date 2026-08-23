@@ -7,8 +7,14 @@ import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { forgetThisBrowser, takePendingClaim, useAuthUser } from "@/hooks/use-auth";
+import {
+  clearPendingClaim,
+  forgetThisBrowser,
+  peekPendingClaim,
+  useAuthUser,
+} from "@/hooks/use-auth";
 import { claimJar, listMyJars } from "@/lib/pots.functions";
+import { ROLE_LABEL } from "@/lib/roles";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/jars")({
@@ -37,20 +43,26 @@ function JarsPage() {
 
   useEffect(() => {
     if (!user || flushed.current) return;
-    const pending = takePendingClaim();
+    const pending = peekPendingClaim();
     if (!pending) return;
     flushed.current = true;
     claimJarFn({ data: { token: pending } })
-      .then(() => queryClient.invalidateQueries({ queryKey: ["my-jars"] }))
-      .catch(() => {
+      .then((result) => {
+        // Only forget the token once the jar is genuinely saved.
+        clearPendingClaim(pending);
+        queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+        if (!result.alreadyLinked) toast.success(`Saved "${result.potName}"`);
+      })
+      .catch((err: unknown) => {
         flushed.current = false;
+        toast.error(err instanceof Error ? err.message : "Couldn't save that jar.");
       });
   }, [user, claimJarFn, queryClient]);
 
   const forget = async () => {
     await forgetThisBrowser();
     queryClient.removeQueries({ queryKey: ["my-jars"] });
-    toast.success("This browser will forget your jars.");
+    toast.success("Signed out. This browser will forget your jars.");
     navigate({ to: "/" });
   };
 
@@ -59,7 +71,10 @@ function JarsPage() {
       <div className="mx-auto max-w-md px-4 py-8 sm:py-12">
         <div className="mb-8 flex items-start justify-between gap-3">
           <div>
-            <Link to="/" className="text-sm font-semibold text-muted-foreground hover:text-foreground">
+            <Link
+              to="/"
+              className="text-sm font-semibold text-muted-foreground hover:text-foreground"
+            >
               ← Home
             </Link>
             <h1 className="mt-3 font-display text-3xl font-black">Your jars</h1>
@@ -80,10 +95,11 @@ function JarsPage() {
             className="glass-strong space-y-4 rounded-[2rem] p-6"
           >
             <p className="text-muted-foreground">
-              Enter the email you saved them to. We'll send a code, then this browser will remember you.
+              Enter the email you saved them to. We'll send a 6-digit code and a one-tap link — use
+              whichever is easier. This browser stays signed in until you sign out.
             </p>
             <EmailCodeGate
-              sendLabel="Send a code"
+              sendLabel="Send my code"
               verifyLabel="Show my jars"
               onVerified={() => {
                 queryClient.invalidateQueries({ queryKey: ["my-jars"] });
@@ -115,7 +131,14 @@ function JarsPage() {
                         🏺
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-bold">{jar.name}</div>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-bold">{jar.name}</span>
+                          {jar.role !== "owner" && (
+                            <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                              {ROLE_LABEL[jar.role]}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs font-semibold text-muted-foreground">
                           {jar.currency} · {formatCreated(jar.created_at)}
                         </div>
@@ -126,9 +149,11 @@ function JarsPage() {
                 ))}
               </div>
             ) : (
-              <div className="glass rounded-[2rem] p-8 text-center">
-                <p className="text-muted-foreground">
-                  Nothing saved to this email yet. Make a jar and it will show up here.
+              <div className="glass space-y-2 rounded-[2rem] p-8 text-center">
+                <p className="text-muted-foreground">Nothing saved to this email yet.</p>
+                <p className="text-sm text-muted-foreground">
+                  Make a jar below, or open an existing jar link while you're signed in and we'll
+                  add it here automatically.
                 </p>
               </div>
             )}
@@ -144,7 +169,7 @@ function JarsPage() {
               onClick={() => void forget()}
               className="h-11 w-full rounded-2xl text-muted-foreground"
             >
-              Forget this browser
+              Sign out of this browser
             </Button>
           </div>
         )}

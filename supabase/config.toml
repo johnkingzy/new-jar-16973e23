@@ -1,1 +1,33 @@
 project_id = "echlpuhfpsuwxumpfxpp"
+
+# NOTE: these [auth] blocks only take effect for `supabase start` (local dev) and
+# self-hosted deployments. This project runs on Lovable Cloud, which abstracts
+# the Supabase project away entirely -- there is no Supabase dashboard login and
+# no Management API token for it. Edit the live templates in the Lovable editor
+# under More > Cloud > Emails. See docs/auth-email-templates.md.
+#
+# Both templates below lead with {{ .Token }} (the 6-digit OTP) and keep
+# {{ .ConfirmationURL }} as a one-tap fallback. Both are needed: a brand-new
+# address gets the `confirmation` template, a returning one gets `magic_link`.
+# If either still uses only {{ .ConfirmationURL }}, that path sends a bare link
+# and the code input has nothing to accept.
+
+[auth]
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000/auth/callback"]
+
+[auth.email]
+enable_signup = true
+# Codes are the primary path, so don't force a separate confirmation step.
+enable_confirmations = false
+
+# Returning users signing in with their email.
+[auth.email.template.magic_link]
+subject = "{{ .Token }} is your Money Jar code"
+content_path = "./supabase/templates/magic_link.html"
+
+# First-time addresses. Same code-first design so the very first email matches
+# what the UI asks for.
+[auth.email.template.confirmation]
+subject = "{{ .Token }} is your Money Jar code"
+content_path = "./supabase/templates/confirmation.html"

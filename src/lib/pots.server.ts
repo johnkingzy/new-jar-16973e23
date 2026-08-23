@@ -3,7 +3,8 @@ import type { Database } from "@/integrations/supabase/types";
 import crypto from "crypto";
 import { getOptionalUserId, requireUserId } from "./session.server";
 
-export type ShareRole = "viewer" | "editor" | "scoped_editor" | "owner";
+import { ROLE_RANK, type ShareRole } from "./roles";
+
 export type EntryDirection = "in" | "out";
 
 export interface PotConfig {
@@ -143,7 +144,7 @@ export async function createPot(input: {
   if (linkError) throw new Error("Failed to create owner link");
 
   if (userId) {
-    await upsertSavedJar(userId, pot.id, ownerToken);
+    await upsertSavedJar(userId, pot.id, ownerToken, "owner");
   }
 
   return {
@@ -167,6 +168,7 @@ export async function getPotData(token: string) {
   if (!resolved) throw new Error("Invalid or revoked link");
 
   const supabase = getAdminClient();
+  const userId = await getOptionalUserId();
 
   const [{ data: people }, { data: entries }, { data: links }] = await Promise.all([
     supabase.from("people").select("*").eq("pot_id", resolved.pot.id).order("name"),
@@ -183,11 +185,24 @@ export async function getPotData(token: string) {
       .eq("revoked", false),
   ]);
 
+  // Whether *this* viewer already has the jar filed under their email, which is
+  // what decides if we nag them to save it. Distinct from who owns the jar.
+  let savedToAccount = false;
+  if (userId) {
+    const { data: saved } = await supabase
+      .from("saved_jars")
+      .select("pot_id")
+      .eq("user_id", userId)
+      .eq("pot_id", resolved.pot.id)
+      .maybeSingle();
+    savedToAccount = Boolean(saved);
+  }
+
   return {
     pot: resolved.pot,
     permission: resolved.link.role,
     allowedPersonIds: resolved.link.allowed_person_ids,
-    linkedToAccount: Boolean(resolved.ownerUserId),
+    savedToAccount,
     people: (people ?? []) as Person[],
     entries: (entries ?? []) as Entry[],
     // token_hash is deliberately never returned to clients.
@@ -195,58 +210,80 @@ export async function getPotData(token: string) {
   };
 }
 
-async function upsertSavedJar(userId: string, potId: string, ownerToken: string) {
+async function upsertSavedJar(userId: string, potId: string, token: string, role: ShareRole) {
   const supabase = getAdminClient();
-  const { error } = await supabase.from("saved_jars").upsert(
-    { user_id: userId, pot_id: potId, owner_token: ownerToken },
-    { onConflict: "user_id,pot_id" },
-  );
+  const { error } = await supabase
+    .from("saved_jars")
+    .upsert({ user_id: userId, pot_id: potId, token, role }, { onConflict: "user_id,pot_id" });
   if (error) throw new Error("Failed to save jar to this email");
 }
 
-export async function claimJar(token: string): Promise<{ ok: true; alreadyLinked: boolean }> {
+export async function claimJar(
+  token: string,
+): Promise<{ ok: true; alreadyLinked: boolean; role: ShareRole; potName: string }> {
   const userId = await requireUserId();
   const resolved = await resolveLink(token);
   if (!resolved) throw new Error("This link doesn't work anymore.");
-  if (resolved.link.role !== "owner") {
-    throw new Error("Only the owner link can be saved to an email.");
-  }
 
+  const role = resolved.link.role;
   const supabase = getAdminClient();
-  const { data: pot, error: potError } = await supabase
-    .from("pots")
-    .select("id, owner_user_id")
-    .eq("id", resolved.pot.id)
-    .single();
 
-  if (potError || !pot) throw new Error("Jar not found");
+  const { data: existing } = await supabase
+    .from("saved_jars")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("pot_id", resolved.pot.id)
+    .maybeSingle();
 
-  if (pot.owner_user_id && pot.owner_user_id !== userId) {
-    throw new Error("This jar is already saved to a different email.");
-  }
+  const existingRole = (existing?.role as ShareRole | undefined) ?? null;
+  const alreadyLinked = existingRole !== null;
 
-  const alreadyLinked = pot.owner_user_id === userId;
-
-  if (!alreadyLinked) {
-    const { data: updated, error: updateError } = await supabase
+  // Only an owner link takes ownership of the jar. A viewer or editor claiming a
+  // jar records their access without ever becoming the owner.
+  if (role === "owner") {
+    const { data: pot, error: potError } = await supabase
       .from("pots")
-      .update({ owner_user_id: userId })
-      .eq("id", pot.id)
-      .is("owner_user_id", null)
-      .select("id")
-      .maybeSingle();
+      .select("id, owner_user_id")
+      .eq("id", resolved.pot.id)
+      .single();
 
-    if (updateError) throw new Error("Couldn't save this jar to your email.");
-    if (!updated) {
-      const { data: again } = await supabase.from("pots").select("owner_user_id").eq("id", pot.id).maybeSingle();
-      if (again?.owner_user_id !== userId) {
-        throw new Error("This jar is already saved to a different email.");
+    if (potError || !pot) throw new Error("Jar not found");
+
+    if (pot.owner_user_id && pot.owner_user_id !== userId) {
+      throw new Error("This jar is already saved to a different email.");
+    }
+
+    if (!pot.owner_user_id) {
+      const { data: updated, error: updateError } = await supabase
+        .from("pots")
+        .update({ owner_user_id: userId })
+        .eq("id", pot.id)
+        .is("owner_user_id", null)
+        .select("id")
+        .maybeSingle();
+
+      if (updateError) throw new Error("Couldn't save this jar to your email.");
+      if (!updated) {
+        // Someone claimed it between our read and write.
+        const { data: again } = await supabase
+          .from("pots")
+          .select("owner_user_id")
+          .eq("id", pot.id)
+          .maybeSingle();
+        if (again?.owner_user_id !== userId) {
+          throw new Error("This jar is already saved to a different email.");
+        }
       }
     }
   }
 
-  await upsertSavedJar(userId, pot.id, token);
-  return { ok: true, alreadyLinked };
+  // Keep the strongest access this user has ever claimed for the jar.
+  if (existingRole && ROLE_RANK[existingRole] > ROLE_RANK[role]) {
+    return { ok: true, alreadyLinked, role: existingRole, potName: resolved.pot.name };
+  }
+
+  await upsertSavedJar(userId, resolved.pot.id, token, role);
+  return { ok: true, alreadyLinked, role, potName: resolved.pot.name };
 }
 
 export type SavedJar = {
@@ -256,6 +293,7 @@ export type SavedJar = {
   currency_symbol: string;
   created_at: string;
   token: string;
+  role: ShareRole;
 };
 
 async function mintOwnerToken(potId: string): Promise<string> {
@@ -271,39 +309,82 @@ async function mintOwnerToken(potId: string): Promise<string> {
   return token;
 }
 
-async function workingOwnerToken(potId: string, storedToken: string | undefined): Promise<string> {
-  if (storedToken) {
-    const resolved = await resolveLink(storedToken);
-    if (resolved && resolved.pot.id === potId && resolved.link.role === "owner") {
-      return storedToken;
-    }
-  }
-  return mintOwnerToken(potId);
-}
-
 export async function listMyJars(): Promise<SavedJar[]> {
   const userId = await requireUserId();
   const supabase = getAdminClient();
 
-  const { data: pots, error } = await supabase
-    .from("pots")
-    .select("id, name, currency, currency_symbol, created_at")
-    .eq("owner_user_id", userId)
-    .order("created_at", { ascending: false });
+  const { data: saved, error: savedError } = await supabase
+    .from("saved_jars")
+    .select(
+      "pot_id, token, role, pots(id, name, currency, currency_symbol, created_at, owner_user_id)",
+    )
+    .eq("user_id", userId);
 
-  if (error) throw new Error("Couldn't load your jars.");
-  if (!pots || pots.length === 0) return [];
+  if (savedError) throw new Error("Couldn't load your jars.");
+  if (!saved || saved.length === 0) return [];
 
-  const { data: saved } = await supabase.from("saved_jars").select("pot_id, owner_token").eq("user_id", userId);
-  const tokenByPot = new Map((saved ?? []).map((row) => [row.pot_id, row.owner_token]));
+  // Resolve every saved token in a handful of queries instead of one per jar.
+  // Chunked because each hash is 64 hex chars and a long `in.(...)` filter can
+  // blow past the gateway's URL length limit.
+  const HASH_CHUNK = 50;
+  const hashes = saved.map((row) => hashToken(row.token));
+  const liveByHash = new Map<string, { token_hash: string; pot_id: string; role: string }>();
+
+  for (let i = 0; i < hashes.length; i += HASH_CHUNK) {
+    const { data: liveLinks, error: linksError } = await supabase
+      .from("share_links")
+      .select("token_hash, pot_id, role")
+      .in("token_hash", hashes.slice(i, i + HASH_CHUNK))
+      .eq("revoked", false);
+
+    // Never treat a failed lookup as "access revoked" -- that would delete every
+    // saved jar below. Fail the read instead.
+    if (linksError) throw new Error("Couldn't load your jars.");
+    for (const link of liveLinks ?? []) liveByHash.set(link.token_hash, link);
+  }
 
   const jars: SavedJar[] = [];
-  for (const pot of pots) {
-    const stored = tokenByPot.get(pot.id);
-    const token = await workingOwnerToken(pot.id, stored);
-    if (token !== stored) {
-      await upsertSavedJar(userId, pot.id, token);
+  const deadPotIds: string[] = [];
+  // Bookkeeping writes, deferred so they run together at the end.
+  const bookkeeping: Promise<unknown>[] = [];
+
+  for (const [index, row] of saved.entries()) {
+    const pot = row.pots as unknown as Database["public"]["Tables"]["pots"]["Row"] | null;
+    if (!pot) continue;
+
+    const storedRole = row.role as ShareRole;
+    const isVerifiedOwner = pot.owner_user_id === userId;
+    const live = liveByHash.get(hashes[index]!);
+
+    let token: string;
+    let role: ShareRole;
+    let changed = false;
+
+    if (live && live.pot_id === pot.id) {
+      // Follow the link's current role: an owner who downgrades a share link in
+      // place expects that to take effect. (claimJar refuses to downgrade because
+      // there the user is presenting a *different, weaker* link for a jar they
+      // already hold stronger access to.)
+      token = row.token;
+      role = live.role as ShareRole;
+      changed = role !== storedRole;
+    } else if (isVerifiedOwner && storedRole === "owner") {
+      // The saved token stopped working. Only ever re-mint for the *verified
+      // owner*: minting for a revoked viewer/editor link would hand out owner
+      // access and defeat revocation entirely.
+      token = await mintOwnerToken(pot.id);
+      role = "owner";
+      changed = true;
+    } else {
+      // Access was revoked. Stop listing a jar we can no longer open.
+      deadPotIds.push(pot.id);
+      continue;
     }
+
+    if (changed) {
+      bookkeeping.push(upsertSavedJar(userId, pot.id, token, role));
+    }
+
     jars.push({
       id: pot.id,
       name: pot.name,
@@ -311,10 +392,37 @@ export async function listMyJars(): Promise<SavedJar[]> {
       currency_symbol: pot.currency_symbol,
       created_at: pot.created_at,
       token,
+      role,
     });
   }
 
-  return jars;
+  if (deadPotIds.length > 0) {
+    // PostgREST builders resolve to { error } instead of rejecting, so this needs
+    // its own check rather than relying on the rejection handling below.
+    bookkeeping.push(
+      (async () => {
+        const { error } = await supabase
+          .from("saved_jars")
+          .delete()
+          .eq("user_id", userId)
+          .in("pot_id", deadPotIds);
+        if (error) throw new Error(error.message);
+      })(),
+    );
+  }
+
+  // Bookkeeping is best-effort: a failed write must not sink an otherwise-good
+  // read. Role is recomputed from the live link on every call, so a stale row
+  // self-heals. The costs of a persistent failure are a leaked owner link per
+  // load and a revoked jar lingering in the list, so log rather than stay silent.
+  const settled = await Promise.allSettled(bookkeeping);
+  for (const result of settled) {
+    if (result.status === "rejected") {
+      console.error("[listMyJars] bookkeeping write failed", result.reason);
+    }
+  }
+
+  return jars.sort((a, b) => b.created_at.localeCompare(a.created_at));
 }
 
 export async function createEntry(
@@ -371,7 +479,11 @@ export async function updateEntry(
 
   const supabase = getAdminClient();
 
-  const { data: existing } = await supabase.from("entries").select("*").eq("id", entryId).maybeSingle();
+  const { data: existing } = await supabase
+    .from("entries")
+    .select("*")
+    .eq("id", entryId)
+    .maybeSingle();
   if (!existing || existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
 
   if (
@@ -406,7 +518,11 @@ export async function deleteEntry(token: string, entryId: string) {
 
   const supabase = getAdminClient();
 
-  const { data: existing } = await supabase.from("entries").select("*").eq("id", entryId).maybeSingle();
+  const { data: existing } = await supabase
+    .from("entries")
+    .select("*")
+    .eq("id", entryId)
+    .maybeSingle();
   // Already gone (e.g. double-click or stale list): treat as success.
   if (!existing) return { ok: true };
   if (existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
@@ -488,7 +604,11 @@ export async function revokeShareLink(token: string, linkId: string) {
   if (resolved.link.role !== "owner") throw new Error("Only owners can revoke links");
 
   const supabase = getAdminClient();
-  const { error } = await supabase.from("share_links").update({ revoked: true }).eq("id", linkId).eq("pot_id", resolved.pot.id);
+  const { error } = await supabase
+    .from("share_links")
+    .update({ revoked: true })
+    .eq("id", linkId)
+    .eq("pot_id", resolved.pot.id);
   if (error) throw new Error("Failed to revoke link");
 }
 

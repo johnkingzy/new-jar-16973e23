@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { stashPendingClaim } from "@/hooks/use-auth";
+import { roleBlurb, type ShareRole } from "@/lib/roles";
 import { toast } from "sonner";
 
 function jarUrl(token: string) {
@@ -64,8 +65,8 @@ export function KeepJarDialog({
         {mode === "choose" ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              This link is how you get back in. Copy it somewhere safe, or add an email and we'll keep the jar
-              with that address.
+              This link is how you get back in. Copy it somewhere safe, or add an email and we'll
+              keep the jar with that address.
             </p>
             <CopyLinkButton token={token} className="h-12 w-full rounded-2xl" />
             <Button
@@ -90,10 +91,11 @@ export function KeepJarDialog({
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              We'll send a code, then this jar shows up when you come back with that email.
+              We'll email you a 6-digit code and a one-tap link. Either one saves this jar to that
+              address.
             </p>
             <EmailCodeGate
-              sendLabel="Send a code"
+              sendLabel="Send my code"
               verifyLabel="Save this jar"
               onVerified={(email) => onLinked(email)}
             />
@@ -113,12 +115,15 @@ export function KeepJarDialog({
 
 export function SaveJarBanner({
   token,
+  role,
   onLinked,
 }: {
   token: string;
+  role: ShareRole;
   onLinked: (email: string) => void | Promise<void>;
 }) {
   const [emailOpen, setEmailOpen] = useState(false);
+  const isOwner = role === "owner";
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-6xl px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] pt-3">
@@ -126,8 +131,9 @@ export function SaveJarBanner({
         {emailOpen ? (
           <div className="space-y-3">
             <p className="text-sm font-semibold">Save this jar to an email</p>
+            <p className="text-xs text-muted-foreground">{roleBlurb(role)}</p>
             <EmailCodeGate
-              sendLabel="Send a code"
+              sendLabel="Send my code"
               verifyLabel="Save this jar"
               onVerified={async (email) => {
                 await onLinked(email);
@@ -145,7 +151,9 @@ export function SaveJarBanner({
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
-              This jar isn't saved to an email. Lose the link and it's gone.
+              {isOwner
+                ? "This jar isn't saved to an email. Lose the link and it's gone."
+                : "Save this jar to your email so you don't have to keep the link around."}
             </p>
             <div className="flex shrink-0 gap-2">
               <CopyLinkButton token={token} className="h-10 rounded-full px-4" />

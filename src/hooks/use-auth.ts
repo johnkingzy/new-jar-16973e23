@@ -3,18 +3,35 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
 const PENDING_CLAIM_KEY = "money-jar-pending-claim";
+const LAST_SENT_KEY = "money-jar-code-sent-at";
 export const JUST_CREATED_KEY = "money-jar-just-created";
+
+/** Supabase allows one OTP email per address every 60 seconds. */
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export function stashPendingClaim(token: string) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(PENDING_CLAIM_KEY, token);
 }
 
-export function takePendingClaim(): string | null {
+/**
+ * Read the pending claim without consuming it. The old `take` semantics deleted
+ * the token before the claim request succeeded, so any failure orphaned the jar
+ * permanently. Callers must call `clearPendingClaim(token)` only after success.
+ */
+export function peekPendingClaim(): string | null {
   if (typeof window === "undefined") return null;
-  const token = window.localStorage.getItem(PENDING_CLAIM_KEY);
-  if (token) window.localStorage.removeItem(PENDING_CLAIM_KEY);
-  return token;
+  return window.localStorage.getItem(PENDING_CLAIM_KEY);
+}
+
+/**
+ * Only forget the stashed jar if it's the one that was actually saved. The stash
+ * is a single slot, so clearing blindly would discard a claim for a different jar.
+ */
+export function clearPendingClaim(token: string) {
+  if (typeof window === "undefined") return;
+  if (window.localStorage.getItem(PENDING_CLAIM_KEY) !== token) return;
+  window.localStorage.removeItem(PENDING_CLAIM_KEY);
 }
 
 export function useAuthUser() {
@@ -45,35 +62,90 @@ export function useAuthUser() {
 }
 
 export async function forgetThisBrowser() {
+  // Deliberately keeps any pending claim: a jar the user was mid-way through
+  // saving should survive a sign-out and still be claimable next time.
   await supabase.auth.signOut();
+}
+
+/** Seconds still to wait before another code can be requested for this browser. */
+export function resendCooldownRemaining(): number {
+  if (typeof window === "undefined") return 0;
+  const raw = window.localStorage.getItem(LAST_SENT_KEY);
+  if (!raw) return 0;
+  const sentAt = Number(raw);
+  if (!Number.isFinite(sentAt)) return 0;
+  const elapsed = (Date.now() - sentAt) / 1000;
+  return Math.max(0, Math.ceil(RESEND_COOLDOWN_SECONDS - elapsed));
+}
+
+function markCodeSent() {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(LAST_SENT_KEY, String(Date.now()));
 }
 
 export async function sendEmailCode(email: string) {
   const trimmed = email.trim().toLowerCase();
+
+  const redirectTo =
+    typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : undefined;
+
   const { error } = await supabase.auth.signInWithOtp({
     email: trimmed,
     options: {
       shouldCreateUser: true,
-      emailRedirectTo: `${window.location.origin}/jars`,
+      // The email carries both a 6-digit code and a tappable link. The link
+      // lands here, where we finish the session and flush any pending claim.
+      ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
     },
   });
+
   if (error) {
     const msg = error.message.toLowerCase();
-    if (msg.includes("rate") || msg.includes("too many")) {
-      throw new Error("Too many tries. Wait a minute and try again.");
+    if (msg.includes("rate") || msg.includes("too many") || msg.includes("seconds")) {
+      throw new Error("We just sent one. Give it a minute before asking for another.");
+    }
+    if (msg.includes("invalid") && msg.includes("email")) {
+      throw new Error("That email address doesn't look valid.");
     }
     throw new Error("Couldn't send a code to that email.");
   }
+
+  markCodeSent();
   return trimmed;
 }
 
+function clearCodeCooldown() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(LAST_SENT_KEY);
+}
+
+/**
+ * `type: "email"` is the documented verifier for email OTP and covers both the
+ * signup-confirmation token (first time an address is used) and the magic-link
+ * token (every time after). Resist the urge to retry other types on failure:
+ * each attempt is a real request that counts against the failed-attempt limit,
+ * so guessing would burn a user's budget three times faster on a simple typo.
+ */
 export async function verifyEmailCode(email: string, code: string) {
-  const { error } = await supabase.auth.verifyOtp({
+  const { data, error } = await supabase.auth.verifyOtp({
     email: email.trim().toLowerCase(),
     token: code.trim(),
     type: "email",
   });
-  if (error) {
-    throw new Error("That code didn't match. Try again.");
+
+  if (!error && data.session) {
+    clearCodeCooldown();
+    return;
   }
+
+  const message = error?.message?.toLowerCase() ?? "";
+
+  if (message.includes("expired")) {
+    throw new Error("That code has expired. Ask for a new one.");
+  }
+  if (message.includes("rate") || message.includes("too many")) {
+    throw new Error("Too many attempts. Wait a minute and try again.");
+  }
+
+  throw new Error("That code didn't match. Check the latest email and try again.");
 }

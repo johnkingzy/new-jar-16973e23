@@ -69,7 +69,7 @@ function HomePage() {
 
   const forget = async () => {
     await forgetThisBrowser();
-    toast.success("This browser will forget your jars.");
+    toast.success("Signed out. This browser will forget your jars.");
   };
 
   return (
@@ -152,7 +152,7 @@ function HomePage() {
                 onClick={() => void forget()}
                 className="text-xs font-bold text-muted-foreground hover:text-foreground"
               >
-                Forget this browser
+                Sign out of this browser
               </button>
             </div>
           ) : (
@@ -160,7 +160,8 @@ function HomePage() {
               <div className="text-center">
                 <p className="font-semibold">Already saved jars to an email?</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Enter it and we'll send a code. This browser will remember you after that.
+                  Enter it and we'll send a 6-digit code plus a one-tap link. This browser stays
+                  signed in until you sign out.
                 </p>
               </div>
               <EmailCodeGate

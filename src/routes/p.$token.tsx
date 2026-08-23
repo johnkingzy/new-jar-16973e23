@@ -41,9 +41,10 @@ import {
   updatePotSettings,
   claimJar,
 } from "@/lib/pots.functions";
-import type { Person, ShareRole } from "@/lib/pots.server";
+import type { Person } from "@/lib/pots.server";
+import { describeRole, type ShareRole } from "@/lib/roles";
 import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
-import { JUST_CREATED_KEY, takePendingClaim, useAuthUser } from "@/hooks/use-auth";
+import { clearPendingClaim, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/p/$token")({
   head: () => ({
@@ -129,9 +130,10 @@ function PotPage() {
   const { token } = useParams({ from: "/p/$token" });
   const fetchPot = useServerFn(getPotData);
   const queryClient = useQueryClient();
-  const { user } = useAuthUser();
+  const { user, loading: authLoading } = useAuthUser();
   const claimJarFn = useServerFn(claimJar);
   const [keepOpen, setKeepOpen] = useState(false);
+  const [justLinked, setJustLinked] = useState(false);
   const autoClaimed = useRef(false);
 
   const { data, isLoading, error } = useQuery({
@@ -235,8 +237,12 @@ function PotPage() {
 
   const linkJarToEmail = async (address: string) => {
     try {
-      takePendingClaim();
       await claimJarFn({ data: { token } });
+      // Only drop the stashed token once the claim actually landed, and only if
+      // it's this jar's token -- the stash is a single slot.
+      clearPendingClaim(token);
+      autoClaimed.current = true;
+      setJustLinked(true);
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       queryClient.invalidateQueries({ queryKey: ["my-jars"] });
       toast.success(`Saved to ${address}`);
@@ -247,15 +253,21 @@ function PotPage() {
     }
   };
 
+  // Opening any jar link while signed in files it under the account, keeping
+  // whatever role that link grants. A viewer link stays a viewer.
   useEffect(() => {
-    if (!user || !data || data.permission !== "owner" || data.linkedToAccount) return;
+    if (!user || !data || data.savedToAccount) return;
     if (autoClaimed.current) return;
     autoClaimed.current = true;
     claimJarFn({ data: { token } })
-      .then(() => {
+      .then((result) => {
         queryClient.invalidateQueries({ queryKey: ["pot", token] });
         queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+        clearPendingClaim(token);
         setKeepOpen(false);
+        if (!result.alreadyLinked) {
+          toast.success(`Added to your jars as ${describeRole(result.role)}`);
+        }
       })
       .catch(() => {
         autoClaimed.current = false;
@@ -366,12 +378,20 @@ function PotPage() {
         </div>
       </div>
 
-      {isOwner && !data.linkedToAccount && !user && !keepOpen && (
-        <SaveJarBanner token={token} onLinked={(address) => void linkJarToEmail(address)} />
+      {/* Wait for the auth check before deciding, otherwise the banner flashes
+          at signed-in users on every load. */}
+      {!authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen && (
+        <SaveJarBanner
+          token={token}
+          role={permission}
+          onLinked={(address) => void linkJarToEmail(address)}
+        />
       )}
 
       <KeepJarDialog
-        open={keepOpen && isOwner && !data.linkedToAccount && !user}
+        // Deliberately not gated on `!user`: verifying flips `user` truthy and
+        // would rip the dialog away mid-flow before the claim resolves.
+        open={keepOpen && isOwner && !data.savedToAccount && !justLinked}
         token={token}
         onSkip={() => setKeepOpen(false)}
         onLinked={(address) => linkJarToEmail(address)}

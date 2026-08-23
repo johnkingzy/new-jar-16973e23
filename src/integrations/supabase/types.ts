@@ -139,20 +139,23 @@ export type Database = {
       saved_jars: {
         Row: {
           created_at: string
-          owner_token: string
           pot_id: string
+          role: Database["public"]["Enums"]["share_role"]
+          token: string
           user_id: string
         }
         Insert: {
           created_at?: string
-          owner_token: string
           pot_id: string
+          role: Database["public"]["Enums"]["share_role"]
+          token: string
           user_id: string
         }
         Update: {
           created_at?: string
-          owner_token?: string
           pot_id?: string
+          role?: Database["public"]["Enums"]["share_role"]
+          token?: string
           user_id?: string
         }
         Relationships: [
