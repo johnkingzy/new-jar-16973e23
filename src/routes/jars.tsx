@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Plus } from "lucide-react";
+import { AlertCircle, ArrowRight, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -35,10 +35,20 @@ function JarsPage() {
   const claimJarFn = useServerFn(claimJar);
   const flushed = useRef(false);
 
-  const { data: jars, isLoading } = useQuery({
+  const {
+    data: jars,
+    isLoading,
+    error,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ["my-jars", user?.id],
     queryFn: () => listJarsFn(),
     enabled: Boolean(user),
+    // A failing read here is a real fault, not a flaky network blip. The default
+    // three retries with exponential backoff spent ~8s spinning before giving up,
+    // which read as "loading forever" and then, worse, as "you have no jars".
+    retry: 1,
   });
 
   useEffect(() => {
@@ -113,6 +123,34 @@ function JarsPage() {
                 <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
                 <p className="text-sm font-semibold text-muted-foreground">Loading your jars...</p>
               </div>
+            ) : error && !jars ? (
+              // Never fall through to the empty state on failure: telling someone
+              // their jars are gone when the read simply broke is the worst
+              // possible lie this page can tell.
+              //
+              // Gated on `!jars` because react-query keeps the last error around
+              // after a failed *refetch*. With data already in hand, a background
+              // failure shouldn't replace a legitimately empty list with an error.
+              <div className="glass space-y-4 rounded-[2rem] p-8 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15">
+                  <AlertCircle className="h-6 w-6 text-destructive" />
+                </div>
+                <div className="space-y-1">
+                  <p className="font-semibold">We couldn't load your jars</p>
+                  <p className="text-sm text-muted-foreground">
+                    Nothing has been lost, we just couldn't reach them. Try again in a moment.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  disabled={isFetching}
+                  onClick={() => void refetch()}
+                  className="btn-jar h-12 w-full"
+                >
+                  <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
+                  {isFetching ? "Trying again..." : "Try again"}
+                </Button>
+              </div>
             ) : jars && jars.length > 0 ? (
               <div className="space-y-3">
                 {jars.map((jar, i) => (
@@ -153,7 +191,7 @@ function JarsPage() {
                 <p className="text-muted-foreground">Nothing saved to this email yet.</p>
                 <p className="text-sm text-muted-foreground">
                   Make a jar below, or open an existing jar link while you're signed in and we'll
-                  add it here automatically.
+                  offer to add it here.
                 </p>
               </div>
             )}

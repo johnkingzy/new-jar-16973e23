@@ -186,15 +186,23 @@ export async function getPotData(token: string) {
   ]);
 
   // Whether *this* viewer already has the jar filed under their email, which is
-  // what decides if we nag them to save it. Distinct from who owns the jar.
+  // what decides if we offer to save it. Distinct from who owns the jar.
   let savedToAccount = false;
   if (userId) {
-    const { data: saved } = await supabase
+    const { data: saved, error: savedError } = await supabase
       .from("saved_jars")
       .select("pot_id")
       .eq("user_id", userId)
       .eq("pot_id", resolved.pot.id)
       .maybeSingle();
+
+    // Deliberately non-fatal: the jar itself loaded fine and is perfectly usable,
+    // so a bookkeeping lookup must not blank the page. But it can't stay silent
+    // either -- discarding this error is what hid a completely missing saved_jars
+    // table, leaving the jar page working while the save prompt and /jars broke.
+    if (savedError) {
+      console.error("[getPotData] saved_jars lookup failed", savedError.message);
+    }
     savedToAccount = Boolean(saved);
   }
 

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 const PENDING_CLAIM_KEY = "money-jar-pending-claim";
 const LAST_SENT_KEY = "money-jar-code-sent-at";
+const DECLINED_CLAIMS_KEY = "money-jar-declined-claims";
 export const JUST_CREATED_KEY = "money-jar-just-created";
 
 /** Supabase allows one OTP email per address every 60 seconds. */
@@ -32,6 +33,38 @@ export function clearPendingClaim(token: string) {
   if (typeof window === "undefined") return;
   if (window.localStorage.getItem(PENDING_CLAIM_KEY) !== token) return;
   window.localStorage.removeItem(PENDING_CLAIM_KEY);
+}
+
+/**
+ * Jars the user was explicitly offered and turned down. Opening a jar link while
+ * signed in asks before filing it away, and "Not now" has to stick: a viewer who
+ * deliberately keeps a shared jar out of their list should not be re-asked on
+ * every visit.
+ *
+ * Stored per token rather than as a single flag so declining one jar never
+ * suppresses the prompt for a different one.
+ */
+function readDeclinedClaims(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(DECLINED_CLAIMS_KEY) ?? "[]");
+    // Anything could be in localStorage, including values an older build wrote.
+    return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function hasDeclinedClaim(token: string): boolean {
+  return readDeclinedClaims().includes(token);
+}
+
+export function declineClaim(token: string) {
+  if (typeof window === "undefined") return;
+  const declined = readDeclinedClaims();
+  if (declined.includes(token)) return;
+  declined.push(token);
+  window.localStorage.setItem(DECLINED_CLAIMS_KEY, JSON.stringify(declined));
 }
 
 export function useAuthUser() {
@@ -64,6 +97,12 @@ export function useAuthUser() {
 export async function forgetThisBrowser() {
   // Deliberately keeps any pending claim: a jar the user was mid-way through
   // saving should survive a sign-out and still be claimable next time.
+  //
+  // Declines are dropped though. They record "no thanks, not on this account",
+  // so the next person to sign in on this browser deserves to be asked properly.
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(DECLINED_CLAIMS_KEY);
+  }
   await supabase.auth.signOut();
 }
 

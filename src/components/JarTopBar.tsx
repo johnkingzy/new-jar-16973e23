@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Settings, Share2 } from "lucide-react";
+import { BookmarkPlus, Settings, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import type { ShareRole } from "@/lib/roles";
@@ -10,6 +10,14 @@ interface JarTopBarProps {
   permission: ShareRole;
   /** Signed in, so offer a way back to the saved jar list. */
   showMyJars: boolean;
+  /**
+   * Signed in and this jar still isn't on the account. Dismissing the save prompt
+   * is remembered permanently, so without a persistent action here a user who
+   * changed their mind would have no way back short of signing out.
+   */
+  canSaveToAccount: boolean;
+  savePending: boolean;
+  onSaveToAccount: () => void;
   onOpenShare: () => void;
   onOpenSettings: () => void;
 }
@@ -19,6 +27,9 @@ export function JarTopBar({
   currency,
   permission,
   showMyJars,
+  canSaveToAccount,
+  savePending,
+  onSaveToAccount,
   onOpenShare,
   onOpenSettings,
 }: JarTopBarProps) {
@@ -53,6 +64,19 @@ export function JarTopBar({
           >
             New jar
           </Link>
+          {canSaveToAccount && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Save this jar to my account"
+              title="Save this jar to my account"
+              disabled={savePending}
+              className="h-10 w-10 rounded-full"
+              onClick={onSaveToAccount}
+            >
+              <BookmarkPlus className="h-5 w-5" />
+            </Button>
+          )}
           <ThemeToggle />
           {isOwner && (
             <>

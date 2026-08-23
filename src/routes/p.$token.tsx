@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeft, Minus, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +16,7 @@ import { JarUpcomingTile } from "@/components/JarUpcomingTile";
 import { JarActivityTile } from "@/components/JarActivityTile";
 import { ManageJarSheet, type ManageTab } from "@/components/ManageJarSheet";
 import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
+import { ClaimJarPrompt } from "@/components/ClaimJarPrompt";
 import { getPotData, claimJar } from "@/lib/pots.functions";
 import {
   computeProjection,
@@ -27,7 +28,13 @@ import {
 } from "@/lib/jar-format";
 import { describeRole } from "@/lib/roles";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
-import { clearPendingClaim, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
+import {
+  clearPendingClaim,
+  declineClaim,
+  hasDeclinedClaim,
+  JUST_CREATED_KEY,
+  useAuthUser,
+} from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/p/$token")({
   head: () => ({
@@ -55,7 +62,10 @@ function PotPage() {
 
   const [keepOpen, setKeepOpen] = useState(false);
   const [justLinked, setJustLinked] = useState(false);
-  const autoClaimed = useRef(false);
+  const [claiming, setClaiming] = useState(false);
+  // Hides the prompt for the rest of this page view. The durable per-jar record
+  // lives in localStorage; this is just so the banner disappears on click.
+  const [claimDismissed, setClaimDismissed] = useState(false);
 
   const [entrySheet, setEntrySheet] = useState<null | "in" | "out">(null);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -99,7 +109,6 @@ function PotPage() {
       // Only drop the stashed token once the claim actually landed, and only if
       // it's this jar's token -- the stash is a single slot.
       clearPendingClaim(token);
-      autoClaimed.current = true;
       setJustLinked(true);
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       queryClient.invalidateQueries({ queryKey: ["my-jars"] });
@@ -111,26 +120,36 @@ function PotPage() {
     }
   };
 
-  // Opening any jar link while signed in files it under the account, keeping
-  // whatever role that link grants. A viewer link stays a viewer.
-  useEffect(() => {
-    if (!user || !data || data.savedToAccount) return;
-    if (autoClaimed.current) return;
-    autoClaimed.current = true;
-    claimJarFn({ data: { token } })
-      .then((result) => {
-        queryClient.invalidateQueries({ queryKey: ["pot", token] });
-        queryClient.invalidateQueries({ queryKey: ["my-jars"] });
-        clearPendingClaim(token);
-        setKeepOpen(false);
-        if (!result.alreadyLinked) {
-          toast.success(`Added to your jars as ${describeRole(result.role)}`);
-        }
-      })
-      .catch(() => {
-        autoClaimed.current = false;
-      });
-  }, [user, data, token, claimJarFn, queryClient]);
+  // Saving a jar to somebody's account is their call, so ask rather than doing it
+  // in the background. The previous version claimed silently on mount and
+  // swallowed every failure in a bare `.catch`, which is why a broken claim
+  // looked exactly like a working one.
+  const confirmClaim = async () => {
+    setClaiming(true);
+    try {
+      const result = await claimJarFn({ data: { token } });
+      clearPendingClaim(token);
+      setJustLinked(true);
+      setKeepOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["pot", token] });
+      queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+      toast.success(
+        result.alreadyLinked
+          ? "This jar is already in your jars."
+          : `Saved to your account as ${describeRole(result.role)}`,
+      );
+    } catch (err) {
+      // Surfaced, not swallowed. This is the whole point of the change.
+      toast.error(err instanceof Error ? err.message : "Couldn't save this jar to your account.");
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const dismissClaim = () => {
+    declineClaim(token);
+    setClaimDismissed(true);
+  };
 
   if (isLoading) {
     return (
@@ -193,6 +212,15 @@ function PotPage() {
     mutations.deleteEntry.mutate(entryId);
   };
 
+  // Signed in and this jar isn't on the account yet, so it's offerable.
+  //
+  // `!authLoading` is load-bearing beyond avoiding a flash: `claimDeclined` reads
+  // localStorage during render, and useAuthUser starts as { loading: true,
+  // user: null } on the server and on the first client render alike. That's what
+  // keeps this branch out of hydration entirely. Don't drop it.
+  const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
+  const claimDeclined = claimDismissed || hasDeclinedClaim(token);
+
   return (
     <div className="surface-playful min-h-screen w-full max-w-full overflow-x-hidden pb-16">
       <JarTopBar
@@ -200,6 +228,13 @@ function PotPage() {
         currency={pot.currency}
         permission={permission}
         showMyJars={Boolean(user)}
+        // The persistent counterpart to the prompt below, and its exact complement
+        // on `claimDeclined`: it appears only once the prompt is gone. So "Not now"
+        // is never a one-way door, yet the two never compete for the same action
+        // (nor crowd a fourth icon into the bar on a phone).
+        canSaveToAccount={canClaim && claimDeclined}
+        savePending={claiming}
+        onSaveToAccount={() => void confirmClaim()}
         onOpenShare={() => openManage("share")}
         onOpenSettings={() => openManage("settings")}
       />
@@ -211,6 +246,17 @@ function PotPage() {
           token={token}
           role={permission}
           onLinked={(address) => void linkJarToEmail(address)}
+        />
+      )}
+
+      {/* Signed in, but this jar isn't theirs yet: ask before filing it away. */}
+      {canClaim && user?.email && !keepOpen && !claimDeclined && (
+        <ClaimJarPrompt
+          email={user.email}
+          role={permission}
+          pending={claiming}
+          onSave={() => void confirmClaim()}
+          onDismiss={dismissClaim}
         />
       )}
 
