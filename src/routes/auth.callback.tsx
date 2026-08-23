@@ -1,13 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { motion } from "framer-motion";
 import { AlertCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { clearPendingClaim, peekPendingClaim } from "@/hooks/use-auth";
-import { claimJar } from "@/lib/pots.functions";
-import { toast } from "sonner";
 
 export const Route = createFileRoute("/auth/callback")({
   head: () => ({
@@ -21,11 +17,13 @@ export const Route = createFileRoute("/auth/callback")({
  * session two ways depending on flow:
  *   - implicit: `#access_token=...&refresh_token=...`
  *   - PKCE / token hash: `?token_hash=...&type=...`
- * Handle both, then flush any jar the user was mid-way through saving.
+ *
+ * This route only establishes the session. Any stashed jar is deliberately left
+ * alone for /jars to ask about, so there is exactly one place that claims a jar
+ * and exactly one place that asks permission first.
  */
 function AuthCallbackPage() {
   const navigate = useNavigate();
-  const claimJarFn = useServerFn(claimJar);
   const [error, setError] = useState<string | null>(null);
   const ran = useRef(false);
 
@@ -77,25 +75,12 @@ function AuthCallbackPage() {
       // Strip the credentials out of the address bar before moving on.
       window.history.replaceState({}, "", "/auth/callback");
 
-      const pending = peekPendingClaim();
-      if (pending) {
-        try {
-          const result = await claimJarFn({ data: { token: pending } });
-          clearPendingClaim(pending);
-          toast.success(
-            result.alreadyLinked ? "That jar is already yours." : `Saved "${result.potName}"`,
-          );
-        } catch {
-          // Keep the token: /jars retries on mount and reports the failure there,
-          // so staying quiet here avoids a duplicate error toast.
-        }
-      }
-
+      // The pending claim stays stashed on purpose. /jars picks it up and asks.
       void navigate({ to: "/jars", replace: true });
     };
 
     void run();
-  }, [claimJarFn, navigate]);
+  }, [navigate]);
 
   if (error) {
     return (

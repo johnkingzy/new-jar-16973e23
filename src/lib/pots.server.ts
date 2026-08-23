@@ -218,6 +218,23 @@ export async function getPotData(token: string) {
   };
 }
 
+/**
+ * Just enough about a jar to ask "do you want to save this one?" by name.
+ *
+ * Deliberately not `getPotData`: that pulls entries, people and every share link
+ * for a screen that only needs a name and a role, and it's the page the user
+ * already found slow. `null` means the link no longer resolves, which lets the
+ * caller drop a stale pending claim instead of prompting for a dead jar.
+ *
+ * Safe to call unauthenticated: it reveals nothing the token doesn't already
+ * grant, since holding the token is itself the right to open the jar.
+ */
+export async function previewJar(token: string): Promise<{ name: string; role: ShareRole } | null> {
+  const resolved = await resolveLink(token);
+  if (!resolved) return null;
+  return { name: resolved.pot.name, role: resolved.link.role };
+}
+
 async function upsertSavedJar(userId: string, potId: string, token: string, role: ShareRole) {
   const supabase = getAdminClient();
   const { error } = await supabase

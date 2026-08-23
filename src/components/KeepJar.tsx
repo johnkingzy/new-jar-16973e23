@@ -65,7 +65,7 @@ export function KeepJarDialog({
         {mode === "choose" ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              This link is how you get back in. Copy it somewhere safe, or add an email and we'll
+              This link is how you get back in. Copy it somewhere safe, or add an email and you can
               keep the jar with that address.
             </p>
             <CopyLinkButton token={token} className="h-12 w-full rounded-2xl" />
@@ -91,8 +91,8 @@ export function KeepJarDialog({
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              We'll email you a 6-digit code and a one-tap link. Either one saves this jar to that
-              address.
+              We'll email you a 6-digit code and a one-tap link. Type the code and we'll save this
+              jar straight away, or tap the link and we'll ask you to confirm.
             </p>
             <EmailCodeGate
               sendLabel="Send my code"

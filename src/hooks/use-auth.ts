@@ -67,6 +67,17 @@ export function declineClaim(token: string) {
   window.localStorage.setItem(DECLINED_CLAIMS_KEY, JSON.stringify(declined));
 }
 
+/**
+ * Turning down a jar that was stashed for later has to drop the stash too,
+ * otherwise the request outlives the refusal and /jars re-asks on every visit.
+ *
+ * Recoverable: opening the jar link again offers to save it from the top bar.
+ */
+export function declinePendingClaim(token: string) {
+  declineClaim(token);
+  clearPendingClaim(token);
+}
+
 export function useAuthUser() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);

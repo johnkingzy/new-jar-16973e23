@@ -12,6 +12,7 @@ import {
   updatePotSettings as updatePotSettingsServer,
   claimJar as claimJarServer,
   listMyJars as listMyJarsServer,
+  previewJar as previewJarServer,
 } from "./pots.server";
 
 const createPotSchema = z.object({
@@ -57,7 +58,10 @@ const updateEntrySchema = z.object({
   direction: z.enum(["in", "out"]).optional(),
   amount: z.number().int().positive().optional(),
   personId: z.string().uuid().optional(),
-  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  entryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   note: z.string().max(200).optional(),
 });
 
@@ -132,7 +136,11 @@ const updatePotSettingsSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   repeatAmount: z.number().int().positive().nullable().optional(),
   repeatIntervalDays: z.number().int().positive().nullable().optional(),
-  repeatStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  repeatStartDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
   repeatPersonId: z.string().uuid().nullable().optional(),
 });
 
@@ -151,6 +159,11 @@ export const updatePotSettings = createServerFn({ method: "POST" })
 export const claimJar = createServerFn({ method: "POST" })
   .inputValidator((data) => tokenSchema.parse(data))
   .handler(async ({ data }) => claimJarServer(data.token));
+
+/** Names a stashed jar so we can ask about it by name before claiming it. */
+export const previewJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => tokenSchema.parse(data))
+  .handler(async ({ data }) => previewJarServer(data.token));
 
 export const listMyJars = createServerFn({ method: "POST" }).handler(async () =>
   listMyJarsServer(),

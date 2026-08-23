@@ -1,20 +1,23 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, ArrowRight, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ClaimPendingJarPrompt } from "@/components/ClaimJarPrompt";
 import {
   clearPendingClaim,
+  declinePendingClaim,
   forgetThisBrowser,
+  hasDeclinedClaim,
   peekPendingClaim,
   useAuthUser,
 } from "@/hooks/use-auth";
-import { claimJar, listMyJars } from "@/lib/pots.functions";
-import { ROLE_LABEL } from "@/lib/roles";
+import { claimJar, listMyJars, previewJar } from "@/lib/pots.functions";
+import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/jars")({
@@ -33,7 +36,23 @@ function JarsPage() {
   const { user, loading, email } = useAuthUser();
   const listJarsFn = useServerFn(listMyJars);
   const claimJarFn = useServerFn(claimJar);
-  const flushed = useRef(false);
+  const previewJarFn = useServerFn(previewJar);
+
+  // The jar the user asked to save before verifying their email, once we've
+  // confirmed the link still resolves. Null until then, so we never prompt for a
+  // jar we couldn't look up.
+  const [pendingJar, setPendingJar] = useState<{
+    token: string;
+    name: string;
+    role: ShareRole;
+  } | null>(null);
+  const [claiming, setClaiming] = useState(false);
+
+  // The gate below is only interested in *whether* someone is signed in, and the
+  // token being claimed comes from localStorage rather than the session. Keying on
+  // the id keeps the effect from re-running every time onAuthStateChange hands
+  // back a fresh user object on token refresh.
+  const userId = user?.id;
 
   const {
     data: jars,
@@ -42,32 +61,75 @@ function JarsPage() {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ["my-jars", user?.id],
+    queryKey: ["my-jars", userId],
     queryFn: () => listJarsFn(),
-    enabled: Boolean(user),
+    enabled: Boolean(userId),
     // A failing read here is a real fault, not a flaky network blip. The default
     // three retries with exponential backoff spent ~8s spinning before giving up,
     // which read as "loading forever" and then, worse, as "you have no jars".
     retry: 1,
   });
 
+  // Look up the stashed jar so we can ask about it by name. Asking rather than
+  // claiming outright, even though the user opted in via `stashPendingClaim`:
+  // that opt-in and this sign-in can be separated by a long gap, a different
+  // device, or an attempt they abandoned on purpose.
   useEffect(() => {
-    if (!user || flushed.current) return;
+    if (!userId) return;
     const pending = peekPendingClaim();
-    if (!pending) return;
-    flushed.current = true;
-    claimJarFn({ data: { token: pending } })
-      .then((result) => {
-        // Only forget the token once the jar is genuinely saved.
-        clearPendingClaim(pending);
-        queryClient.invalidateQueries({ queryKey: ["my-jars"] });
-        if (!result.alreadyLinked) toast.success(`Saved "${result.potName}"`);
+    if (!pending || hasDeclinedClaim(pending)) return;
+
+    let cancelled = false;
+    previewJarFn({ data: { token: pending } })
+      .then((preview) => {
+        if (cancelled) return;
+        if (!preview) {
+          // Link is dead, so the stash is stale. Drop it rather than offering a
+          // jar that can't be opened.
+          clearPendingClaim(pending);
+          return;
+        }
+        setPendingJar({ token: pending, name: preview.name, role: preview.role });
       })
       .catch((err: unknown) => {
-        flushed.current = false;
-        toast.error(err instanceof Error ? err.message : "Couldn't save that jar.");
+        // Leave the token stashed: a failed lookup is not a refusal, so the next
+        // visit can try again. Logged rather than silent -- an unexplained missing
+        // prompt is exactly the kind of thing a bare catch has hidden here before.
+        console.error("[jars] pending jar lookup failed", err);
       });
-  }, [user, claimJarFn, queryClient]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, previewJarFn]);
+
+  const savePendingJar = async () => {
+    if (!pendingJar) return;
+    setClaiming(true);
+    try {
+      const result = await claimJarFn({ data: { token: pendingJar.token } });
+      // Only forget the token once the jar is genuinely saved.
+      clearPendingClaim(pendingJar.token);
+      setPendingJar(null);
+      queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+      toast.success(
+        result.alreadyLinked ? "That jar is already in your list." : `Saved "${result.potName}"`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save that jar.");
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const dismissPendingJar = () => {
+    if (!pendingJar) return;
+    declinePendingClaim(pendingJar.token);
+    setPendingJar(null);
+    // Say it out loud: "Save to email" is chosen *instead of* keeping the link, so
+    // for some people this click is the moment the jar stops being reachable.
+    toast("Skipped. You'll need that jar's link to add it later.");
+  };
 
   const forget = async () => {
     await forgetThisBrowser();
@@ -118,6 +180,16 @@ function JarsPage() {
           </motion.div>
         ) : (
           <div className="space-y-4">
+            {pendingJar && (
+              <ClaimPendingJarPrompt
+                name={pendingJar.name}
+                role={pendingJar.role}
+                pending={claiming}
+                onSave={() => void savePendingJar()}
+                onDismiss={dismissPendingJar}
+              />
+            )}
+
             {isLoading ? (
               <div className="glass rounded-3xl p-8 text-center">
                 <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
