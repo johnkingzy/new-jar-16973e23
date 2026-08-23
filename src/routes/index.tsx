@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { createPot } from "@/lib/pots.functions";
+import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { forgetThisBrowser, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -37,6 +39,7 @@ const CURRENCIES = [
 function HomePage() {
   const navigate = useNavigate();
   const createPotFn = useServerFn(createPot);
+  const { user, loading, email } = useAuthUser();
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [isCreating, setIsCreating] = useState(false);
@@ -47,14 +50,26 @@ function HomePage() {
     setIsCreating(true);
     try {
       const selected = CURRENCIES.find((c) => c.code === currency) ?? CURRENCIES[0]!;
-      const result = await createPotFn({ data: { name: name.trim(), currency: selected.code, currencySymbol: selected.symbol } });
-      toast.success("Jar created!");
+      const result = await createPotFn({
+        data: { name: name.trim(), currency: selected.code, currencySymbol: selected.symbol },
+      });
+      if (result.linkedToAccount) {
+        toast.success(email ? `Jar saved to ${email}` : "Jar created");
+      } else {
+        toast.success("Jar created");
+        sessionStorage.setItem(JUST_CREATED_KEY, result.token);
+      }
       navigate({ to: "/p/$token", params: { token: result.token } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create jar");
     } finally {
       setIsCreating(false);
     }
+  };
+
+  const forget = async () => {
+    await forgetThisBrowser();
+    toast.success("This browser will forget your jars.");
   };
 
   return (
@@ -121,9 +136,46 @@ function HomePage() {
         </motion.form>
 
         <motion.div
+          initial={{ y: 16, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.2 }}
+          className="mt-6"
+        >
+          {loading ? null : user ? (
+            <div className="glass-strong space-y-3 rounded-[2rem] p-6 text-center">
+              <p className="text-sm text-muted-foreground">Jars saved to {email}</p>
+              <Link to="/jars" className="btn-jar flex h-12 w-full items-center justify-center">
+                Open my jars
+              </Link>
+              <button
+                type="button"
+                onClick={() => void forget()}
+                className="text-xs font-bold text-muted-foreground hover:text-foreground"
+              >
+                Forget this browser
+              </button>
+            </div>
+          ) : (
+            <div className="glass-strong space-y-4 rounded-[2rem] p-6">
+              <div className="text-center">
+                <p className="font-semibold">Already saved jars to an email?</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Enter it and we'll send a code. This browser will remember you after that.
+                </p>
+              </div>
+              <EmailCodeGate
+                sendLabel="Find my jars"
+                verifyLabel="Show my jars"
+                onVerified={() => navigate({ to: "/jars" })}
+              />
+            </div>
+          )}
+        </motion.div>
+
+        <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
+          transition={{ delay: 0.35 }}
           className="mt-8 text-center text-sm text-muted-foreground"
         >
           <p className="mb-2">Already have a link?</p>

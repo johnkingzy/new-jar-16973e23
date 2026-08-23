@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -39,8 +39,11 @@ import {
   createShareLink,
   revokeShareLink,
   updatePotSettings,
+  claimJar,
 } from "@/lib/pots.functions";
 import type { Person, ShareRole } from "@/lib/pots.server";
+import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
+import { JUST_CREATED_KEY, takePendingClaim, useAuthUser } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/p/$token")({
   head: () => ({
@@ -126,6 +129,10 @@ function PotPage() {
   const { token } = useParams({ from: "/p/$token" });
   const fetchPot = useServerFn(getPotData);
   const queryClient = useQueryClient();
+  const { user } = useAuthUser();
+  const claimJarFn = useServerFn(claimJar);
+  const [keepOpen, setKeepOpen] = useState(false);
+  const autoClaimed = useRef(false);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["pot", token],
@@ -218,6 +225,43 @@ function PotPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (sessionStorage.getItem(JUST_CREATED_KEY) === token) {
+      sessionStorage.removeItem(JUST_CREATED_KEY);
+      setKeepOpen(true);
+    }
+  }, [token]);
+
+  const linkJarToEmail = async (address: string) => {
+    try {
+      takePendingClaim();
+      await claimJarFn({ data: { token } });
+      queryClient.invalidateQueries({ queryKey: ["pot", token] });
+      queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+      toast.success(`Saved to ${address}`);
+      setKeepOpen(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't save this jar");
+      throw err;
+    }
+  };
+
+  useEffect(() => {
+    if (!user || !data || data.permission !== "owner" || data.linkedToAccount) return;
+    if (autoClaimed.current) return;
+    autoClaimed.current = true;
+    claimJarFn({ data: { token } })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ["pot", token] });
+        queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+        setKeepOpen(false);
+      })
+      .catch(() => {
+        autoClaimed.current = false;
+      });
+  }, [user, data, token, claimJarFn, queryClient]);
+
   const updateSettingsMutation = useMutation({
     mutationFn: (values: { name?: string; repeatAmount?: number | null; repeatIntervalDays?: number | null; repeatStartDate?: string | null; repeatPersonId?: string | null }) =>
       updatePotSettingsFn({ data: { token, ...values } }),
@@ -296,6 +340,14 @@ function PotPage() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            {user && (
+              <Link
+                to="/jars"
+                className="rounded-full px-2 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground sm:px-3"
+              >
+                Your jars
+              </Link>
+            )}
             <Link to="/" className="hidden rounded-full px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground sm:block">
               New jar
             </Link>
@@ -313,6 +365,17 @@ function PotPage() {
           </div>
         </div>
       </div>
+
+      {isOwner && !data.linkedToAccount && !user && !keepOpen && (
+        <SaveJarBanner token={token} onLinked={(address) => void linkJarToEmail(address)} />
+      )}
+
+      <KeepJarDialog
+        open={keepOpen && isOwner && !data.linkedToAccount && !user}
+        token={token}
+        onSkip={() => setKeepOpen(false)}
+        onLinked={(address) => linkJarToEmail(address)}
+      />
 
       <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] py-5 sm:gap-5 sm:px-4 sm:py-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         {/* Jar panel */}

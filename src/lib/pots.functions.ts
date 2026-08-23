@@ -10,6 +10,8 @@ import {
   createShareLink as createShareLinkServer,
   revokeShareLink as revokeShareLinkServer,
   updatePotSettings as updatePotSettingsServer,
+  claimJar as claimJarServer,
+  listMyJars as listMyJarsServer,
 } from "./pots.server";
 
 const createPotSchema = z.object({
@@ -145,3 +147,11 @@ export const updatePotSettings = createServerFn({ method: "POST" })
       repeatPersonId: data.repeatPersonId,
     }),
   );
+
+export const claimJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => tokenSchema.parse(data))
+  .handler(async ({ data }) => claimJarServer(data.token));
+
+export const listMyJars = createServerFn({ method: "POST" }).handler(async () =>
+  listMyJarsServer(),
+);

@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as JarsRouteImport } from './routes/jars'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JarsRoute = JarsRouteImport.update({
+  id: '/jars',
+  path: '/jars',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PTokenRoute = PTokenRouteImport.update({
@@ -25,27 +31,31 @@ const PTokenRoute = PTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/jars': typeof JarsRoute
   '/p/$token': typeof PTokenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/jars': typeof JarsRoute
   '/p/$token': typeof PTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/jars': typeof JarsRoute
   '/p/$token': typeof PTokenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/p/$token'
+  fullPaths: '/' | '/jars' | '/p/$token'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/p/$token'
-  id: '__root__' | '/' | '/p/$token'
+  to: '/' | '/jars' | '/p/$token'
+  id: '__root__' | '/' | '/jars' | '/p/$token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  JarsRoute: typeof JarsRoute
   PTokenRoute: typeof PTokenRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/jars': {
+      id: '/jars'
+      path: '/jars'
+      fullPath: '/jars'
+      preLoaderRoute: typeof JarsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/p/$token': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  JarsRoute: JarsRoute,
   PTokenRoute: PTokenRoute,
 }
 export const routeTree = rootRouteImport

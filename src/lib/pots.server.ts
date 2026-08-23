@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import crypto from "crypto";
+import { getOptionalUserId, requireUserId } from "./session.server";
 
 export type ShareRole = "viewer" | "editor" | "scoped_editor" | "owner";
 export type EntryDirection = "in" | "out";
@@ -48,6 +49,7 @@ export interface ShareLink {
 export interface ResolvedLink {
   pot: PotConfig;
   link: ShareLink;
+  ownerUserId: string | null;
 }
 
 let adminClient: ReturnType<typeof createClient<Database>> | undefined;
@@ -106,15 +108,16 @@ export async function resolveLink(token: string): Promise<ResolvedLink | null> {
     repeat_person_id: potRow.repeat_person_id,
   };
 
-  return { pot, link };
+  return { pot, link, ownerUserId: potRow.owner_user_id };
 }
 
 export async function createPot(input: {
   name: string;
   currency: string;
   currencySymbol: string;
-}): Promise<{ pot: PotConfig; token: string }> {
+}): Promise<{ pot: PotConfig; token: string; linkedToAccount: boolean }> {
   const supabase = getAdminClient();
+  const userId = await getOptionalUserId();
 
   const { data: pot, error: potError } = await supabase
     .from("pots")
@@ -122,6 +125,7 @@ export async function createPot(input: {
       name: input.name,
       currency: input.currency,
       currency_symbol: input.currencySymbol,
+      owner_user_id: userId,
     })
     .select()
     .single();
@@ -138,6 +142,10 @@ export async function createPot(input: {
 
   if (linkError) throw new Error("Failed to create owner link");
 
+  if (userId) {
+    await upsertSavedJar(userId, pot.id, ownerToken);
+  }
+
   return {
     pot: {
       id: pot.id,
@@ -150,6 +158,7 @@ export async function createPot(input: {
       repeat_person_id: pot.repeat_person_id,
     },
     token: ownerToken,
+    linkedToAccount: Boolean(userId),
   };
 }
 
@@ -178,11 +187,134 @@ export async function getPotData(token: string) {
     pot: resolved.pot,
     permission: resolved.link.role,
     allowedPersonIds: resolved.link.allowed_person_ids,
+    linkedToAccount: Boolean(resolved.ownerUserId),
     people: (people ?? []) as Person[],
     entries: (entries ?? []) as Entry[],
     // token_hash is deliberately never returned to clients.
     links: (links ?? []) as Omit<ShareLink, "token_hash">[],
   };
+}
+
+async function upsertSavedJar(userId: string, potId: string, ownerToken: string) {
+  const supabase = getAdminClient();
+  const { error } = await supabase.from("saved_jars").upsert(
+    { user_id: userId, pot_id: potId, owner_token: ownerToken },
+    { onConflict: "user_id,pot_id" },
+  );
+  if (error) throw new Error("Failed to save jar to this email");
+}
+
+export async function claimJar(token: string): Promise<{ ok: true; alreadyLinked: boolean }> {
+  const userId = await requireUserId();
+  const resolved = await resolveLink(token);
+  if (!resolved) throw new Error("This link doesn't work anymore.");
+  if (resolved.link.role !== "owner") {
+    throw new Error("Only the owner link can be saved to an email.");
+  }
+
+  const supabase = getAdminClient();
+  const { data: pot, error: potError } = await supabase
+    .from("pots")
+    .select("id, owner_user_id")
+    .eq("id", resolved.pot.id)
+    .single();
+
+  if (potError || !pot) throw new Error("Jar not found");
+
+  if (pot.owner_user_id && pot.owner_user_id !== userId) {
+    throw new Error("This jar is already saved to a different email.");
+  }
+
+  const alreadyLinked = pot.owner_user_id === userId;
+
+  if (!alreadyLinked) {
+    const { data: updated, error: updateError } = await supabase
+      .from("pots")
+      .update({ owner_user_id: userId })
+      .eq("id", pot.id)
+      .is("owner_user_id", null)
+      .select("id")
+      .maybeSingle();
+
+    if (updateError) throw new Error("Couldn't save this jar to your email.");
+    if (!updated) {
+      const { data: again } = await supabase.from("pots").select("owner_user_id").eq("id", pot.id).maybeSingle();
+      if (again?.owner_user_id !== userId) {
+        throw new Error("This jar is already saved to a different email.");
+      }
+    }
+  }
+
+  await upsertSavedJar(userId, pot.id, token);
+  return { ok: true, alreadyLinked };
+}
+
+export type SavedJar = {
+  id: string;
+  name: string;
+  currency: string;
+  currency_symbol: string;
+  created_at: string;
+  token: string;
+};
+
+async function mintOwnerToken(potId: string): Promise<string> {
+  const supabase = getAdminClient();
+  const token = generateToken();
+  const { error } = await supabase.from("share_links").insert({
+    pot_id: potId,
+    token_hash: hashToken(token),
+    role: "owner",
+    label: "Saved jar",
+  });
+  if (error) throw new Error("Couldn't open this jar.");
+  return token;
+}
+
+async function workingOwnerToken(potId: string, storedToken: string | undefined): Promise<string> {
+  if (storedToken) {
+    const resolved = await resolveLink(storedToken);
+    if (resolved && resolved.pot.id === potId && resolved.link.role === "owner") {
+      return storedToken;
+    }
+  }
+  return mintOwnerToken(potId);
+}
+
+export async function listMyJars(): Promise<SavedJar[]> {
+  const userId = await requireUserId();
+  const supabase = getAdminClient();
+
+  const { data: pots, error } = await supabase
+    .from("pots")
+    .select("id, name, currency, currency_symbol, created_at")
+    .eq("owner_user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error("Couldn't load your jars.");
+  if (!pots || pots.length === 0) return [];
+
+  const { data: saved } = await supabase.from("saved_jars").select("pot_id, owner_token").eq("user_id", userId);
+  const tokenByPot = new Map((saved ?? []).map((row) => [row.pot_id, row.owner_token]));
+
+  const jars: SavedJar[] = [];
+  for (const pot of pots) {
+    const stored = tokenByPot.get(pot.id);
+    const token = await workingOwnerToken(pot.id, stored);
+    if (token !== stored) {
+      await upsertSavedJar(userId, pot.id, token);
+    }
+    jars.push({
+      id: pot.id,
+      name: pot.name,
+      currency: pot.currency,
+      currency_symbol: pot.currency_symbol,
+      created_at: pot.created_at,
+      token,
+    });
+  }
+
+  return jars;
 }
 
 export async function createEntry(

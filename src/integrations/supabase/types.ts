@@ -104,6 +104,7 @@ export type Database = {
           currency_symbol: string
           id: string
           name: string
+          owner_user_id: string | null
           repeat_amount: number | null
           repeat_interval_days: number | null
           repeat_person_id: string | null
@@ -115,6 +116,7 @@ export type Database = {
           currency_symbol: string
           id?: string
           name: string
+          owner_user_id?: string | null
           repeat_amount?: number | null
           repeat_interval_days?: number | null
           repeat_person_id?: string | null
@@ -126,12 +128,42 @@ export type Database = {
           currency_symbol?: string
           id?: string
           name?: string
+          owner_user_id?: string | null
           repeat_amount?: number | null
           repeat_interval_days?: number | null
           repeat_person_id?: string | null
           repeat_start_date?: string | null
         }
         Relationships: []
+      }
+      saved_jars: {
+        Row: {
+          created_at: string
+          owner_token: string
+          pot_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          owner_token: string
+          pot_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          owner_token?: string
+          pot_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_jars_pot_id_fkey"
+            columns: ["pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       share_links: {
         Row: {
