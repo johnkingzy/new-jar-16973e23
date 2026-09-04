@@ -24,6 +24,8 @@ export type Database = {
           note: string | null
           person_id: string | null
           pot_id: string
+          transfer_group: string | null
+          transfer_pot_id: string | null
         }
         Insert: {
           amount: number
@@ -34,6 +36,8 @@ export type Database = {
           note?: string | null
           person_id?: string | null
           pot_id: string
+          transfer_group?: string | null
+          transfer_pot_id?: string | null
         }
         Update: {
           amount?: number
@@ -44,6 +48,8 @@ export type Database = {
           note?: string | null
           person_id?: string | null
           pot_id?: string
+          transfer_group?: string | null
+          transfer_pot_id?: string | null
         }
         Relationships: [
           {
@@ -56,6 +62,13 @@ export type Database = {
           {
             foreignKeyName: "entries_pot_id_fkey"
             columns: ["pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entries_transfer_pot_id_fkey"
+            columns: ["transfer_pot_id"]
             isOneToOne: false
             referencedRelation: "pots"
             referencedColumns: ["id"]
@@ -105,6 +118,7 @@ export type Database = {
           id: string
           name: string
           owner_user_id: string | null
+          parent_pot_id: string | null
           repeat_amount: number | null
           repeat_interval_days: number | null
           repeat_person_id: string | null
@@ -117,6 +131,7 @@ export type Database = {
           id?: string
           name: string
           owner_user_id?: string | null
+          parent_pot_id?: string | null
           repeat_amount?: number | null
           repeat_interval_days?: number | null
           repeat_person_id?: string | null
@@ -129,12 +144,21 @@ export type Database = {
           id?: string
           name?: string
           owner_user_id?: string | null
+          parent_pot_id?: string | null
           repeat_amount?: number | null
           repeat_interval_days?: number | null
           repeat_person_id?: string | null
           repeat_start_date?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "pots_parent_pot_id_fkey"
+            columns: ["parent_pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       saved_jars: {
         Row: {
