@@ -16,6 +16,7 @@ export interface PotConfig {
   repeat_interval_days: number | null;
   repeat_start_date: string | null;
   repeat_person_id: string | null;
+  parent_pot_id: string | null;
 }
 
 export interface Person {
@@ -35,6 +36,8 @@ export interface Entry {
   entry_date: string;
   note: string | null;
   created_at: string;
+  transfer_pot_id: string | null;
+  transfer_group: string | null;
 }
 
 export interface ShareLink {
@@ -107,6 +110,7 @@ export async function resolveLink(token: string): Promise<ResolvedLink | null> {
     repeat_interval_days: potRow.repeat_interval_days,
     repeat_start_date: potRow.repeat_start_date,
     repeat_person_id: potRow.repeat_person_id,
+    parent_pot_id: potRow.parent_pot_id,
   };
 
   return { pot, link, ownerUserId: potRow.owner_user_id };
@@ -157,6 +161,7 @@ export async function createPot(input: {
       repeat_interval_days: pot.repeat_interval_days,
       repeat_start_date: pot.repeat_start_date,
       repeat_person_id: pot.repeat_person_id,
+      parent_pot_id: pot.parent_pot_id,
     },
     token: ownerToken,
     linkedToAccount: Boolean(userId),
@@ -675,5 +680,6 @@ export async function updatePotSettings(
     repeat_interval_days: data.repeat_interval_days,
     repeat_start_date: data.repeat_start_date,
     repeat_person_id: data.repeat_person_id,
+    parent_pot_id: data.parent_pot_id,
   } as PotConfig;
 }
