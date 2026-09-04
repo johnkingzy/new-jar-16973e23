@@ -673,6 +673,7 @@ export async function listMyJars(): Promise<SavedJar[]> {
 export async function createEntry(
   token: string,
   input: {
+    potId?: string | undefined;
     direction: EntryDirection;
     amount: number;
     personId: string;
@@ -680,8 +681,7 @@ export async function createEntry(
     note?: string | undefined;
   },
 ) {
-  const resolved = await resolveLink(token);
-  if (!resolved) throw new Error("Invalid or revoked link");
+  const { resolved, scope } = await resolveScope(token, input.potId);
 
   const role = resolved.link.role;
   if (role === "viewer") throw new Error("Not allowed to add entries");
@@ -693,7 +693,7 @@ export async function createEntry(
   const { data, error } = await supabase
     .from("entries")
     .insert({
-      pot_id: resolved.pot.id,
+      pot_id: scope.id,
       direction: input.direction,
       amount: input.amount,
       person_id: input.personId,
@@ -711,6 +711,7 @@ export async function updateEntry(
   token: string,
   entryId: string,
   input: {
+    potId?: string | undefined;
     direction?: EntryDirection | undefined;
     amount?: number | undefined;
     personId?: string | undefined;
@@ -718,8 +719,7 @@ export async function updateEntry(
     note?: string | undefined;
   },
 ) {
-  const resolved = await resolveLink(token);
-  if (!resolved) throw new Error("Invalid or revoked link");
+  const { resolved, scope } = await resolveScope(token, input.potId);
   if (resolved.link.role === "viewer") throw new Error("Not allowed to edit entries");
 
   const supabase = getAdminClient();
@@ -729,7 +729,10 @@ export async function updateEntry(
     .select("*")
     .eq("id", entryId)
     .maybeSingle();
-  if (!existing || existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
+  if (!existing || existing.pot_id !== scope.id) throw new Error("Entry not found");
+  if (existing.transfer_group) {
+    throw new Error("Money moved between jars can't be edited -- remove it and move it again");
+  }
 
   if (
     resolved.link.role === "scoped_editor" &&
@@ -756,9 +759,8 @@ export async function updateEntry(
   return data as Entry;
 }
 
-export async function deleteEntry(token: string, entryId: string) {
-  const resolved = await resolveLink(token);
-  if (!resolved) throw new Error("Invalid or revoked link");
+export async function deleteEntry(token: string, entryId: string, potId?: string | undefined) {
+  const { resolved, scope } = await resolveScope(token, potId);
   if (resolved.link.role === "viewer") throw new Error("Not allowed to delete entries");
 
   const supabase = getAdminClient();
@@ -770,13 +772,24 @@ export async function deleteEntry(token: string, entryId: string) {
     .maybeSingle();
   // Already gone (e.g. double-click or stale list): treat as success.
   if (!existing) return { ok: true };
-  if (existing.pot_id !== resolved.pot.id) throw new Error("Entry not found");
+  if (existing.pot_id !== scope.id) throw new Error("Entry not found");
 
   if (
     resolved.link.role === "scoped_editor" &&
     !resolved.link.allowed_person_ids.includes(existing.person_id ?? "")
   ) {
     throw new Error("Not allowed to delete this entry");
+  }
+
+  if (existing.transfer_group) {
+    // Both halves of a move go together, otherwise one jar keeps money the other
+    // no longer shows leaving.
+    const { error: pairError } = await supabase
+      .from("entries")
+      .delete()
+      .eq("transfer_group", existing.transfer_group);
+    if (pairError) throw new Error("Failed to delete entry");
+    return { ok: true };
   }
 
   const { error } = await supabase.from("entries").delete().eq("id", entryId);
@@ -860,6 +873,7 @@ export async function revokeShareLink(token: string, linkId: string) {
 export async function updatePotSettings(
   token: string,
   input: {
+    potId?: string | undefined;
     name?: string | undefined;
     repeatAmount?: number | null | undefined;
     repeatIntervalDays?: number | null | undefined;
@@ -867,21 +881,20 @@ export async function updatePotSettings(
     repeatPersonId?: string | null | undefined;
   },
 ) {
-  const resolved = await resolveLink(token);
-  if (!resolved) throw new Error("Invalid or revoked link");
+  const { resolved, scope } = await resolveScope(token, input.potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can change settings");
 
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from("pots")
     .update({
-      name: input.name ?? resolved.pot.name,
-      repeat_amount: input.repeatAmount ?? resolved.pot.repeat_amount,
-      repeat_interval_days: input.repeatIntervalDays ?? resolved.pot.repeat_interval_days,
-      repeat_start_date: input.repeatStartDate ?? resolved.pot.repeat_start_date,
-      repeat_person_id: input.repeatPersonId ?? resolved.pot.repeat_person_id,
+      name: input.name ?? scope.name,
+      repeat_amount: input.repeatAmount ?? scope.repeat_amount,
+      repeat_interval_days: input.repeatIntervalDays ?? scope.repeat_interval_days,
+      repeat_start_date: input.repeatStartDate ?? scope.repeat_start_date,
+      repeat_person_id: input.repeatPersonId ?? scope.repeat_person_id,
     })
-    .eq("id", resolved.pot.id)
+    .eq("id", scope.id)
     .select()
     .single();
 
