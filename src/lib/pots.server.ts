@@ -168,19 +168,96 @@ export async function createPot(input: {
   };
 }
 
-export async function getPotData(token: string) {
+export type PotNodeStat = {
+  id: string;
+  name: string;
+  parent_pot_id: string | null;
+  /** Settled balance of this jar alone, in minor units. */
+  balance: number;
+  /** Settled balance of this jar plus every jar nested inside it. */
+  rollup: number;
+  /** Total moved from this jar into its direct sub-jars. */
+  allocated: number;
+  childCount: number;
+};
+
+type PotRow = Database["public"]["Tables"]["pots"]["Row"];
+
+function toPotConfig(row: PotRow): PotConfig {
+  return {
+    id: row.id,
+    name: row.name,
+    currency: row.currency,
+    currency_symbol: row.currency_symbol,
+    repeat_amount: row.repeat_amount,
+    repeat_interval_days: row.repeat_interval_days,
+    repeat_start_date: row.repeat_start_date,
+    repeat_person_id: row.repeat_person_id,
+    parent_pot_id: row.parent_pot_id,
+  };
+}
+
+/** Every jar in the tree rooted at `rootId`, including the root itself. */
+export async function loadSubtree(rootId: string): Promise<PotRow[]> {
+  const supabase = getAdminClient();
+  const { data: root } = await supabase.from("pots").select("*").eq("id", rootId).maybeSingle();
+  if (!root) return [];
+
+  const all: PotRow[] = [root];
+  let frontier = [rootId];
+  // Depth-bounded so a cycle introduced by bad data can never spin forever.
+  for (let depth = 0; depth < 12 && frontier.length > 0; depth += 1) {
+    const { data: children } = await supabase.from("pots").select("*").in("parent_pot_id", frontier);
+    const fresh = (children ?? []).filter((c) => !all.some((p) => p.id === c.id));
+    if (fresh.length === 0) break;
+    all.push(...fresh);
+    frontier = fresh.map((c) => c.id);
+  }
+  return all;
+}
+
+/**
+ * A share link grants access to the whole tree beneath the jar it points at, so
+ * every read and write resolves the link first and then checks that the jar it
+ * is asked to act on really is inside that tree.
+ */
+export async function resolveScope(
+  token: string,
+  potId?: string | undefined,
+): Promise<{ resolved: ResolvedLink; scope: PotConfig; tree: PotRow[] }> {
   const resolved = await resolveLink(token);
   if (!resolved) throw new Error("Invalid or revoked link");
 
+  const tree = await loadSubtree(resolved.pot.id);
+  if (!potId || potId === resolved.pot.id) {
+    return { resolved, scope: resolved.pot, tree };
+  }
+
+  const match = tree.find((p) => p.id === potId);
+  if (!match) throw new Error("That jar isn't part of this link");
+  return { resolved, scope: toPotConfig(match), tree };
+}
+
+const isSettled = (date: string) => date <= todayISO();
+function todayISO() {
+  return new Date().toISOString().split("T")[0] ?? "";
+}
+
+export async function getPotData(token: string, potId?: string | undefined) {
+  const { resolved, scope, tree } = await resolveScope(token, potId);
+
   const supabase = getAdminClient();
   const userId = await getOptionalUserId();
+  const treeIds = tree.map((p) => p.id);
 
-  const [{ data: people }, { data: entries }, { data: links }] = await Promise.all([
+  const [{ data: people }, { data: allEntries }, { data: links }] = await Promise.all([
+    // People are shared across the whole tree, so labels stay consistent when
+    // money moves between a parent jar and its sub-jars.
     supabase.from("people").select("*").eq("pot_id", resolved.pot.id).order("name"),
     supabase
       .from("entries")
       .select("*")
-      .eq("pot_id", resolved.pot.id)
+      .in("pot_id", treeIds)
       .order("entry_date", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase
@@ -190,8 +267,47 @@ export async function getPotData(token: string) {
       .eq("revoked", false),
   ]);
 
-  // Whether *this* viewer already has the jar filed under their email, which is
-  // what decides if we offer to save it. Distinct from who owns the jar.
+  const entries = (allEntries ?? []) as Entry[];
+
+  const stats = new Map<string, PotNodeStat>();
+  for (const node of tree) {
+    stats.set(node.id, {
+      id: node.id,
+      name: node.name,
+      parent_pot_id: node.parent_pot_id,
+      balance: 0,
+      rollup: 0,
+      allocated: 0,
+      childCount: tree.filter((p) => p.parent_pot_id === node.id).length,
+    });
+  }
+  for (const entry of entries) {
+    const stat = stats.get(entry.pot_id);
+    if (!stat || !isSettled(entry.entry_date)) continue;
+    stat.balance += entry.direction === "in" ? entry.amount : -entry.amount;
+    if (entry.direction === "out" && entry.transfer_pot_id) stat.allocated += entry.amount;
+  }
+  // Roll each jar's own balance up through its ancestors.
+  for (const node of tree) {
+    let cursor: string | null = node.id;
+    const own = stats.get(node.id)?.balance ?? 0;
+    for (let hops = 0; cursor && hops < 12; hops += 1) {
+      const stat: PotNodeStat | undefined = stats.get(cursor);
+      if (!stat) break;
+      stat.rollup += own;
+      cursor = stat.parent_pot_id;
+    }
+  }
+
+  const ancestors: { id: string; name: string }[] = [];
+  let cursor: string | null = scope.parent_pot_id;
+  for (let hops = 0; cursor && hops < 12; hops += 1) {
+    const stat: PotNodeStat | undefined = stats.get(cursor);
+    if (!stat) break;
+    ancestors.unshift({ id: stat.id, name: stat.name });
+    cursor = stat.parent_pot_id;
+  }
+
   let savedToAccount = false;
   if (userId) {
     const { data: saved, error: savedError } = await supabase
@@ -201,10 +317,6 @@ export async function getPotData(token: string) {
       .eq("pot_id", resolved.pot.id)
       .maybeSingle();
 
-    // Deliberately non-fatal: the jar itself loaded fine and is perfectly usable,
-    // so a bookkeeping lookup must not blank the page. But it can't stay silent
-    // either -- discarding this error is what hid a completely missing saved_jars
-    // table, leaving the jar page working while the save prompt and /jars broke.
     if (savedError) {
       console.error("[getPotData] saved_jars lookup failed", savedError.message);
     }
@@ -212,15 +324,118 @@ export async function getPotData(token: string) {
   }
 
   return {
-    pot: resolved.pot,
+    pot: scope,
+    rootPot: { id: resolved.pot.id, name: resolved.pot.name },
+    ancestors,
+    tree: [...stats.values()],
+    children: [...stats.values()].filter((n) => n.parent_pot_id === scope.id),
     permission: resolved.link.role,
     allowedPersonIds: resolved.link.allowed_person_ids,
     savedToAccount,
     people: (people ?? []) as Person[],
-    entries: (entries ?? []) as Entry[],
+    entries: entries.filter((e) => e.pot_id === scope.id),
     // token_hash is deliberately never returned to clients.
     links: (links ?? []) as Omit<ShareLink, "token_hash">[],
   };
+}
+
+export async function createSubJar(
+  token: string,
+  input: { parentPotId?: string | undefined; name: string },
+) {
+  const { resolved, scope } = await resolveScope(token, input.parentPotId);
+  if (resolved.link.role !== "owner") throw new Error("Only owners can add sub-jars");
+
+  const supabase = getAdminClient();
+  const { data, error } = await supabase
+    .from("pots")
+    .insert({
+      name: input.name,
+      currency: resolved.pot.currency,
+      currency_symbol: resolved.pot.currency_symbol,
+      owner_user_id: resolved.ownerUserId,
+      parent_pot_id: scope.id,
+    })
+    .select()
+    .single();
+
+  if (error || !data) throw new Error("Failed to create sub-jar");
+  return toPotConfig(data);
+}
+
+export async function renameSubJar(token: string, potId: string, name: string) {
+  const { resolved, scope } = await resolveScope(token, potId);
+  if (resolved.link.role !== "owner") throw new Error("Only owners can rename jars");
+  const supabase = getAdminClient();
+  const { error } = await supabase.from("pots").update({ name }).eq("id", scope.id);
+  if (error) throw new Error("Failed to rename jar");
+  return { ok: true };
+}
+
+export async function deleteSubJar(token: string, potId: string) {
+  const { resolved, scope } = await resolveScope(token, potId);
+  if (resolved.link.role !== "owner") throw new Error("Only owners can delete jars");
+  if (scope.id === resolved.pot.id) throw new Error("You can't delete the top jar from here");
+
+  const supabase = getAdminClient();
+  // Deleting a sub-jar also undoes the allocations that fed it, so the parent
+  // jar's balance goes back to what it was before the money was set aside.
+  await supabase.from("entries").delete().eq("transfer_pot_id", scope.id);
+  const { error } = await supabase.from("pots").delete().eq("id", scope.id);
+  if (error) throw new Error("Failed to delete jar");
+  return { ok: true };
+}
+
+/**
+ * Moves money from a jar into one of its direct sub-jars as a linked pair of
+ * entries, so the parent shows the money leaving and the child shows it arriving.
+ */
+export async function allocateToSubJar(
+  token: string,
+  input: {
+    fromPotId?: string | undefined;
+    toPotId: string;
+    amount: number;
+    entryDate: string;
+    note?: string | undefined;
+  },
+) {
+  const { resolved, scope, tree } = await resolveScope(token, input.fromPotId);
+  const role = resolved.link.role;
+  if (role !== "owner" && role !== "editor") {
+    throw new Error("Not allowed to move money between jars");
+  }
+
+  const child = tree.find((p) => p.id === input.toPotId);
+  if (!child || child.parent_pot_id !== scope.id) {
+    throw new Error("That jar isn't a sub-jar of this one");
+  }
+
+  const supabase = getAdminClient();
+  const group = crypto.randomUUID();
+  const { error } = await supabase.from("entries").insert([
+    {
+      pot_id: scope.id,
+      direction: "out" as const,
+      amount: input.amount,
+      entry_date: input.entryDate,
+      note: input.note ?? `To ${child.name}`,
+      transfer_pot_id: child.id,
+      transfer_group: group,
+    },
+    {
+      pot_id: child.id,
+      direction: "in" as const,
+      amount: input.amount,
+      entry_date: input.entryDate,
+      note: input.note ?? `From ${scope.name}`,
+      transfer_pot_id: scope.id,
+      transfer_group: group,
+    },
+  ]);
+
+  if (error) throw new Error("Failed to move the money");
+  return { ok: true };
 }
 
 /**
