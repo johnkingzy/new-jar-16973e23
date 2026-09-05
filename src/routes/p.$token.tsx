@@ -198,7 +198,7 @@ function PotPage() {
     );
   }
 
-  const { pot, people, entries, links, permission } = data;
+  const { pot, people, entries, links, permission, tree, children, ancestors, rootPot } = data;
   const allEntries = entries as EntryRecord[];
 
   const {
@@ -225,6 +225,9 @@ function PotPage() {
   const canEdit =
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const isOwner = permission === "owner";
+
+  const unallocated = balance;
+  const showMap = view === "map";
 
   const deleteEntry = (entryId: string) => {
     if (mutations.deleteEntry.isPending) return;
@@ -287,6 +290,69 @@ function PotPage() {
         onSkip={() => setKeepOpen(false)}
         onLinked={(address) => linkJarToEmail(address)}
       />
+
+      <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-wrap items-center gap-2 px-3 pt-4 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] sm:px-4">
+        <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm font-semibold">
+          <button
+            type="button"
+            onClick={() => openJar(undefined)}
+            className={
+              scopeId ? "truncate text-muted-foreground hover:text-foreground" : "truncate"
+            }
+          >
+            {rootPot.name}
+          </button>
+          {ancestors
+            .filter((a) => a.id !== rootPot.id)
+            .map((a) => (
+              <span key={a.id} className="flex min-w-0 items-center gap-1">
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <button
+                  type="button"
+                  onClick={() => openJar(a.id)}
+                  className="truncate text-muted-foreground hover:text-foreground"
+                >
+                  {a.name}
+                </button>
+              </span>
+            ))}
+          {scopeId && (
+            <span className="flex min-w-0 items-center gap-1">
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{pot.name}</span>
+            </span>
+          )}
+        </nav>
+
+        {tree.length > 1 && (
+          <button
+            type="button"
+            onClick={() =>
+              navigate({
+                to: "/p/$token",
+                params: { token },
+                search: (prev) => ({ ...prev, view: showMap ? undefined : ("map" as const) }),
+              })
+            }
+            className="glass flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs font-bold uppercase tracking-wider"
+          >
+            {showMap ? <Rows3 className="h-4 w-4" /> : <Network className="h-4 w-4" />}
+            {showMap ? "Jars" : "Map"}
+          </button>
+        )}
+      </div>
+
+      {showMap && tree.length > 1 && (
+        <div className="mx-auto mt-3 w-full min-w-0 max-w-6xl px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] sm:px-4">
+          <JarGraph
+            nodes={tree}
+            rootId={rootPot.id}
+            activeId={pot.id}
+            currencySymbol={pot.currency_symbol}
+            onOpen={(id) => openJar(id === rootPot.id ? undefined : id)}
+          />
+        </div>
+      )}
 
       <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-4 px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] py-5 sm:gap-5 sm:px-4 sm:py-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         {/* Jar panel */}
@@ -356,6 +422,19 @@ function PotPage() {
             onDelete={deleteEntry}
           />
 
+          <SubJarsTile
+            children={children}
+            currencySymbol={pot.currency_symbol}
+            unallocated={unallocated}
+            canEdit={canEdit}
+            isOwner={isOwner}
+            creating={mutations.createSubJar.isPending}
+            onOpen={(id) => openJar(id)}
+            onCreate={(name) => mutations.createSubJar.mutate(name)}
+            onDelete={(id) => mutations.deleteSubJar.mutate(id)}
+            onMoveMoney={(id) => setAllocateTo(id)}
+          />
+
           <JarActivityTile
             settled={settled}
             people={people}
@@ -395,6 +474,30 @@ function PotPage() {
                 }}
                 onCancel={() => setEntrySheet(null)}
                 onSubmit={(values) => mutations.createEntry.mutate(values)}
+              />
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={!!allocateTo} onOpenChange={(open) => !open && setAllocateTo(null)}>
+        <SheetContent
+          side="bottom"
+          className="glass-strong max-h-[92vh] w-full max-w-full overflow-x-hidden overflow-y-auto rounded-t-[2rem] border-0"
+        >
+          <SheetHeader>
+            <SheetTitle className="font-display text-xl font-bold">Move money</SheetTitle>
+          </SheetHeader>
+          <div className="mx-auto w-full min-w-0 max-w-md px-1 pb-6">
+            {allocateTo && (
+              <AllocateForm
+                children={children}
+                defaultToPotId={allocateTo}
+                currencySymbol={pot.currency_symbol}
+                available={balance}
+                pending={mutations.allocate.isPending}
+                onCancel={() => setAllocateTo(null)}
+                onSubmit={(values) => mutations.allocate.mutate(values)}
               />
             )}
           </div>
