@@ -1,9 +1,9 @@
-import { createFileRoute, Link, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, Minus, Plus } from "lucide-react";
+import { ArrowLeft, ChevronRight, Minus, Network, Plus, Rows3 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { toast } from "sonner";
@@ -17,6 +17,9 @@ import { JarActivityTile } from "@/components/JarActivityTile";
 import { ManageJarSheet, type ManageTab } from "@/components/ManageJarSheet";
 import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
 import { ClaimJarPrompt } from "@/components/ClaimJarPrompt";
+import { SubJarsTile } from "@/components/SubJarsTile";
+import { JarGraph } from "@/components/JarGraph";
+import { AllocateForm } from "@/components/AllocateForm";
 import { getPotData, claimJar } from "@/lib/pots.functions";
 import {
   computeProjection,
@@ -50,11 +53,17 @@ export const Route = createFileRoute("/p/$token")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>) => ({
+    j: typeof search["j"] === "string" ? (search["j"] as string) : undefined,
+    view: search["view"] === "map" ? ("map" as const) : undefined,
+  }),
   component: PotPage,
 });
 
 function PotPage() {
   const { token } = useParams({ from: "/p/$token" });
+  const { j: scopeId, view } = useSearch({ from: "/p/$token" });
+  const navigate = useNavigate();
   const fetchPot = useServerFn(getPotData);
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuthUser();
@@ -72,10 +81,18 @@ function PotPage() {
   const [manageTab, setManageTab] = useState<ManageTab>("share");
   const [manageOpen, setManageOpen] = useState(false);
   const [returnToEntry, setReturnToEntry] = useState<null | "in" | "out">(null);
+  const [allocateTo, setAllocateTo] = useState<string | null>(null);
+
+  const openJar = (potId: string | undefined) =>
+    navigate({
+      to: "/p/$token",
+      params: { token },
+      search: (prev) => ({ ...prev, j: potId }),
+    });
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["pot", token],
-    queryFn: () => fetchPot({ data: { token } }),
+    queryKey: ["pot", token, scopeId ?? "root"],
+    queryFn: () => fetchPot({ data: { token, ...(scopeId ? { potId: scopeId } : {}) } }),
   });
 
   const openManage = (tab: ManageTab) => {
@@ -83,7 +100,9 @@ function PotPage() {
     setManageOpen(true);
   };
 
-  const mutations = usePotMutations(token, {
+  const mutations = usePotMutations(token, scopeId, {
+    onSubJarCreated: () => undefined,
+    onAllocated: () => setAllocateTo(null),
     onEntryCreated: () => setEntrySheet(null),
     onEntryUpdated: () => setEditingEntryId(null),
     // Adding a person mid-entry should drop the user back into the entry sheet.
