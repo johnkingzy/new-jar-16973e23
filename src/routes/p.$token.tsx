@@ -39,6 +39,9 @@ import {
   useAuthUser,
 } from "@/hooks/use-auth";
 
+/** Which jar in the tree is open, and whether the map view is showing. */
+type PotSearch = { j?: string; view?: "map" };
+
 export const Route = createFileRoute("/p/$token")({
   head: () => ({
     meta: [
@@ -53,10 +56,12 @@ export const Route = createFileRoute("/p/$token")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (search: Record<string, unknown>) => ({
-    j: typeof search["j"] === "string" ? (search["j"] as string) : undefined,
-    view: search["view"] === "map" ? ("map" as const) : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): PotSearch => {
+    const next: PotSearch = {};
+    if (typeof search["j"] === "string") next.j = search["j"];
+    if (search["view"] === "map") next.view = "map";
+    return next;
+  },
   component: PotPage,
 });
 
@@ -87,7 +92,12 @@ function PotPage() {
     navigate({
       to: "/p/$token",
       params: { token },
-      search: (prev) => ({ ...prev, j: potId }),
+      search: (prev): PotSearch => {
+        const next: PotSearch = { ...prev };
+        if (potId) next.j = potId;
+        else delete next.j;
+        return next;
+      },
     });
 
   const { data, isLoading, error } = useQuery({
@@ -331,7 +341,12 @@ function PotPage() {
               navigate({
                 to: "/p/$token",
                 params: { token },
-                search: (prev) => ({ ...prev, view: showMap ? undefined : ("map" as const) }),
+                search: (prev): PotSearch => {
+                  const next: PotSearch = { ...prev };
+                  if (showMap) delete next.view;
+                  else next.view = "map";
+                  return next;
+                },
               })
             }
             className="glass flex shrink-0 items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs font-bold uppercase tracking-wider"
