@@ -13,7 +13,13 @@ import {
   claimJar as claimJarServer,
   listMyJars as listMyJarsServer,
   previewJar as previewJarServer,
+  createSubJar as createSubJarServer,
+  renameSubJar as renameSubJarServer,
+  deleteSubJar as deleteSubJarServer,
+  allocateToSubJar as allocateToSubJarServer,
 } from "./pots.server";
+
+const optionalPotId = z.string().uuid().optional();
 
 const createPotSchema = z.object({
   name: z.string().min(1).max(100),
@@ -27,12 +33,64 @@ export const createPot = createServerFn({ method: "POST" })
 
 const tokenSchema = z.object({ token: z.string().min(1) });
 
+const potDataSchema = z.object({ token: z.string().min(1), potId: optionalPotId });
+
 export const getPotData = createServerFn({ method: "POST" })
-  .inputValidator((data) => tokenSchema.parse(data))
-  .handler(async ({ data }) => getPotDataServer(data.token));
+  .inputValidator((data) => potDataSchema.parse(data))
+  .handler(async ({ data }) => getPotDataServer(data.token, data.potId));
+
+const createSubJarSchema = z.object({
+  token: z.string().min(1),
+  parentPotId: optionalPotId,
+  name: z.string().min(1).max(100),
+});
+
+export const createSubJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => createSubJarSchema.parse(data))
+  .handler(async ({ data }) =>
+    createSubJarServer(data.token, { parentPotId: data.parentPotId, name: data.name }),
+  );
+
+const renameSubJarSchema = z.object({
+  token: z.string().min(1),
+  potId: z.string().uuid(),
+  name: z.string().min(1).max(100),
+});
+
+export const renameSubJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => renameSubJarSchema.parse(data))
+  .handler(async ({ data }) => renameSubJarServer(data.token, data.potId, data.name));
+
+const deleteSubJarSchema = z.object({ token: z.string().min(1), potId: z.string().uuid() });
+
+export const deleteSubJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => deleteSubJarSchema.parse(data))
+  .handler(async ({ data }) => deleteSubJarServer(data.token, data.potId));
+
+const allocateSchema = z.object({
+  token: z.string().min(1),
+  fromPotId: optionalPotId,
+  toPotId: z.string().uuid(),
+  amount: z.number().int().positive(),
+  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().max(200).optional(),
+});
+
+export const allocateToSubJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => allocateSchema.parse(data))
+  .handler(async ({ data }) =>
+    allocateToSubJarServer(data.token, {
+      fromPotId: data.fromPotId,
+      toPotId: data.toPotId,
+      amount: data.amount,
+      entryDate: data.entryDate,
+      note: data.note,
+    }),
+  );
 
 const createEntrySchema = z.object({
   token: z.string().min(1),
+  potId: optionalPotId,
   direction: z.enum(["in", "out"]),
   amount: z.number().int().positive(),
   personId: z.string().uuid(),
@@ -44,6 +102,7 @@ export const createEntry = createServerFn({ method: "POST" })
   .inputValidator((data) => createEntrySchema.parse(data))
   .handler(async ({ data }) =>
     createEntryServer(data.token, {
+      potId: data.potId,
       direction: data.direction,
       amount: data.amount,
       personId: data.personId,
@@ -54,6 +113,7 @@ export const createEntry = createServerFn({ method: "POST" })
 
 const updateEntrySchema = z.object({
   token: z.string().min(1),
+  potId: optionalPotId,
   entryId: z.string().uuid(),
   direction: z.enum(["in", "out"]).optional(),
   amount: z.number().int().positive().optional(),
@@ -69,6 +129,7 @@ export const updateEntry = createServerFn({ method: "POST" })
   .inputValidator((data) => updateEntrySchema.parse(data))
   .handler(async ({ data }) =>
     updateEntryServer(data.token, data.entryId, {
+      potId: data.potId,
       direction: data.direction,
       amount: data.amount,
       personId: data.personId,
@@ -79,12 +140,13 @@ export const updateEntry = createServerFn({ method: "POST" })
 
 const deleteEntrySchema = z.object({
   token: z.string().min(1),
+  potId: optionalPotId,
   entryId: z.string().uuid(),
 });
 
 export const deleteEntry = createServerFn({ method: "POST" })
   .inputValidator((data) => deleteEntrySchema.parse(data))
-  .handler(async ({ data }) => deleteEntryServer(data.token, data.entryId));
+  .handler(async ({ data }) => deleteEntryServer(data.token, data.entryId, data.potId));
 
 const upsertPersonSchema = z.object({
   token: z.string().min(1),
@@ -133,6 +195,7 @@ export const revokeShareLink = createServerFn({ method: "POST" })
 
 const updatePotSettingsSchema = z.object({
   token: z.string().min(1),
+  potId: optionalPotId,
   name: z.string().min(1).max(100).optional(),
   repeatAmount: z.number().int().positive().nullable().optional(),
   repeatIntervalDays: z.number().int().positive().nullable().optional(),
@@ -148,6 +211,7 @@ export const updatePotSettings = createServerFn({ method: "POST" })
   .inputValidator((data) => updatePotSettingsSchema.parse(data))
   .handler(async ({ data }) =>
     updatePotSettingsServer(data.token, {
+      potId: data.potId,
       name: data.name,
       repeatAmount: data.repeatAmount,
       repeatIntervalDays: data.repeatIntervalDays,
