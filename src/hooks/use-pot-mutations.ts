@@ -2,6 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
+  allocateToSubJar,
+  createSubJar,
+  deleteSubJar,
+  renameSubJar,
   createEntry,
   createShareLink,
   deleteEntry,
@@ -29,10 +33,19 @@ type EntryEdit = {
   note?: string | undefined;
 };
 
+type AllocationValues = {
+  toPotId: string;
+  amount: number;
+  entryDate: string;
+  note?: string | undefined;
+};
+
 type Callbacks = {
   onEntryCreated: () => void;
   onEntryUpdated: () => void;
   onPersonSaved: () => void;
+  onSubJarCreated?: (potId: string) => void;
+  onAllocated?: () => void;
 };
 
 /**
@@ -40,8 +53,9 @@ type Callbacks = {
  * errors as toasts, so keeping them together stops the route from being mostly
  * mutation boilerplate.
  */
-export function usePotMutations(token: string, callbacks: Callbacks) {
+export function usePotMutations(token: string, potId: string | undefined, callbacks: Callbacks) {
   const queryClient = useQueryClient();
+  const scope = potId ? { potId } : {};
 
   const createEntryFn = useServerFn(createEntry);
   const updateEntryFn = useServerFn(updateEntry);
@@ -50,6 +64,10 @@ export function usePotMutations(token: string, callbacks: Callbacks) {
   const createShareLinkFn = useServerFn(createShareLink);
   const revokeShareLinkFn = useServerFn(revokeShareLink);
   const updatePotSettingsFn = useServerFn(updatePotSettings);
+  const createSubJarFn = useServerFn(createSubJar);
+  const renameSubJarFn = useServerFn(renameSubJar);
+  const deleteSubJarFn = useServerFn(deleteSubJar);
+  const allocateFn = useServerFn(allocateToSubJar);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["pot", token] });
   const onError = (err: Error) => toast.error(err.message);
@@ -57,7 +75,9 @@ export function usePotMutations(token: string, callbacks: Callbacks) {
   // Amounts are entered as major units but stored as integer minor units.
   const createEntryMutation = useMutation({
     mutationFn: (values: EntryValues) =>
-      createEntryFn({ data: { token, ...values, amount: Math.round(values.amount * 100) } }),
+      createEntryFn({
+        data: { token, ...scope, ...values, amount: Math.round(values.amount * 100) },
+      }),
     onSuccess: () => {
       invalidate();
       callbacks.onEntryCreated();
@@ -71,6 +91,7 @@ export function usePotMutations(token: string, callbacks: Callbacks) {
       updateEntryFn({
         data: {
           token,
+          ...scope,
           entryId: values.id,
           ...values,
           ...(values.amount !== undefined ? { amount: Math.round(values.amount * 100) } : {}),
@@ -85,7 +106,7 @@ export function usePotMutations(token: string, callbacks: Callbacks) {
   });
 
   const deleteEntryMutation = useMutation({
-    mutationFn: (entryId: string) => deleteEntryFn({ data: { token, entryId } }),
+    mutationFn: (entryId: string) => deleteEntryFn({ data: { token, ...scope, entryId } }),
     onSuccess: () => {
       invalidate();
       toast.success("Entry removed");
@@ -122,7 +143,7 @@ export function usePotMutations(token: string, callbacks: Callbacks) {
   });
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (values: PotSettingsDraft) => updatePotSettingsFn({ data: { token, ...values } }),
+    mutationFn: (values: PotSettingsDraft) => updatePotSettingsFn({ data: { token, ...scope, ...values } }),
     onSuccess: () => {
       invalidate();
       toast.success("Settings saved");
@@ -130,7 +151,58 @@ export function usePotMutations(token: string, callbacks: Callbacks) {
     onError,
   });
 
+  const createSubJarMutation = useMutation({
+    mutationFn: (name: string) => createSubJarFn({ data: { token, ...scope, name } }),
+    onSuccess: (pot) => {
+      invalidate();
+      toast.success("Sub-jar added");
+      callbacks.onSubJarCreated?.(pot.id);
+    },
+    onError,
+  });
+
+  const renameSubJarMutation = useMutation({
+    mutationFn: (values: { potId: string; name: string }) =>
+      renameSubJarFn({ data: { token, ...values } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Jar renamed");
+    },
+    onError,
+  });
+
+  const deleteSubJarMutation = useMutation({
+    mutationFn: (id: string) => deleteSubJarFn({ data: { token, potId: id } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Sub-jar removed");
+    },
+    onError,
+  });
+
+  const allocateMutation = useMutation({
+    mutationFn: (values: AllocationValues) =>
+      allocateFn({
+        data: {
+          token,
+          ...(potId ? { fromPotId: potId } : {}),
+          ...values,
+          amount: Math.round(values.amount * 100),
+        },
+      }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Money moved");
+      callbacks.onAllocated?.();
+    },
+    onError,
+  });
+
   return {
+    createSubJar: createSubJarMutation,
+    renameSubJar: renameSubJarMutation,
+    deleteSubJar: deleteSubJarMutation,
+    allocate: allocateMutation,
     createEntry: createEntryMutation,
     updateEntry: updateEntryMutation,
     deleteEntry: deleteEntryMutation,
