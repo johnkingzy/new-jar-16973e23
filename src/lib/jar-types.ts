@@ -43,3 +43,14 @@ export type PotSettingsDraft = {
   repeatStartDate?: string | null;
   repeatPersonId?: string | null;
 };
+
+/** One jar in a nested tree, with the totals the map and tiles display. */
+export type PotNode = {
+  id: string;
+  name: string;
+  parent_pot_id: string | null;
+  balance: number;
+  rollup: number;
+  allocated: number;
+  childCount: number;
+};
