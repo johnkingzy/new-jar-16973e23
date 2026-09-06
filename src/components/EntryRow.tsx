@@ -26,6 +26,9 @@ export function EntryRow({
 }: EntryRowProps) {
   const person = people.find((p) => p.id === entry.person_id);
   const isIn = entry.direction === "in";
+  // Money moved between a jar and one of its sub-jars: there's no person on it,
+  // and it can only be undone as a pair, so editing is off.
+  const isTransfer = Boolean(entry.transfer_pot_id);
 
   return (
     <motion.div
@@ -47,7 +50,9 @@ export function EntryRow({
           {isIn ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
         </span>
         <div className="min-w-0">
-          <div className="truncate text-sm font-bold">{person?.name ?? "Unknown"}</div>
+          <div className="truncate text-sm font-bold">
+            {person?.name ?? (isTransfer ? "Between jars" : "Unknown")}
+          </div>
           <div className="truncate text-xs text-muted-foreground">
             {pending ? `Scheduled ${formatDay(entry.entry_date)}` : formatDay(entry.entry_date)}
             {entry.note ? ` · ${entry.note}` : ""}
@@ -64,9 +69,11 @@ export function EntryRow({
         </div>
         {canEdit && (
           <div className="flex gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
-            <Button size="icon" variant="ghost" onClick={onEdit} className="h-8 w-8 rounded-full">
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
+            {!isTransfer && (
+              <Button size="icon" variant="ghost" onClick={onEdit} className="h-8 w-8 rounded-full">
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+            )}
             <Button
               size="icon"
               variant="ghost"

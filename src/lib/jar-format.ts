@@ -10,6 +10,7 @@ export type EntryRecord = {
   person_id: string | null;
   entry_date: string;
   note: string | null;
+  transfer_pot_id?: string | null;
 };
 
 export type JarStatus = "funded" | "low" | "owe";
