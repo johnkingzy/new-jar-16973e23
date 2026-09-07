@@ -440,12 +440,17 @@ function PotPage() {
           <SubJarsTile
             children={children}
             currencySymbol={pot.currency_symbol}
+            currency={pot.currency}
+            parentName={pot.name}
             unallocated={unallocated}
             canEdit={canEdit}
             isOwner={isOwner}
             creating={mutations.createSubJar.isPending}
+            linking={mutations.linkSubJar.isPending}
             onOpen={(id) => openJar(id)}
-            onCreate={(name) => mutations.createSubJar.mutate(name)}
+            onCreate={(values) => mutations.createSubJar.mutate(values)}
+            onLink={(childToken) => mutations.linkSubJar.mutate(childToken)}
+            onUnlink={(id) => mutations.unlinkSubJar.mutate(id)}
             onDelete={(id) => mutations.deleteSubJar.mutate(id)}
             onMoveMoney={(id) => setAllocateTo(id)}
           />
