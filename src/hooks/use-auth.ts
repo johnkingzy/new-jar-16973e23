@@ -105,6 +105,55 @@ export function useAuthUser() {
   return { user, loading, email: user?.email ?? null };
 }
 
+/**
+ * Calls back once this browser has a session for `email`.
+ *
+ * This is what makes the emailed link and the emailed code the same flow rather
+ * than two: tapping the link signs in on `/auth/callback` (often in a different
+ * tab), and without this the tab that asked for the code would sit there waiting
+ * for something the user has already done.
+ *
+ * Scoped to one address on purpose. Continuing on any session would hijack the
+ * flow for whoever was already signed in on this browser, which is the opposite
+ * of what someone typing a different email is asking for.
+ */
+export function watchForSession(email: string, onSession: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const wanted = email.trim().toLowerCase();
+  let stopped = false;
+
+  const accept = (sessionEmail: string | null | undefined) => {
+    if (stopped) return;
+    if ((sessionEmail ?? "").toLowerCase() !== wanted) return;
+    stopped = true;
+    onSession();
+  };
+
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    accept(session?.user.email);
+  });
+
+  // Coming back to this tab is the usual way this gets noticed: supabase-js
+  // re-reads the stored session on focus, but asking directly is cheap and
+  // doesn't depend on that firing.
+  const recheck = () => {
+    if (stopped || document.visibilityState === "hidden") return;
+    void supabase.auth.getSession().then(({ data: current }) => {
+      accept(current.session?.user.email);
+    });
+  };
+
+  window.addEventListener("focus", recheck);
+  document.addEventListener("visibilitychange", recheck);
+
+  return () => {
+    stopped = true;
+    data.subscription.unsubscribe();
+    window.removeEventListener("focus", recheck);
+    document.removeEventListener("visibilitychange", recheck);
+  };
+}
+
 export async function forgetThisBrowser() {
   // Deliberately keeps any pending claim: a jar the user was mid-way through
   // saving should survive a sign-out and still be claimable next time.
@@ -143,8 +192,10 @@ export async function sendEmailCode(email: string) {
     email: trimmed,
     options: {
       shouldCreateUser: true,
-      // The email carries both a 6-digit code and a tappable link. The link
-      // lands here, where we finish the session and flush any pending claim.
+      // The email carries both a 6-digit code and a tappable link, and either is
+      // enough. The link lands on /auth/callback, which finishes the session; the
+      // tab that asked is watching for that (see watchForSession) so both routes
+      // end in the same place.
       ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
     },
   });

@@ -1,38 +1,32 @@
 import { useState } from "react";
+import { Button, Card, Modal, Typography } from "antd";
 import { Check, Copy, Mail } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { useNotify } from "@/hooks/use-notify";
 import { stashPendingClaim } from "@/hooks/use-auth";
 import { roleBlurb, type ShareRole } from "@/lib/roles";
-import { toast } from "sonner";
 
 function jarUrl(token: string) {
   if (typeof window === "undefined") return `/p/${token}`;
   return `${window.location.origin}/p/${token}`;
 }
 
-async function copyJarLink(token: string) {
-  const url = jarUrl(token);
-  await navigator.clipboard.writeText(url);
-  toast.success("Link copied. Put it somewhere you'll actually look.");
-}
-
-function CopyLinkButton({ token, className }: { token: string; className?: string }) {
+function CopyLinkButton({ token, block = false }: { token: string; block?: boolean }) {
+  const notify = useNotify();
   const [copied, setCopied] = useState(false);
 
   return (
     <Button
-      type="button"
-      variant="secondary"
-      className={className}
+      size="large"
+      block={block}
+      icon={copied ? <Check size={16} /> : <Copy size={16} />}
       onClick={async () => {
-        await copyJarLink(token);
+        await navigator.clipboard.writeText(jarUrl(token));
+        notify.ok("Link copied. Put it somewhere you'll actually look.");
         setCopied(true);
         setTimeout(() => setCopied(false), 1800);
       }}
     >
-      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
       {copied ? "Copied" : "Copy link"}
     </Button>
   );
@@ -52,64 +46,57 @@ export function KeepJarDialog({
   const [mode, setMode] = useState<"choose" | "email">("choose");
 
   return (
-    <Dialog
+    <Modal
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onSkip();
+      onCancel={onSkip}
+      title="Don't lose this jar"
+      footer={null}
+      centered
+      destroyOnHidden
+      afterOpenChange={(next) => {
+        if (!next) setMode("choose");
       }}
     >
-      <DialogContent className="glass-strong w-[calc(100vw-1.5rem)] max-w-md rounded-3xl border-0 sm:w-full">
-        <DialogHeader>
-          <DialogTitle className="font-display text-2xl font-bold">Don't lose this jar</DialogTitle>
-        </DialogHeader>
-        {mode === "choose" ? (
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              This link is how you get back in. Copy it somewhere safe, or add an email and you can
-              keep the jar with that address.
-            </p>
-            <CopyLinkButton token={token} className="h-12 w-full rounded-2xl" />
-            <Button
-              type="button"
-              className="btn-jar h-12 w-full"
-              onClick={() => {
-                stashPendingClaim(token);
-                setMode("email");
-              }}
-            >
-              <Mail className="h-4 w-4" />
-              Use my email
-            </Button>
-            <button
-              type="button"
-              onClick={onSkip}
-              className="w-full py-1 text-center text-sm font-semibold text-muted-foreground hover:text-foreground"
-            >
-              Skip for now
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              We'll email you a 6-digit code and a one-tap link. Type the code and we'll save this
-              jar straight away, or tap the link and we'll ask you to confirm.
-            </p>
-            <EmailCodeGate
-              sendLabel="Send my code"
-              verifyLabel="Save this jar"
-              onVerified={(email) => onLinked(email)}
-            />
-            <button
-              type="button"
-              onClick={() => setMode("choose")}
-              className="w-full py-1 text-center text-sm font-semibold text-muted-foreground hover:text-foreground"
-            >
-              Back
-            </button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+      {mode === "choose" ? (
+        <div className="space-y-4">
+          <Typography.Paragraph type="secondary">
+            This link is how you get back in. Copy it somewhere safe, or add an email and you can
+            keep the jar with that address.
+          </Typography.Paragraph>
+          <CopyLinkButton token={token} block />
+          <Button
+            type="primary"
+            size="large"
+            block
+            icon={<Mail size={16} />}
+            onClick={() => {
+              stashPendingClaim(token);
+              setMode("email");
+            }}
+          >
+            Use my email
+          </Button>
+          <Button type="link" block onClick={onSkip}>
+            Skip for now
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <Typography.Paragraph type="secondary">
+            Add your email and this jar gets saved to it. Come back any time by signing in with that
+            address.
+          </Typography.Paragraph>
+          <EmailCodeGate
+            sendLabel="Send my code"
+            verifyLabel="Save this jar"
+            onVerified={(email) => onLinked(email)}
+          />
+          <Button type="link" block onClick={() => setMode("choose")}>
+            Back
+          </Button>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -126,52 +113,48 @@ export function SaveJarBanner({
   const isOwner = role === "owner";
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-6xl px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] pt-3">
-      <div className="glass-strong rounded-3xl px-4 py-3 sm:px-5">
-        {emailOpen ? (
-          <div className="space-y-3">
-            <p className="text-sm font-semibold">Save this jar to an email</p>
-            <p className="text-xs text-muted-foreground">{roleBlurb(role)}</p>
-            <EmailCodeGate
-              sendLabel="Send my code"
-              verifyLabel="Save this jar"
-              onVerified={async (email) => {
-                await onLinked(email);
-                setEmailOpen(false);
+    <Card size="small">
+      {emailOpen ? (
+        <div className="space-y-3">
+          <Typography.Text strong>Save this jar to an email</Typography.Text>
+          <Typography.Paragraph type="secondary" className="mb-0 text-xs">
+            {roleBlurb(role)}
+          </Typography.Paragraph>
+          <EmailCodeGate
+            sendLabel="Send my code"
+            verifyLabel="Save this jar"
+            onVerified={async (email) => {
+              await onLinked(email);
+              setEmailOpen(false);
+            }}
+          />
+          <Button type="link" className="h-auto p-0" onClick={() => setEmailOpen(false)}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Typography.Paragraph type="secondary" className="mb-0 text-sm">
+            {isOwner
+              ? "This jar isn't saved to an email. Lose the link and it's gone."
+              : "Save this jar to your email so you don't have to keep the link around."}
+          </Typography.Paragraph>
+          <div className="flex shrink-0 gap-2">
+            <CopyLinkButton token={token} />
+            <Button
+              type="primary"
+              size="large"
+              icon={<Mail size={16} />}
+              onClick={() => {
+                stashPendingClaim(token);
+                setEmailOpen(true);
               }}
-            />
-            <button
-              type="button"
-              onClick={() => setEmailOpen(false)}
-              className="text-xs font-bold text-muted-foreground"
             >
-              Cancel
-            </button>
+              Save to email
+            </Button>
           </div>
-        ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">
-              {isOwner
-                ? "This jar isn't saved to an email. Lose the link and it's gone."
-                : "Save this jar to your email so you don't have to keep the link around."}
-            </p>
-            <div className="flex shrink-0 gap-2">
-              <CopyLinkButton token={token} className="h-10 rounded-full px-4" />
-              <Button
-                type="button"
-                className="btn-jar h-10 rounded-full px-4"
-                onClick={() => {
-                  stashPendingClaim(token);
-                  setEmailOpen(true);
-                }}
-              >
-                <Mail className="h-4 w-4" />
-                Save to email
-              </Button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </Card>
   );
 }

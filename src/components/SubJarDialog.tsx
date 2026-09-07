@@ -1,44 +1,26 @@
 import { useEffect, useState } from "react";
-import { Link2, Plus } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Button, Form, Input, Modal, Select, Spin, Tabs, Typography } from "antd";
+import { Check, Link2, Plus } from "lucide-react";
 import { CURRENCIES } from "@/lib/currencies";
+import type { LinkableJar } from "@/lib/jar-types";
 
 export type SubJarCreateValues = { name: string; currency: string; currencySymbol: string };
 
 interface SubJarDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The jar the sub-jar will live in — its currency is the default. */
+  /** The jar the sub-jar will live in. Its currency is the default. */
   parentName: string;
   defaultCurrency: string;
   creating: boolean;
   linking: boolean;
+  /** Jars on this account that could be moved in here. */
+  linkable: LinkableJar[];
+  linkableLoading: boolean;
+  /** Without an account there's nothing to list, so say so instead of an empty box. */
+  signedIn: boolean;
   onCreate: (values: SubJarCreateValues) => void;
-  onLink: (childToken: string) => void;
-}
-
-/** Accepts a full jar link or a bare token and returns just the token. */
-function extractToken(input: string): string {
-  const trimmed = input.trim();
-  const match = trimmed.match(/\/p\/([^/?#]+)/);
-  return match?.[1] ?? trimmed;
+  onLink: (potId: string) => void;
 }
 
 export function SubJarDialog({
@@ -48,134 +30,159 @@ export function SubJarDialog({
   defaultCurrency,
   creating,
   linking,
+  linkable,
+  linkableLoading,
+  signedIn,
   onCreate,
   onLink,
 }: SubJarDialogProps) {
-  const [name, setName] = useState("");
-  const [currency, setCurrency] = useState(defaultCurrency);
-  const [link, setLink] = useState("");
+  const [form] = Form.useForm<{ name: string; currency: string }>();
+  const [picked, setPicked] = useState<string | null>(null);
 
-  // Reset every time the dialog opens so a half-typed jar never leaks forward.
   useEffect(() => {
-    if (open) {
-      setName("");
-      setCurrency(defaultCurrency);
-      setLink("");
-    }
-  }, [open, defaultCurrency]);
-
-  const submitCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed || creating) return;
-    const selected = CURRENCIES.find((c) => c.code === currency) ?? CURRENCIES[0]!;
-    onCreate({ name: trimmed, currency: selected.code, currencySymbol: selected.symbol });
-  };
-
-  const submitLink = (e: React.FormEvent) => {
-    e.preventDefault();
-    const token = extractToken(link);
-    if (!token || linking) return;
-    onLink(token);
-  };
+    if (!open) return;
+    form.resetFields();
+    form.setFieldsValue({ name: "", currency: defaultCurrency });
+    setPicked(null);
+  }, [open, defaultCurrency, form]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass-strong w-[calc(100%-2rem)] max-w-md rounded-[2rem] border-0">
-        <DialogHeader>
-          <DialogTitle className="font-display text-xl font-bold">
-            Add a sub-jar to {parentName}
-          </DialogTitle>
-          <DialogDescription>
-            Start a fresh jar, or bring in one you already own.
-          </DialogDescription>
-        </DialogHeader>
+    <Modal
+      open={open}
+      onCancel={() => onOpenChange(false)}
+      title={`Add a sub-jar to ${parentName}`}
+      footer={null}
+      centered
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">
+        Start a fresh jar, or move one of your own jars in here.
+      </Typography.Paragraph>
 
-        <Tabs defaultValue="new">
-          <TabsList className="grid w-full grid-cols-2 rounded-2xl">
-            <TabsTrigger value="new" className="rounded-xl">
-              New jar
-            </TabsTrigger>
-            <TabsTrigger value="link" className="rounded-xl">
-              Link existing
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="link" className="mt-4">
-            <form onSubmit={submitLink} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="subjar-link" className="text-base font-semibold">
-                  Paste the jar's owner link
-                </Label>
-                <Input
-                  id="subjar-link"
-                  placeholder="https://…/p/…"
-                  value={link}
-                  onChange={(e) => setLink(e.target.value)}
-                  className="h-12 rounded-2xl"
-                  required
-                />
-                <p className="text-xs text-muted-foreground">
-                  You'll find it on that jar's Share panel. The jar keeps its own entries, people
-                  and links — it just moves inside {parentName}.
-                </p>
-              </div>
-              <Button
-                type="submit"
-                disabled={linking || !link.trim()}
-                className="btn-jar h-12 w-full text-base disabled:opacity-60"
+      <Tabs
+        items={[
+          {
+            key: "new",
+            label: "New jar",
+            children: (
+              <Form
+                form={form}
+                layout="vertical"
+                requiredMark={false}
+                onFinish={(values) => {
+                  const trimmed = values.name.trim();
+                  if (!trimmed || creating) return;
+                  const selected =
+                    CURRENCIES.find((c) => c.code === values.currency) ?? CURRENCIES[0]!;
+                  onCreate({
+                    name: trimmed,
+                    currency: selected.code,
+                    currencySymbol: selected.symbol,
+                  });
+                }}
               >
-                <Link2 className="mr-1 h-4 w-4" />
-                {linking ? "Linking..." : "Link this jar"}
-              </Button>
-            </form>
-          </TabsContent>
-
-          <TabsContent value="new" className="mt-4">
-            <form onSubmit={submitCreate} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="subjar-name" className="text-base font-semibold">
-                  What are you setting money aside for?
-                </Label>
-                <Input
-                  id="subjar-name"
-                  autoFocus
-                  placeholder="e.g. Car insurance"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="h-12 rounded-2xl"
-                  required
-                />
+                <Form.Item
+                  name="name"
+                  label="What are you setting money aside for?"
+                  rules={[{ required: true, message: "Give it a name" }]}
+                >
+                  <Input size="large" autoFocus placeholder="e.g. Car insurance" />
+                </Form.Item>
+                <Form.Item name="currency" label="Currency">
+                  <Select
+                    size="large"
+                    options={CURRENCIES.map((c) => ({
+                      label: `${c.code} (${c.symbol})`,
+                      value: c.code,
+                    }))}
+                  />
+                </Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  size="large"
+                  block
+                  loading={creating}
+                  icon={<Plus size={16} />}
+                >
+                  Create sub-jar
+                </Button>
+              </Form>
+            ),
+          },
+          {
+            key: "link",
+            label: "One of mine",
+            children: !signedIn ? (
+              <Typography.Paragraph type="secondary">
+                Save this jar to your email first. Once your jars are on an account, you can move
+                any of them in here without hunting down its link.
+              </Typography.Paragraph>
+            ) : linkableLoading ? (
+              <div className="flex items-center gap-3 py-6">
+                <Spin size="small" />
+                <Typography.Text type="secondary">Looking through your jars...</Typography.Text>
               </div>
-
-              <div className="space-y-2">
-                <Label className="text-base font-semibold">Currency</Label>
-                <Select value={currency} onValueChange={setCurrency}>
-                  <SelectTrigger className="h-12 rounded-2xl">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CURRENCIES.map((c) => (
-                      <SelectItem key={c.code} value={c.code}>
-                        {c.code} ({c.symbol})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            ) : linkable.length === 0 ? (
+              <Typography.Paragraph type="secondary">
+                No other jars of yours are free to move. A jar has to be saved to this account,
+                owned by you, and not already inside another jar.
+              </Typography.Paragraph>
+            ) : (
+              <div className="space-y-4">
+                <Typography.Text strong>Which jar?</Typography.Text>
+                <div className="max-h-64 space-y-2 overflow-y-auto">
+                  {linkable.map((jar) => {
+                    const isPicked = picked === jar.id;
+                    return (
+                      <button
+                        key={jar.id}
+                        type="button"
+                        onClick={() => setPicked(jar.id)}
+                        className="flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
+                        style={{
+                          background: "var(--color-card)",
+                          outline: isPicked
+                            ? "2px solid var(--color-primary)"
+                            : "1px solid var(--color-border)",
+                        }}
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-base">
+                          🫙
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold leading-tight">
+                            {jar.name}
+                          </span>
+                          <span className="block text-[11px] font-semibold uppercase tracking-wider opacity-70">
+                            {jar.currency}
+                          </span>
+                        </span>
+                        {isPicked && <Check size={16} />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Typography.Paragraph type="secondary" className="text-xs">
+                  It keeps its own entries, people and links. It just moves inside {parentName}. You
+                  can take it back out at any time.
+                </Typography.Paragraph>
+                <Button
+                  type="primary"
+                  size="large"
+                  block
+                  disabled={!picked}
+                  loading={linking}
+                  icon={<Link2 size={16} />}
+                  onClick={() => picked && onLink(picked)}
+                >
+                  Move it in here
+                </Button>
               </div>
-
-              <Button
-                type="submit"
-                disabled={creating || !name.trim()}
-                className="btn-jar h-12 w-full text-base disabled:opacity-60"
-              >
-                <Plus className="mr-1 h-4 w-4" />
-                {creating ? "Creating..." : "Create sub-jar"}
-              </Button>
-            </form>
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
+            ),
+          },
+        ]}
+      />
+    </Modal>
   );
 }

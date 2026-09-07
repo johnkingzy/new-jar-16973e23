@@ -13,6 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as JarsRouteImport } from './routes/jars'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as PTokenRouteImport } from './routes/p.$token'
+import { Route as PTokenIndexRouteImport } from './routes/p.$token.index'
+import { Route as PTokenActivityRouteImport } from './routes/p.$token.activity'
+import { Route as PTokenJarsRouteImport } from './routes/p.$token.jars'
+import { Route as PTokenPeopleRouteImport } from './routes/p.$token.people'
+import { Route as PTokenSettingsRouteImport } from './routes/p.$token.settings'
+import { Route as PTokenShareRouteImport } from './routes/p.$token.share'
+import { Route as PTokenUpcomingRouteImport } from './routes/p.$token.upcoming'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,39 +41,127 @@ const PTokenRoute = PTokenRouteImport.update({
   path: '/p/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PTokenIndexRoute = PTokenIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PTokenRoute,
+} as any)
+const PTokenActivityRoute = PTokenActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => PTokenRoute,
+} as any)
+const PTokenJarsRoute = PTokenJarsRouteImport.update({
+  id: '/jars',
+  path: '/jars',
+  getParentRoute: () => PTokenRoute,
+} as any)
+const PTokenPeopleRoute = PTokenPeopleRouteImport.update({
+  id: '/people',
+  path: '/people',
+  getParentRoute: () => PTokenRoute,
+} as any)
+const PTokenSettingsRoute = PTokenSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => PTokenRoute,
+} as any)
+const PTokenShareRoute = PTokenShareRouteImport.update({
+  id: '/share',
+  path: '/share',
+  getParentRoute: () => PTokenRoute,
+} as any)
+const PTokenUpcomingRoute = PTokenUpcomingRouteImport.update({
+  id: '/upcoming',
+  path: '/upcoming',
+  getParentRoute: () => PTokenRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/auth/callback': typeof AuthCallbackRoute
-  '/p/$token': typeof PTokenRoute
+  '/p/$token': typeof PTokenRouteWithChildren
+  '/p/$token/activity': typeof PTokenActivityRoute
+  '/p/$token/jars': typeof PTokenJarsRoute
+  '/p/$token/people': typeof PTokenPeopleRoute
+  '/p/$token/settings': typeof PTokenSettingsRoute
+  '/p/$token/share': typeof PTokenShareRoute
+  '/p/$token/upcoming': typeof PTokenUpcomingRoute
+  '/p/$token/': typeof PTokenIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/auth/callback': typeof AuthCallbackRoute
-  '/p/$token': typeof PTokenRoute
+  '/p/$token/activity': typeof PTokenActivityRoute
+  '/p/$token/jars': typeof PTokenJarsRoute
+  '/p/$token/people': typeof PTokenPeopleRoute
+  '/p/$token/settings': typeof PTokenSettingsRoute
+  '/p/$token/share': typeof PTokenShareRoute
+  '/p/$token/upcoming': typeof PTokenUpcomingRoute
+  '/p/$token': typeof PTokenIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/auth/callback': typeof AuthCallbackRoute
-  '/p/$token': typeof PTokenRoute
+  '/p/$token': typeof PTokenRouteWithChildren
+  '/p/$token/activity': typeof PTokenActivityRoute
+  '/p/$token/jars': typeof PTokenJarsRoute
+  '/p/$token/people': typeof PTokenPeopleRoute
+  '/p/$token/settings': typeof PTokenSettingsRoute
+  '/p/$token/share': typeof PTokenShareRoute
+  '/p/$token/upcoming': typeof PTokenUpcomingRoute
+  '/p/$token/': typeof PTokenIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/jars' | '/auth/callback' | '/p/$token'
+  fullPaths:
+    | '/'
+    | '/jars'
+    | '/auth/callback'
+    | '/p/$token'
+    | '/p/$token/activity'
+    | '/p/$token/jars'
+    | '/p/$token/people'
+    | '/p/$token/settings'
+    | '/p/$token/share'
+    | '/p/$token/upcoming'
+    | '/p/$token/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/jars' | '/auth/callback' | '/p/$token'
-  id: '__root__' | '/' | '/jars' | '/auth/callback' | '/p/$token'
+  to:
+    | '/'
+    | '/jars'
+    | '/auth/callback'
+    | '/p/$token/activity'
+    | '/p/$token/jars'
+    | '/p/$token/people'
+    | '/p/$token/settings'
+    | '/p/$token/share'
+    | '/p/$token/upcoming'
+    | '/p/$token'
+  id:
+    | '__root__'
+    | '/'
+    | '/jars'
+    | '/auth/callback'
+    | '/p/$token'
+    | '/p/$token/activity'
+    | '/p/$token/jars'
+    | '/p/$token/people'
+    | '/p/$token/settings'
+    | '/p/$token/share'
+    | '/p/$token/upcoming'
+    | '/p/$token/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   JarsRoute: typeof JarsRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
-  PTokenRoute: typeof PTokenRoute
+  PTokenRoute: typeof PTokenRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -99,14 +194,86 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p/$token/': {
+      id: '/p/$token/'
+      path: '/'
+      fullPath: '/p/$token/'
+      preLoaderRoute: typeof PTokenIndexRouteImport
+      parentRoute: typeof PTokenRoute
+    }
+    '/p/$token/activity': {
+      id: '/p/$token/activity'
+      path: '/activity'
+      fullPath: '/p/$token/activity'
+      preLoaderRoute: typeof PTokenActivityRouteImport
+      parentRoute: typeof PTokenRoute
+    }
+    '/p/$token/jars': {
+      id: '/p/$token/jars'
+      path: '/jars'
+      fullPath: '/p/$token/jars'
+      preLoaderRoute: typeof PTokenJarsRouteImport
+      parentRoute: typeof PTokenRoute
+    }
+    '/p/$token/people': {
+      id: '/p/$token/people'
+      path: '/people'
+      fullPath: '/p/$token/people'
+      preLoaderRoute: typeof PTokenPeopleRouteImport
+      parentRoute: typeof PTokenRoute
+    }
+    '/p/$token/settings': {
+      id: '/p/$token/settings'
+      path: '/settings'
+      fullPath: '/p/$token/settings'
+      preLoaderRoute: typeof PTokenSettingsRouteImport
+      parentRoute: typeof PTokenRoute
+    }
+    '/p/$token/share': {
+      id: '/p/$token/share'
+      path: '/share'
+      fullPath: '/p/$token/share'
+      preLoaderRoute: typeof PTokenShareRouteImport
+      parentRoute: typeof PTokenRoute
+    }
+    '/p/$token/upcoming': {
+      id: '/p/$token/upcoming'
+      path: '/upcoming'
+      fullPath: '/p/$token/upcoming'
+      preLoaderRoute: typeof PTokenUpcomingRouteImport
+      parentRoute: typeof PTokenRoute
+    }
   }
 }
+
+interface PTokenRouteChildren {
+  PTokenActivityRoute: typeof PTokenActivityRoute
+  PTokenJarsRoute: typeof PTokenJarsRoute
+  PTokenPeopleRoute: typeof PTokenPeopleRoute
+  PTokenSettingsRoute: typeof PTokenSettingsRoute
+  PTokenShareRoute: typeof PTokenShareRoute
+  PTokenUpcomingRoute: typeof PTokenUpcomingRoute
+  PTokenIndexRoute: typeof PTokenIndexRoute
+}
+
+const PTokenRouteChildren: PTokenRouteChildren = {
+  PTokenActivityRoute: PTokenActivityRoute,
+  PTokenJarsRoute: PTokenJarsRoute,
+  PTokenPeopleRoute: PTokenPeopleRoute,
+  PTokenSettingsRoute: PTokenSettingsRoute,
+  PTokenShareRoute: PTokenShareRoute,
+  PTokenUpcomingRoute: PTokenUpcomingRoute,
+  PTokenIndexRoute: PTokenIndexRoute,
+}
+
+const PTokenRouteWithChildren =
+  PTokenRoute._addFileChildren(PTokenRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   JarsRoute: JarsRoute,
   AuthCallbackRoute: AuthCallbackRoute,
-  PTokenRoute: PTokenRoute,
+  PTokenRoute: PTokenRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

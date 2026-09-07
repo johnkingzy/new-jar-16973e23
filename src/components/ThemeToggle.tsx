@@ -1,42 +1,24 @@
-import { useEffect, useState } from "react";
 import { Moon, Sun } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "antd";
+import { useThemeMode } from "@/theme/theme-mode";
 
-type Theme = "light" | "dark";
-
-const STORAGE_KEY = "money-jar-theme";
-
-function applyTheme(theme: Theme) {
-  document.documentElement.classList.toggle("dark", theme === "dark");
-  document.documentElement.style.colorScheme = theme;
-}
-
+/**
+ * The button only reflects state now. Mode lives in AppThemeProvider, because antd's
+ * ConfigProvider needs it too and two copies of "is it dark" would drift.
+ */
 export function ThemeToggle({ className }: { className?: string }) {
-  const [theme, setTheme] = useState<Theme>("dark");
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    const next: Theme = stored === "light" || stored === "dark" ? stored : "dark";
-    setTheme(next);
-    applyTheme(next);
-  }, []);
-
-  const toggle = () => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    applyTheme(next);
-    window.localStorage.setItem(STORAGE_KEY, next);
-  };
+  const { mode, toggle } = useThemeMode();
+  const isDark = mode === "dark";
 
   return (
     <Button
-      size="icon"
-      variant="ghost"
+      type="text"
+      shape="circle"
+      size="large"
       onClick={toggle}
-      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      className={`h-10 w-10 rounded-full ${className ?? ""}`}
-    >
-      {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-    </Button>
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      {...(className ? { className } : {})}
+      icon={isDark ? <Sun size={18} /> : <Moon size={18} />}
+    />
   );
 }

@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Button, Input, Typography } from "antd";
 import { MailCheck } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { resendCooldownRemaining, sendEmailCode, verifyEmailCode } from "@/hooks/use-auth";
+import {
+  resendCooldownRemaining,
+  sendEmailCode,
+  verifyEmailCode,
+  watchForSession,
+} from "@/hooks/use-auth";
 
 type EmailCodeGateProps = {
   onVerified: (email: string) => void | Promise<void>;
@@ -30,7 +32,6 @@ export function EmailCodeGate({
   const inFlight = useRef(false);
   const emailFieldId = useId();
 
-  // Tick the resend cooldown down while the code step is visible.
   useEffect(() => {
     if (step !== "code") return;
     setCooldown(resendCooldownRemaining());
@@ -39,6 +40,27 @@ export function EmailCodeGate({
     }, 1000);
     return () => window.clearInterval(id);
   }, [step]);
+
+  // The same email offers a link, and plenty of people will tap it instead of
+  // typing six digits. When they do, carry on here rather than leaving this
+  // waiting for a code that has already been spent.
+  useEffect(() => {
+    if (step !== "code") return;
+    return watchForSession(email, () => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setBusy(true);
+      setError(null);
+      void Promise.resolve(onVerified(email))
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : "Something went wrong.");
+        })
+        .finally(() => {
+          inFlight.current = false;
+          setBusy(false);
+        });
+    });
+  }, [step, email, onVerified]);
 
   const send = async (target = email) => {
     const trimmed = target.trim().toLowerCase();
@@ -84,16 +106,20 @@ export function EmailCodeGate({
   if (step === "code") {
     return (
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-2xl bg-secondary/60 px-3 py-2.5">
-          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+        <div
+          className="flex items-start gap-3 rounded-2xl px-3 py-2.5"
+          style={{ background: "var(--color-secondary)" }}
+        >
+          <MailCheck size={16} className="mt-0.5 shrink-0" />
           <div className="min-w-0 space-y-1">
-            <p className="text-sm leading-snug text-muted-foreground">
-              Check <span className="font-semibold text-foreground">{email}</span>. Type the 6-digit
-              code below, or just tap the link in that email.
-            </p>
-            <button
-              type="button"
-              className="text-xs font-bold text-primary"
+            <Typography.Paragraph type="secondary" className="mb-0 text-sm">
+              Check <Typography.Text strong>{email}</Typography.Text>. Type the 6-digit code below,
+              or tap the link in that email and we'll carry on from here.
+            </Typography.Paragraph>
+            <Button
+              type="link"
+              size="small"
+              className="h-auto p-0"
               onClick={() => {
                 setStep("email");
                 setCode("");
@@ -101,53 +127,45 @@ export function EmailCodeGate({
               }}
             >
               Wrong email
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className="flex justify-center">
-          <InputOTP
-            maxLength={6}
+          <Input.OTP
+            length={6}
             value={code}
             autoFocus
+            disabled={busy}
+            size="large"
+            formatter={(value) => value.replace(/\D/g, "")}
             onChange={(value) => {
               setCode(value);
               if (value.length === 6) void verify(value);
             }}
-            disabled={busy}
-            containerClassName="gap-2"
-          >
-            <InputOTPGroup className="gap-2">
-              {Array.from({ length: 6 }, (_, i) => (
-                <InputOTPSlot
-                  key={i}
-                  index={i}
-                  className="h-12 w-10 rounded-xl border border-input bg-card text-lg font-bold first:rounded-xl last:rounded-xl first:border-l"
-                />
-              ))}
-            </InputOTPGroup>
-          </InputOTP>
+          />
         </div>
 
-        {error && <p className="text-center text-sm font-semibold text-destructive">{error}</p>}
+        {error && (
+          <Typography.Text type="danger" className="block text-center text-sm">
+            {error}
+          </Typography.Text>
+        )}
 
         <Button
-          type="button"
-          disabled={busy || code.length < 6}
+          type="primary"
+          size="large"
+          block
+          disabled={code.length < 6}
+          loading={busy}
           onClick={() => void verify()}
-          className="btn-jar h-12 w-full"
         >
-          {busy ? "Checking..." : verifyLabel}
+          {verifyLabel}
         </Button>
 
-        <button
-          type="button"
-          disabled={busy || cooldown > 0}
-          onClick={() => void send(email)}
-          className="w-full text-center text-xs font-bold text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <Button type="link" block disabled={busy || cooldown > 0} onClick={() => void send(email)}>
           {cooldown > 0 ? `Send a new code in ${cooldown}s` : "Send a new code"}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -160,29 +178,40 @@ export function EmailCodeGate({
       }}
       className="space-y-3"
     >
-      <div className="space-y-2">
-        <Label htmlFor={emailFieldId} className="text-base font-semibold">
+      <div>
+        <label htmlFor={emailFieldId} className="mb-2 block font-semibold">
           Email
-        </Label>
+        </label>
         <Input
           id={emailFieldId}
           type="email"
           inputMode="email"
           autoComplete="email"
+          size="large"
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="h-14 rounded-2xl text-lg"
           required
         />
       </div>
-      {error && <p className="text-sm font-semibold text-destructive">{error}</p>}
-      <Button type="submit" disabled={busy || !email.trim()} className="btn-jar h-12 w-full">
-        {busy ? "Sending..." : sendLabel}
+      {error && (
+        <Typography.Text type="danger" className="block text-sm">
+          {error}
+        </Typography.Text>
+      )}
+      <Button
+        type="primary"
+        htmlType="submit"
+        size="large"
+        block
+        loading={busy}
+        disabled={!email.trim()}
+      >
+        {sendLabel}
       </Button>
-      <p className="text-center text-xs text-muted-foreground">
-        No password. We email you a code and a one-tap link.
-      </p>
+      <Typography.Paragraph type="secondary" className="mb-0 text-center text-xs">
+        No password. We email you a 6-digit code and a sign-in link. Use whichever is easier.
+      </Typography.Paragraph>
     </form>
   );
 }

@@ -1,7 +1,12 @@
 /**
- * Pure display and projection helpers for a jar. No hooks, no server imports,
- * so these are safe to use from any component.
+ * Pure display helpers for a jar. No hooks, no server imports, so these are safe
+ * to use from any component.
+ *
+ * The money maths that used to live here moved to the server: a parent jar's
+ * balance depends on entries in jars the client never loads, so the client can no
+ * longer add it up itself.
  */
+import type { UpcomingItem } from "./jar-types";
 
 export type EntryRecord = {
   id: string;
@@ -11,6 +16,7 @@ export type EntryRecord = {
   entry_date: string;
   note: string | null;
   transfer_pot_id?: string | null;
+  recurring_entry_id?: string | null;
 };
 
 export type JarStatus = "funded" | "low" | "owe";
@@ -33,82 +39,67 @@ export function formatDay(dateStr: string) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export type Projection = {
-  nextPaymentDate: string | undefined;
-  /** How much the jar is short of covering payments due so far. */
-  owed: number;
+/** Group headings on the phone activity list. */
+export function formatHeadingDay(dateStr: string) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/** Entries that already count, newest first as the server returned them. */
+export function settledEntries(entries: EntryRecord[]): EntryRecord[] {
+  const today = todayISO();
+  return entries.filter((e) => e.entry_date <= today);
+}
+
+export type Commitments = {
+  /** Money due to leave, paused repeats excluded. */
+  out: number;
+  /** Money due to arrive. */
+  in: number;
+  net: number;
+  /** What the balance becomes once everything listed has landed. */
+  projectedBalance: number;
+  next: UpcomingItem | undefined;
+  /** What the jar needs topping up by to cover everything scheduled. */
+  shortfall: number;
 };
 
 /**
- * Works out what a repeating payment implies: when the next one lands, and how
- * short the jar is right now.
- *
- * Named `compute` rather than `use` deliberately -- it calls no hooks, and the
- * `use` prefix made the linter flag it as a conditionally-called hook because
- * the route invokes it after its early returns.
+ * What the upcoming list means for the balance. Paused repeats are listed so they
+ * can be resumed, but they are explicitly not money the jar owes.
  */
-export function computeProjection(
-  balance: number,
-  repeatAmount: number | null,
-  repeatIntervalDays: number | null,
-  repeatStartDate: string | null,
-): Projection | null {
-  if (!repeatAmount || !repeatIntervalDays || !repeatStartDate || repeatAmount <= 0) return null;
-
-  const start = new Date(repeatStartDate);
-  const today = new Date();
-  if (start > today) {
-    return { nextPaymentDate: start.toISOString().split("T")[0], owed: 0 };
-  }
-
-  const daysSinceStart = Math.max(
-    0,
-    Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)),
-  );
-  const periodsElapsed = Math.floor(daysSinceStart / repeatIntervalDays);
-  const totalOwed = (periodsElapsed + 1) * repeatAmount;
-  const nextPayment = new Date(
-    start.getTime() + (periodsElapsed + 1) * repeatIntervalDays * 24 * 60 * 60 * 1000,
-  );
+export function summariseUpcoming(balance: number, upcoming: UpcomingItem[]): Commitments {
+  const live = upcoming.filter((item) => !item.paused);
+  const out = live
+    .filter((item) => item.direction === "out")
+    .reduce((sum, item) => sum + item.amount, 0);
+  const incoming = live
+    .filter((item) => item.direction === "in")
+    .reduce((sum, item) => sum + item.amount, 0);
+  const net = incoming - out;
 
   return {
-    nextPaymentDate: nextPayment.toISOString().split("T")[0],
-    owed: Math.max(0, totalOwed - balance),
+    out,
+    in: incoming,
+    net,
+    projectedBalance: balance + net,
+    next: live[0],
+    shortfall: Math.max(0, -(balance + net)),
   };
 }
 
-export function computeStatus(balance: number, projection: Projection | null): JarStatus {
+/**
+ * `owe` means the jar is already overdrawn. `low` means it isn't, but what's
+ * scheduled would take it under.
+ */
+export function computeStatus(balance: number, commitments: Commitments): JarStatus {
   if (balance < 0) return "owe";
-  if (projection && projection.owed > 0) return "low";
+  if (commitments.projectedBalance < 0) return "low";
   return "funded";
-}
-
-/** Everything the jar page derives from the raw entry list. */
-export function summariseEntries(entries: EntryRecord[]) {
-  const today = todayISO();
-  const settled = entries.filter((e) => e.entry_date <= today);
-  const upcoming = entries
-    .filter((e) => e.entry_date > today)
-    .sort((a, b) => a.entry_date.localeCompare(b.entry_date));
-
-  const totalIn = settled.filter((e) => e.direction === "in").reduce((sum, e) => sum + e.amount, 0);
-  const totalOut = settled
-    .filter((e) => e.direction === "out")
-    .reduce((sum, e) => sum + e.amount, 0);
-  const balance = totalIn - totalOut;
-  const upcomingNet = upcoming.reduce(
-    (sum, e) => sum + (e.direction === "in" ? e.amount : -e.amount),
-    0,
-  );
-
-  return {
-    settled,
-    upcoming,
-    totalIn,
-    totalOut,
-    balance,
-    upcomingNet,
-    projectedBalance: balance + upcomingNet,
-    nextUpcoming: upcoming[0],
-  };
 }

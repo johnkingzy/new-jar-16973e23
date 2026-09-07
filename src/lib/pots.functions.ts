@@ -15,13 +15,18 @@ import {
   previewJar as previewJarServer,
   createSubJar as createSubJarServer,
   linkSubJar as linkSubJarServer,
+  listLinkableJars as listLinkableJarsServer,
   unlinkSubJar as unlinkSubJarServer,
   renameSubJar as renameSubJarServer,
   deleteSubJar as deleteSubJarServer,
   allocateToSubJar as allocateToSubJarServer,
+  setRecurringPaused as setRecurringPausedServer,
+  cancelRecurring as cancelRecurringServer,
 } from "./pots.server";
+import { RECURRENCE_FREQUENCIES } from "./recurrence";
 
 const optionalPotId = z.string().uuid().optional();
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const createPotSchema = z.object({
   name: z.string().min(1).max(100),
@@ -63,12 +68,16 @@ export const createSubJar = createServerFn({ method: "POST" })
 const linkSubJarSchema = z.object({
   token: z.string().min(1),
   parentPotId: optionalPotId,
-  childToken: z.string().min(1),
+  childPotId: z.string().uuid(),
 });
 
 export const linkSubJar = createServerFn({ method: "POST" })
   .inputValidator((data) => linkSubJarSchema.parse(data))
-  .handler(async ({ data }) => linkSubJarServer(data.token, data.parentPotId, data.childToken));
+  .handler(async ({ data }) => linkSubJarServer(data.token, data.parentPotId, data.childPotId));
+
+export const listLinkableJars = createServerFn({ method: "POST" })
+  .inputValidator((data) => potDataSchema.parse(data))
+  .handler(async ({ data }) => listLinkableJarsServer(data.token, data.potId));
 
 const unlinkSubJarSchema = z.object({ token: z.string().min(1), potId: z.string().uuid() });
 
@@ -119,8 +128,14 @@ const createEntrySchema = z.object({
   direction: z.enum(["in", "out"]),
   amount: z.number().int().positive(),
   personId: z.string().uuid(),
-  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  entryDate: isoDate,
   note: z.string().max(200).optional(),
+  recurrence: z
+    .object({
+      frequency: z.enum(RECURRENCE_FREQUENCIES),
+      endDate: isoDate.optional(),
+    })
+    .optional(),
 });
 
 export const createEntry = createServerFn({ method: "POST" })
@@ -133,8 +148,25 @@ export const createEntry = createServerFn({ method: "POST" })
       personId: data.personId,
       entryDate: data.entryDate,
       note: data.note,
+      recurrence: data.recurrence,
     }),
   );
+
+const recurringPauseSchema = z.object({
+  token: z.string().min(1),
+  ruleId: z.string().uuid(),
+  paused: z.boolean(),
+});
+
+export const setRecurringPaused = createServerFn({ method: "POST" })
+  .inputValidator((data) => recurringPauseSchema.parse(data))
+  .handler(async ({ data }) => setRecurringPausedServer(data.token, data.ruleId, data.paused));
+
+const recurringIdSchema = z.object({ token: z.string().min(1), ruleId: z.string().uuid() });
+
+export const cancelRecurring = createServerFn({ method: "POST" })
+  .inputValidator((data) => recurringIdSchema.parse(data))
+  .handler(async ({ data }) => cancelRecurringServer(data.token, data.ruleId));
 
 const updateEntrySchema = z.object({
   token: z.string().min(1),
@@ -222,27 +254,12 @@ const updatePotSettingsSchema = z.object({
   token: z.string().min(1),
   potId: optionalPotId,
   name: z.string().min(1).max(100).optional(),
-  repeatAmount: z.number().int().positive().nullable().optional(),
-  repeatIntervalDays: z.number().int().positive().nullable().optional(),
-  repeatStartDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
-  repeatPersonId: z.string().uuid().nullable().optional(),
 });
 
 export const updatePotSettings = createServerFn({ method: "POST" })
   .inputValidator((data) => updatePotSettingsSchema.parse(data))
   .handler(async ({ data }) =>
-    updatePotSettingsServer(data.token, {
-      potId: data.potId,
-      name: data.name,
-      repeatAmount: data.repeatAmount,
-      repeatIntervalDays: data.repeatIntervalDays,
-      repeatStartDate: data.repeatStartDate,
-      repeatPersonId: data.repeatPersonId,
-    }),
+    updatePotSettingsServer(data.token, { potId: data.potId, name: data.name }),
   );
 
 export const claimJar = createServerFn({ method: "POST" })

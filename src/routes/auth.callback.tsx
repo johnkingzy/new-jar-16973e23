@@ -1,8 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { motion } from "framer-motion";
-import { AlertCircle } from "lucide-react";
+import { Button, Result, Spin, Typography } from "antd";
 import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/auth/callback")({
@@ -60,7 +59,6 @@ function AuthCallbackPage() {
           });
           if (verifyError) throw verifyError;
         } else {
-          // Nothing to exchange. Maybe the client already picked up the session.
           const { data } = await supabase.auth.getSession();
           if (!data.session) {
             setError("That link is missing its sign-in details. Try entering the code instead.");
@@ -72,10 +70,7 @@ function AuthCallbackPage() {
         return;
       }
 
-      // Strip the credentials out of the address bar before moving on.
       window.history.replaceState({}, "", "/auth/callback");
-
-      // The pending claim stays stashed on purpose. /jars picks it up and asks.
       void navigate({ to: "/jars", replace: true });
     };
 
@@ -84,37 +79,40 @@ function AuthCallbackPage() {
 
   if (error) {
     return (
-      <div className="surface-playful flex min-h-screen items-center justify-center p-6">
-        <motion.div
-          initial={{ y: 12, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="glass-strong max-w-md space-y-4 rounded-[2rem] p-8 text-center"
-        >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15">
-            <AlertCircle className="h-6 w-6 text-destructive" />
-          </div>
-          <h1 className="font-display text-2xl font-bold">This link didn't work</h1>
-          <p className="text-sm text-muted-foreground">{error}</p>
-          <Link to="/jars" className="btn-jar flex h-12 w-full items-center justify-center">
-            Enter my code instead
-          </Link>
-          <Link
-            to="/"
-            className="block text-xs font-bold text-muted-foreground hover:text-foreground"
-          >
-            Back home
-          </Link>
-        </motion.div>
+      <div className="flex min-h-screen items-center justify-center p-6">
+        <Result
+          status="warning"
+          title="This link didn't work"
+          subTitle={error}
+          extra={<SpaceButtons />}
+        />
       </div>
     );
   }
 
   return (
-    <div className="surface-playful flex min-h-screen items-center justify-center p-6">
-      <div className="glass rounded-3xl p-8 text-center">
-        <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        <p className="text-lg font-semibold text-muted-foreground">Signing you in...</p>
+    <div className="flex min-h-screen items-center justify-center p-6">
+      <div className="text-center">
+        <Spin size="large" />
+        <Typography.Paragraph type="secondary" className="mt-4">
+          Signing you in...
+        </Typography.Paragraph>
       </div>
+    </div>
+  );
+}
+
+function SpaceButtons() {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <Link to="/jars">
+        <Button type="primary" size="large">
+          Enter my code instead
+        </Button>
+      </Link>
+      <Link to="/">
+        <Button type="link">Back home</Button>
+      </Link>
     </div>
   );
 }

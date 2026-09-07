@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { toast } from "sonner";
+import { useNotify } from "@/hooks/use-notify";
 import {
   allocateToSubJar,
+  cancelRecurring,
   createSubJar,
   deleteSubJar,
   linkSubJar,
@@ -12,11 +13,17 @@ import {
   createShareLink,
   deleteEntry,
   revokeShareLink,
+  setRecurringPaused,
   updateEntry,
   updatePotSettings,
   upsertPerson,
 } from "@/lib/pots.functions";
-import type { PersonDraft, PotSettingsDraft, ShareLinkDraft } from "@/lib/jar-types";
+import type {
+  PersonDraft,
+  PotSettingsDraft,
+  RecurrenceDraft,
+  ShareLinkDraft,
+} from "@/lib/jar-types";
 
 type EntryValues = {
   direction: "in" | "out";
@@ -24,6 +31,7 @@ type EntryValues = {
   personId: string;
   entryDate: string;
   note?: string | undefined;
+  recurrence?: RecurrenceDraft | undefined;
 };
 
 type EntryEdit = {
@@ -57,6 +65,7 @@ type Callbacks = {
  */
 export function usePotMutations(token: string, potId: string | undefined, callbacks: Callbacks) {
   const queryClient = useQueryClient();
+  const notify = useNotify();
   const scope = potId ? { potId } : {};
 
   const createEntryFn = useServerFn(createEntry);
@@ -66,6 +75,8 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const createShareLinkFn = useServerFn(createShareLink);
   const revokeShareLinkFn = useServerFn(revokeShareLink);
   const updatePotSettingsFn = useServerFn(updatePotSettings);
+  const setRecurringPausedFn = useServerFn(setRecurringPaused);
+  const cancelRecurringFn = useServerFn(cancelRecurring);
   const createSubJarFn = useServerFn(createSubJar);
   const linkSubJarFn = useServerFn(linkSubJar);
   const unlinkSubJarFn = useServerFn(unlinkSubJar);
@@ -74,7 +85,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const allocateFn = useServerFn(allocateToSubJar);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["pot", token] });
-  const onError = (err: Error) => toast.error(err.message);
+  const onError = (err: Error) => notify.fail(err.message);
 
   // Amounts are entered as major units but stored as integer minor units.
   const createEntryMutation = useMutation({
@@ -82,10 +93,29 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       createEntryFn({
         data: { token, ...scope, ...values, amount: Math.round(values.amount * 100) },
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       invalidate();
       callbacks.onEntryCreated();
-      toast.success("Entry added");
+      notify.ok(result.recurring ? "Repeat set up" : "Entry added");
+    },
+    onError,
+  });
+
+  const setRecurringPausedMutation = useMutation({
+    mutationFn: (values: { ruleId: string; paused: boolean }) =>
+      setRecurringPausedFn({ data: { token, ...values } }),
+    onSuccess: (_result, values) => {
+      invalidate();
+      notify.ok(values.paused ? "Repeat paused" : "Repeat resumed");
+    },
+    onError,
+  });
+
+  const cancelRecurringMutation = useMutation({
+    mutationFn: (ruleId: string) => cancelRecurringFn({ data: { token, ruleId } }),
+    onSuccess: () => {
+      invalidate();
+      notify.ok("Repeat stopped — past payments are untouched");
     },
     onError,
   });
@@ -104,7 +134,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     onSuccess: () => {
       invalidate();
       callbacks.onEntryUpdated();
-      toast.success("Entry updated");
+      notify.ok("Entry updated");
     },
     onError,
   });
@@ -113,7 +143,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (entryId: string) => deleteEntryFn({ data: { token, ...scope, entryId } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Entry removed");
+      notify.ok("Entry removed");
     },
     onError,
   });
@@ -122,7 +152,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (values: PersonDraft) => upsertPersonFn({ data: { token, ...values } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Person saved");
+      notify.ok("Person saved");
       callbacks.onPersonSaved();
     },
     onError,
@@ -132,7 +162,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (values: ShareLinkDraft) => createShareLinkFn({ data: { token, ...values } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Share link created");
+      notify.ok("Share link created");
     },
     onError,
   });
@@ -141,16 +171,17 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (linkId: string) => revokeShareLinkFn({ data: { token, linkId } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Link revoked");
+      notify.ok("Link revoked");
     },
     onError,
   });
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (values: PotSettingsDraft) => updatePotSettingsFn({ data: { token, ...scope, ...values } }),
+    mutationFn: (values: PotSettingsDraft) =>
+      updatePotSettingsFn({ data: { token, ...scope, ...values } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Settings saved");
+      notify.ok("Settings saved");
     },
     onError,
   });
@@ -163,20 +194,24 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       }),
     onSuccess: (pot) => {
       invalidate();
-      toast.success("Sub-jar added");
+      notify.ok("Sub-jar added");
       callbacks.onSubJarCreated?.(pot.id);
     },
     onError,
   });
 
   const linkSubJarMutation = useMutation({
-    mutationFn: (childToken: string) =>
+    mutationFn: (childPotId: string) =>
       linkSubJarFn({
-        data: { token, ...(potId ? { parentPotId: potId } : {}), childToken },
+        data: { token, ...(potId ? { parentPotId: potId } : {}), childPotId },
       }),
     onSuccess: (result) => {
       invalidate();
-      toast.success(`"${result.name}" is now a sub-jar`);
+      // The jar has moved inside this one, so it's no longer offerable elsewhere
+      // and no longer a top-level jar.
+      queryClient.invalidateQueries({ queryKey: ["linkable-jars"] });
+      queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+      notify.ok(`"${result.name}" is now a sub-jar`);
       callbacks.onSubJarCreated?.(result.potId);
     },
     onError,
@@ -186,7 +221,9 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (id: string) => unlinkSubJarFn({ data: { token, potId: id } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Sub-jar unlinked — it still works on its own link");
+      queryClient.invalidateQueries({ queryKey: ["linkable-jars"] });
+      queryClient.invalidateQueries({ queryKey: ["my-jars"] });
+      notify.ok("Sub-jar unlinked — it still works on its own");
     },
     onError,
   });
@@ -196,7 +233,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       renameSubJarFn({ data: { token, ...values } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Jar renamed");
+      notify.ok("Jar renamed");
     },
     onError,
   });
@@ -205,7 +242,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (id: string) => deleteSubJarFn({ data: { token, potId: id } }),
     onSuccess: () => {
       invalidate();
-      toast.success("Sub-jar removed");
+      notify.ok("Sub-jar removed");
     },
     onError,
   });
@@ -222,13 +259,15 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       }),
     onSuccess: () => {
       invalidate();
-      toast.success("Money moved");
+      notify.ok("Money moved");
       callbacks.onAllocated?.();
     },
     onError,
   });
 
   return {
+    setRecurringPaused: setRecurringPausedMutation,
+    cancelRecurring: cancelRecurringMutation,
     createSubJar: createSubJarMutation,
     linkSubJar: linkSubJarMutation,
     unlinkSubJar: unlinkSubJarMutation,

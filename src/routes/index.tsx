@@ -1,24 +1,27 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { toast } from "sonner";
+import { Button, Form, Input, Select, Typography } from "antd";
+import { JarVisualization } from "@/components/JarVisualization";
+import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { useNotify } from "@/hooks/use-notify";
+import { forgetThisBrowser, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
 import { CURRENCIES } from "@/lib/currencies";
-import { EmailCodeGate } from "@/components/EmailCodeGate";
-import { forgetThisBrowser, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Money Jar — Shared Payment Tracker" },
-      { name: "description", content: "Create a shared money pot to track money in and money out with family and friends." },
-      { property: "og:title", content: "Money Jar — Shared Payment Tracker" },
-      { property: "og:description", content: "Create a shared money pot to track money in and money out with family and friends." },
+      { title: "Money Jar" },
+      {
+        name: "description",
+        content: "A shared pot. Money in, money out. No spreadsheet.",
+      },
+      { property: "og:title", content: "Money Jar" },
+      {
+        property: "og:description",
+        content: "A shared pot. Money in, money out. No spreadsheet.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -26,153 +29,121 @@ export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
-
 function HomePage() {
   const navigate = useNavigate();
+  const notify = useNotify();
   const createPotFn = useServerFn(createPot);
   const { user, loading, email } = useAuthUser();
-  const [name, setName] = useState("");
-  const [currency, setCurrency] = useState("USD");
-  const [isCreating, setIsCreating] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [signIn, setSignIn] = useState(false);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setIsCreating(true);
+  const handleCreate = async (values: { name: string; currency: string }) => {
+    const name = values.name.trim();
+    if (!name) return;
+    setCreating(true);
     try {
-      const selected = CURRENCIES.find((c) => c.code === currency) ?? CURRENCIES[0]!;
+      const selected = CURRENCIES.find((c) => c.code === values.currency) ?? CURRENCIES[0]!;
       const result = await createPotFn({
-        data: { name: name.trim(), currency: selected.code, currencySymbol: selected.symbol },
+        data: { name, currency: selected.code, currencySymbol: selected.symbol },
       });
       if (result.linkedToAccount) {
-        toast.success(email ? `Jar saved to ${email}` : "Jar created");
+        notify.ok(email ? `Saved to ${email}` : "Jar created");
       } else {
-        toast.success("Jar created");
+        notify.ok("Jar created");
         sessionStorage.setItem(JUST_CREATED_KEY, result.token);
       }
       navigate({ to: "/p/$token", params: { token: result.token } });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to create jar");
+      notify.fail(err instanceof Error ? err.message : "Couldn't create that jar");
     } finally {
-      setIsCreating(false);
+      setCreating(false);
     }
   };
 
   const forget = async () => {
     await forgetThisBrowser();
-    toast.success("Signed out. This browser will forget your jars.");
+    notify.ok("Signed out of this browser.");
   };
 
   return (
-    <div className="surface-playful min-h-screen">
-      <div className="mx-auto max-w-md px-4 py-10 sm:py-14">
-        <motion.div
-          initial={{ y: -20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="mb-10 text-center"
+    <div className="home-stage">
+      <div className="flex flex-col items-center justify-center px-6 pt-10 lg:pt-0">
+        <JarVisualization balance={186000} status="funded" currencySymbol="$" />
+        <p className="font-display mt-2 text-center text-sm font-semibold tracking-wide text-muted-foreground">
+          A pot you share. That's the whole product.
+        </p>
+      </div>
+
+      <div className="mx-auto w-full max-w-md px-5 pb-16 lg:px-0 lg:pb-0">
+        <h1 className="font-display mb-1 text-4xl font-bold tracking-tight">Name the jar.</h1>
+        <p className="mb-6 text-muted-foreground">Then put money in, or take money out.</p>
+
+        <Form
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{ name: "", currency: "USD" }}
+          onFinish={(values) => void handleCreate(values)}
         >
-          <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full glass text-5xl shadow-xl">
-            🏺
-          </div>
-          <h1 className="mb-3 text-4xl font-black text-foreground">Money Jar</h1>
-          <p className="text-lg text-muted-foreground">
-            A shared pot for money in, money out. No spreadsheets. No confusion.
-          </p>
-        </motion.div>
-
-        <motion.form
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          onSubmit={handleCreate}
-          className="glass-strong rounded-[2rem] p-6 space-y-5"
-        >
-          <div className="space-y-2">
-            <Label htmlFor="name" className="text-base font-semibold">
-              What are you tracking?
-            </Label>
-            <Input
-              id="name"
-              placeholder="e.g. Son's cleaner fund"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-14 rounded-2xl text-lg"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label className="text-base font-semibold">Currency</Label>
-            <Select value={currency} onValueChange={setCurrency}>
-              <SelectTrigger className="h-14 rounded-2xl text-lg">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {CURRENCIES.map((c) => (
-                  <SelectItem key={c.code} value={c.code}>
-                    {c.code} ({c.symbol})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <Button
-            type="submit"
-            disabled={isCreating || !name.trim()}
-            className="btn-jar h-16 w-full text-xl disabled:opacity-60"
+          <Form.Item
+            name="name"
+            rules={[{ required: true, message: "What's it for?" }]}
+            className="!mb-3"
           >
-            {isCreating ? "Creating..." : "Create my jar"}
+            <Input size="large" placeholder="Rent, cleaner, the trip…" autoFocus />
+          </Form.Item>
+          <Form.Item name="currency" className="!mb-4">
+            <Select
+              size="large"
+              options={CURRENCIES.map((c) => ({
+                label: `${c.code}  ${c.symbol}`,
+                value: c.code,
+              }))}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" size="large" block loading={creating}>
+            Start this jar
           </Button>
-        </motion.form>
+        </Form>
 
-        <motion.div
-          initial={{ y: 16, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.2 }}
-          className="mt-6"
-        >
+        <div className="mt-8">
           {loading ? null : user ? (
-            <div className="glass-strong space-y-3 rounded-[2rem] p-6 text-center">
-              <p className="text-sm text-muted-foreground">Jars saved to {email}</p>
-              <Link to="/jars" className="btn-jar flex h-12 w-full items-center justify-center">
-                Open my jars
+            <div className="flex flex-col items-start gap-1">
+              <Link to="/jars" className="font-bold text-primary">
+                Open jars saved to {email}
               </Link>
               <button
                 type="button"
                 onClick={() => void forget()}
-                className="text-xs font-bold text-muted-foreground hover:text-foreground"
+                className="text-xs font-semibold text-muted-foreground"
               >
                 Sign out of this browser
               </button>
             </div>
-          ) : (
-            <div className="glass-strong space-y-4 rounded-[2rem] p-6">
-              <div className="text-center">
-                <p className="font-semibold">Already saved jars to an email?</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Enter it and we'll send a 6-digit code plus a one-tap link. This browser stays
-                  signed in until you sign out.
-                </p>
-              </div>
+          ) : signIn ? (
+            <div className="panel">
               <EmailCodeGate
                 sendLabel="Find my jars"
                 verifyLabel="Show my jars"
                 onVerified={() => navigate({ to: "/jars" })}
               />
+              <button
+                type="button"
+                className="mt-3 text-xs font-semibold text-muted-foreground"
+                onClick={() => setSignIn(false)}
+              >
+                Not now
+              </button>
             </div>
+          ) : (
+            <button
+              type="button"
+              className="text-sm font-semibold text-muted-foreground"
+              onClick={() => setSignIn(true)}
+            >
+              I already have jars on an email
+            </button>
           )}
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.35 }}
-          className="mt-8 text-center text-sm text-muted-foreground"
-        >
-          <p className="mb-2">Already have a link?</p>
-          <p>Paste it in your browser to open your jar.</p>
-        </motion.div>
+        </div>
       </div>
     </div>
   );

@@ -3,6 +3,13 @@ import type { Database } from "@/integrations/supabase/types";
 import crypto from "crypto";
 import { getOptionalUserId, requireUserId } from "./session.server";
 
+import type { JarTotals, LinkableJar, UpcomingItem } from "./jar-types";
+import {
+  advanceDate,
+  isRecurrenceFrequency,
+  nextOccurrenceFrom,
+  type RecurrenceFrequency,
+} from "./recurrence";
 import { ROLE_RANK, type ShareRole } from "./roles";
 
 export type EntryDirection = "in" | "out";
@@ -12,10 +19,6 @@ export interface PotConfig {
   name: string;
   currency: string;
   currency_symbol: string;
-  repeat_amount: number | null;
-  repeat_interval_days: number | null;
-  repeat_start_date: string | null;
-  repeat_person_id: string | null;
   parent_pot_id: string | null;
 }
 
@@ -38,6 +41,44 @@ export interface Entry {
   created_at: string;
   transfer_pot_id: string | null;
   transfer_group: string | null;
+  recurring_entry_id: string | null;
+}
+
+/** A repeat: the rule that books an entry each time it falls due. */
+export interface RecurringRule {
+  id: string;
+  pot_id: string;
+  direction: EntryDirection;
+  amount: number;
+  person_id: string | null;
+  note: string | null;
+  frequency: RecurrenceFrequency;
+  next_date: string;
+  end_date: string | null;
+  paused: boolean;
+}
+
+type RecurringRow = Database["public"]["Tables"]["recurring_entries"]["Row"];
+
+/**
+ * `frequency` is a text column with a CHECK constraint rather than a Postgres
+ * enum, so the row type is `string`. Anything unrecognised is treated as monthly
+ * instead of thrown away: dropping the rule silently would stop a jar booking
+ * money it is expecting.
+ */
+function toRecurringRule(row: RecurringRow): RecurringRule {
+  return {
+    id: row.id,
+    pot_id: row.pot_id,
+    direction: row.direction,
+    amount: row.amount,
+    person_id: row.person_id,
+    note: row.note,
+    frequency: isRecurrenceFrequency(row.frequency) ? row.frequency : "monthly",
+    next_date: row.next_date,
+    end_date: row.end_date,
+    paused: row.paused,
+  };
 }
 
 export interface ShareLink {
@@ -101,19 +142,8 @@ export async function resolveLink(token: string): Promise<ResolvedLink | null> {
   };
 
   const potRow = data.pots as unknown as Database["public"]["Tables"]["pots"]["Row"];
-  const pot: PotConfig = {
-    id: potRow.id,
-    name: potRow.name,
-    currency: potRow.currency,
-    currency_symbol: potRow.currency_symbol,
-    repeat_amount: potRow.repeat_amount,
-    repeat_interval_days: potRow.repeat_interval_days,
-    repeat_start_date: potRow.repeat_start_date,
-    repeat_person_id: potRow.repeat_person_id,
-    parent_pot_id: potRow.parent_pot_id,
-  };
 
-  return { pot, link, ownerUserId: potRow.owner_user_id };
+  return { pot: toPotConfig(potRow), link, ownerUserId: potRow.owner_user_id };
 }
 
 export async function createPot(input: {
@@ -152,17 +182,7 @@ export async function createPot(input: {
   }
 
   return {
-    pot: {
-      id: pot.id,
-      name: pot.name,
-      currency: pot.currency,
-      currency_symbol: pot.currency_symbol,
-      repeat_amount: pot.repeat_amount,
-      repeat_interval_days: pot.repeat_interval_days,
-      repeat_start_date: pot.repeat_start_date,
-      repeat_person_id: pot.repeat_person_id,
-      parent_pot_id: pot.parent_pot_id,
-    },
+    pot: toPotConfig(pot),
     token: ownerToken,
     linkedToAccount: Boolean(userId),
   };
@@ -189,10 +209,6 @@ function toPotConfig(row: PotRow): PotConfig {
     name: row.name,
     currency: row.currency,
     currency_symbol: row.currency_symbol,
-    repeat_amount: row.repeat_amount,
-    repeat_interval_days: row.repeat_interval_days,
-    repeat_start_date: row.repeat_start_date,
-    repeat_person_id: row.repeat_person_id,
     parent_pot_id: row.parent_pot_id,
   };
 }
@@ -207,7 +223,10 @@ export async function loadSubtree(rootId: string): Promise<PotRow[]> {
   let frontier = [rootId];
   // Depth-bounded so a cycle introduced by bad data can never spin forever.
   for (let depth = 0; depth < 12 && frontier.length > 0; depth += 1) {
-    const { data: children } = await supabase.from("pots").select("*").in("parent_pot_id", frontier);
+    const { data: children } = await supabase
+      .from("pots")
+      .select("*")
+      .in("parent_pot_id", frontier);
     const fresh = (children ?? []).filter((c) => !all.some((p) => p.id === c.id));
     if (fresh.length === 0) break;
     all.push(...fresh);
@@ -243,6 +262,107 @@ function todayISO() {
   return new Date().toISOString().split("T")[0] ?? "";
 }
 
+/** The jar and everything nested inside it, as a set of ids. */
+function collectSubtreeIds(tree: PotRow[], rootId: string): Set<string> {
+  const ids = new Set([rootId]);
+  // The tree isn't ordered, so sweep until nothing new is found. Bounded by the
+  // same depth limit loadSubtree uses.
+  for (let depth = 0; depth < 12; depth += 1) {
+    let grew = false;
+    for (const node of tree) {
+      if (node.parent_pot_id && ids.has(node.parent_pot_id) && !ids.has(node.id)) {
+        ids.add(node.id);
+        grew = true;
+      }
+    }
+    if (!grew) break;
+  }
+  return ids;
+}
+
+/** A repeat that has run past its end date is finished, not due. */
+function isFinished(rule: RecurringRule): boolean {
+  return Boolean(rule.end_date && rule.next_date > rule.end_date);
+}
+
+/** How many missed occurrences one read is willing to catch up on. */
+const MAX_CATCH_UP = 120;
+
+/**
+ * Books every recurring entry that has come due, then moves its rule on to the
+ * next date. Called on read, which is what makes "applied on the day itself"
+ * true without a scheduler: whoever opens the jar first that day writes the
+ * entry, and until then the occurrence shows as upcoming.
+ *
+ * Each occurrence is claimed with a compare-and-swap on `next_date`, so two
+ * simultaneous reads can't book the same payment twice.
+ */
+async function applyDueRecurring(potIds: string[]): Promise<void> {
+  if (potIds.length === 0) return;
+  const supabase = getAdminClient();
+  const today = todayISO();
+
+  const { data: due, error } = await supabase
+    .from("recurring_entries")
+    .select("*")
+    .in("pot_id", potIds)
+    .eq("paused", false)
+    .lte("next_date", today);
+
+  // A jar that can't book its repeats is still worth showing, so log and move on
+  // rather than failing the whole read.
+  if (error) {
+    console.error("[applyDueRecurring] lookup failed", error.message);
+    return;
+  }
+
+  for (const row of due ?? []) {
+    const rule = toRecurringRule(row);
+    let cursor = rule.next_date;
+
+    for (let step = 0; step < MAX_CATCH_UP; step += 1) {
+      if (cursor > today) break;
+      if (rule.end_date && cursor > rule.end_date) break;
+
+      const following = advanceDate(cursor, rule.frequency);
+      const { data: claimed } = await supabase
+        .from("recurring_entries")
+        .update({ next_date: following })
+        .eq("id", rule.id)
+        .eq("next_date", cursor)
+        .select("id")
+        .maybeSingle();
+
+      // Somebody else claimed this occurrence, or the rule changed underneath us.
+      if (!claimed) break;
+
+      const { error: insertError } = await supabase.from("entries").insert({
+        pot_id: rule.pot_id,
+        direction: rule.direction,
+        amount: rule.amount,
+        person_id: rule.person_id,
+        entry_date: cursor,
+        note: rule.note,
+        recurring_entry_id: rule.id,
+      });
+
+      if (insertError) {
+        // Hand the occurrence back so it isn't silently skipped. The next read
+        // retries it.
+        await supabase
+          .from("recurring_entries")
+          .update({ next_date: cursor })
+          .eq("id", rule.id)
+          .eq("next_date", following);
+        console.error("[applyDueRecurring] booking failed", insertError.message);
+        break;
+      }
+
+      cursor = following;
+    }
+  }
+}
+
 export async function getPotData(token: string, potId?: string | undefined) {
   const { resolved, scope, tree } = await resolveScope(token, potId);
 
@@ -250,24 +370,30 @@ export async function getPotData(token: string, potId?: string | undefined) {
   const userId = await getOptionalUserId();
   const treeIds = tree.map((p) => p.id);
 
-  const [{ data: people }, { data: allEntries }, { data: links }] = await Promise.all([
-    // People are shared across the whole tree, so labels stay consistent when
-    // money moves between a parent jar and its sub-jars.
-    supabase.from("people").select("*").eq("pot_id", resolved.pot.id).order("name"),
-    supabase
-      .from("entries")
-      .select("*")
-      .in("pot_id", treeIds)
-      .order("entry_date", { ascending: false })
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("share_links")
-      .select("id, pot_id, label, role, allowed_person_ids, revoked")
-      .eq("pot_id", resolved.pot.id)
-      .eq("revoked", false),
-  ]);
+  // Before anything is counted: whatever fell due today becomes a real entry.
+  await applyDueRecurring(treeIds);
+
+  const [{ data: people }, { data: allEntries }, { data: links }, { data: recurringRows }] =
+    await Promise.all([
+      // People are shared across the whole tree, so labels stay consistent when
+      // money moves between a parent jar and its sub-jars.
+      supabase.from("people").select("*").eq("pot_id", resolved.pot.id).order("name"),
+      supabase
+        .from("entries")
+        .select("*")
+        .in("pot_id", treeIds)
+        .order("entry_date", { ascending: false })
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("share_links")
+        .select("id, pot_id, label, role, allowed_person_ids, revoked")
+        .eq("pot_id", resolved.pot.id)
+        .eq("revoked", false),
+      supabase.from("recurring_entries").select("*").in("pot_id", treeIds),
+    ]);
 
   const entries = (allEntries ?? []) as Entry[];
+  const recurring = (recurringRows ?? []).map(toRecurringRule);
 
   const stats = new Map<string, PotNodeStat>();
   for (const node of tree) {
@@ -308,6 +434,88 @@ export async function getPotData(token: string, potId?: string | undefined) {
     cursor = stat.parent_pot_id;
   }
 
+  const nameById = new Map(tree.map((node) => [node.id, node.name]));
+  const scopeIds = collectSubtreeIds(tree, scope.id);
+
+  // Two views of the same money. `own` is what sits in this jar directly, which
+  // is what you can still move into a sub-jar. `totals` is the whole jar
+  // including everything nested, which is what the jar is actually worth --
+  // money in a sub-jar hasn't left, it's just filed away.
+  //
+  // Transfers whose other half is inside the same subtree are internal, so they
+  // are left out of the rolled-up In/Out. Counting them would make a jar look
+  // like it had earned and spent money it only ever shuffled.
+  const own: JarTotals = { in: 0, out: 0, balance: 0 };
+  const totals: JarTotals = { in: 0, out: 0, balance: 0 };
+  const upcoming: UpcomingItem[] = [];
+
+  for (const entry of entries) {
+    if (!scopeIds.has(entry.pot_id)) continue;
+    const internal = Boolean(entry.transfer_pot_id && scopeIds.has(entry.transfer_pot_id));
+
+    if (isSettled(entry.entry_date)) {
+      if (entry.pot_id === scope.id) {
+        if (entry.direction === "in") own.in += entry.amount;
+        else own.out += entry.amount;
+      }
+      if (!internal) {
+        if (entry.direction === "in") totals.in += entry.amount;
+        else totals.out += entry.amount;
+      }
+      continue;
+    }
+
+    // Future-dated. An internal transfer doesn't change what the jar is worth,
+    // so it would only be noise in a list of what's coming.
+    if (internal && entry.pot_id !== scope.id) continue;
+    upcoming.push({
+      key: `entry:${entry.id}`,
+      kind: "entry",
+      entryId: entry.id,
+      ruleId: entry.recurring_entry_id,
+      potId: entry.pot_id,
+      jarName: entry.pot_id === scope.id ? null : (nameById.get(entry.pot_id) ?? null),
+      direction: entry.direction,
+      amount: entry.amount,
+      personId: entry.person_id,
+      note: entry.note,
+      date: entry.entry_date,
+      frequency: null,
+      paused: false,
+      isTransfer: Boolean(entry.transfer_pot_id),
+    });
+  }
+
+  own.balance = own.in - own.out;
+  totals.balance = totals.in - totals.out;
+
+  // The next occurrence of each repeat, shown before it exists as an entry. Only
+  // ever one per rule: the point is "what's coming next", not a calendar.
+  for (const rule of recurring) {
+    if (!scopeIds.has(rule.pot_id)) continue;
+    if (isFinished(rule)) continue;
+    upcoming.push({
+      key: `rule:${rule.id}`,
+      kind: "recurring",
+      entryId: null,
+      ruleId: rule.id,
+      potId: rule.pot_id,
+      jarName: rule.pot_id === scope.id ? null : (nameById.get(rule.pot_id) ?? null),
+      direction: rule.direction,
+      amount: rule.amount,
+      personId: rule.person_id,
+      note: rule.note,
+      // A paused repeat can be sitting on a date that has already passed. Showing
+      // today keeps it at the top of the list where it can be resumed.
+      date: rule.paused && rule.next_date < todayISO() ? todayISO() : rule.next_date,
+      frequency: rule.frequency,
+      paused: rule.paused,
+      isTransfer: false,
+    });
+  }
+
+  upcoming.sort((a, b) => a.date.localeCompare(b.date));
+
   let savedToAccount = false;
   if (userId) {
     const { data: saved, error: savedError } = await supabase
@@ -334,6 +542,9 @@ export async function getPotData(token: string, potId?: string | undefined) {
     savedToAccount,
     people: (people ?? []) as Person[],
     entries: entries.filter((e) => e.pot_id === scope.id),
+    own,
+    totals,
+    upcoming,
     // token_hash is deliberately never returned to clients.
     links: (links ?? []) as Omit<ShareLink, "token_hash">[],
   };
@@ -369,25 +580,78 @@ export async function createSubJar(
 }
 
 /**
+ * The signed-in user's own jars that could be moved inside this one, so the UI
+ * can offer a list to pick from instead of asking for a pasted link.
+ *
+ * Only standalone jars they own are eligible, and never a jar that is already
+ * part of this tree.
+ */
+export async function listLinkableJars(
+  token: string,
+  potId?: string | undefined,
+): Promise<LinkableJar[]> {
+  const { resolved, tree } = await resolveScope(token, potId);
+  if (resolved.link.role !== "owner") return [];
+
+  const userId = await getOptionalUserId();
+  if (!userId) return [];
+
+  const supabase = getAdminClient();
+  const { data, error } = await supabase
+    .from("saved_jars")
+    .select("pot_id, pots(id, name, currency, currency_symbol, parent_pot_id, owner_user_id)")
+    .eq("user_id", userId)
+    .eq("role", "owner");
+
+  if (error) throw new Error("Couldn't load your jars.");
+
+  const treeIds = new Set(tree.map((p) => p.id));
+
+  return (data ?? []).flatMap((row) => {
+    const pot = row.pots as unknown as PotRow | null;
+    if (!pot) return [];
+    // Ownership is checked against the jar itself, not the saved role, so a
+    // revoked or downgraded link can't be used to move somebody else's jar.
+    if (pot.owner_user_id !== userId) return [];
+    if (pot.parent_pot_id) return [];
+    if (treeIds.has(pot.id)) return [];
+    return [
+      {
+        id: pot.id,
+        name: pot.name,
+        currency: pot.currency,
+        currency_symbol: pot.currency_symbol,
+      },
+    ];
+  });
+}
+
+/**
  * Places an existing standalone jar inside this tree. The caller must hold the
- * owner link of both jars, the jar must not already live inside another one,
- * and the link must never create a loop (a jar containing itself).
+ * owner link of this jar and own the jar being moved, the jar must not already
+ * live inside another one, and the move must never create a loop (a jar
+ * containing itself).
  */
 export async function linkSubJar(
   token: string,
   parentPotId: string | undefined,
-  childToken: string,
+  childPotId: string,
 ): Promise<{ ok: true; potId: string; name: string }> {
+  const userId = await requireUserId();
   const { resolved, scope } = await resolveScope(token, parentPotId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can link jars");
 
-  const childResolved = await resolveLink(childToken);
-  if (!childResolved) throw new Error("That jar link doesn't work");
-  if (childResolved.link.role !== "owner") {
-    throw new Error("Paste the owner link of the jar you want to link");
-  }
+  const supabase = getAdminClient();
+  const { data: child } = await supabase
+    .from("pots")
+    .select("*")
+    .eq("id", childPotId)
+    .maybeSingle();
 
-  const child = childResolved.pot;
+  if (!child) throw new Error("That jar doesn't exist anymore");
+  if (child.owner_user_id !== userId) {
+    throw new Error("You can only move a jar you own into another jar");
+  }
   if (child.id === scope.id || child.id === resolved.pot.id) {
     throw new Error("That's this jar");
   }
@@ -400,7 +664,6 @@ export async function linkSubJar(
     throw new Error("Can't link a jar inside itself");
   }
 
-  const supabase = getAdminClient();
   const { error } = await supabase
     .from("pots")
     .update({ parent_pot_id: scope.id })
@@ -420,10 +683,7 @@ export async function unlinkSubJar(token: string, potId: string) {
   if (!scope.parent_pot_id) throw new Error("The top jar can't be unlinked");
 
   const supabase = getAdminClient();
-  const { error } = await supabase
-    .from("pots")
-    .update({ parent_pot_id: null })
-    .eq("id", scope.id);
+  const { error } = await supabase.from("pots").update({ parent_pot_id: null }).eq("id", scope.id);
   if (error) throw new Error("Failed to unlink jar");
   return { ok: true };
 }
@@ -626,7 +886,7 @@ export async function listMyJars(): Promise<SavedJar[]> {
   const { data: saved, error: savedError } = await supabase
     .from("saved_jars")
     .select(
-      "pot_id, token, role, pots(id, name, currency, currency_symbol, created_at, owner_user_id)",
+      "pot_id, token, role, pots(id, name, currency, currency_symbol, created_at, owner_user_id, parent_pot_id)",
     )
     .eq("user_id", userId);
 
@@ -659,8 +919,11 @@ export async function listMyJars(): Promise<SavedJar[]> {
   const bookkeeping: Promise<unknown>[] = [];
 
   for (const [index, row] of saved.entries()) {
-    const pot = row.pots as unknown as Database["public"]["Tables"]["pots"]["Row"] | null;
+    const pot = row.pots as unknown as PotRow | null;
     if (!pot) continue;
+    // A jar that now lives inside another one is reached through its parent, so
+    // listing it again at the top level would suggest two separate jars.
+    if (pot.parent_pot_id) continue;
 
     const storedRole = row.role as ShareRole;
     const isVerifiedOwner = pot.owner_user_id === userId;
@@ -744,8 +1007,9 @@ export async function createEntry(
     personId: string;
     entryDate: string;
     note?: string | undefined;
+    recurrence?: { frequency: RecurrenceFrequency; endDate?: string | undefined } | undefined;
   },
-) {
+): Promise<{ ok: true; recurring: boolean }> {
   const { resolved, scope } = await resolveScope(token, input.potId);
 
   const role = resolved.link.role;
@@ -755,21 +1019,110 @@ export async function createEntry(
   }
 
   const supabase = getAdminClient();
-  const { data, error } = await supabase
-    .from("entries")
-    .insert({
+
+  if (input.recurrence) {
+    if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {
+      throw new Error("The end date is before the first payment");
+    }
+
+    // Recorded as a rule only. Booking the whole series up front would mean
+    // deleting rows to pause or cancel it, and the point of a repeat is that
+    // stopping it leaves what already happened alone.
+    const { error: ruleError } = await supabase.from("recurring_entries").insert({
       pot_id: scope.id,
       direction: input.direction,
       amount: input.amount,
       person_id: input.personId,
-      entry_date: input.entryDate,
       note: input.note ?? null,
-    })
-    .select()
-    .single();
+      frequency: input.recurrence.frequency,
+      next_date: input.entryDate,
+      end_date: input.recurrence.endDate ?? null,
+    });
 
-  if (error || !data) throw new Error("Failed to create entry");
-  return data as Entry;
+    if (ruleError) throw new Error("Failed to set up the repeat");
+
+    // A repeat starting today (or backdated) books straight away instead of
+    // waiting for the next read.
+    await applyDueRecurring([scope.id]);
+    return { ok: true, recurring: true };
+  }
+
+  const { error } = await supabase.from("entries").insert({
+    pot_id: scope.id,
+    direction: input.direction,
+    amount: input.amount,
+    person_id: input.personId,
+    entry_date: input.entryDate,
+    note: input.note ?? null,
+  });
+
+  if (error) throw new Error("Failed to create entry");
+  return { ok: true, recurring: false };
+}
+
+/**
+ * Finds a repeat inside the tree this link covers. Repeats live on a jar, so the
+ * same tree check every other write does applies here too.
+ */
+async function resolveRule(
+  token: string,
+  ruleId: string,
+): Promise<{ rule: RecurringRule; role: ShareRole }> {
+  const { resolved, tree } = await resolveScope(token, undefined);
+  const supabase = getAdminClient();
+
+  const { data } = await supabase
+    .from("recurring_entries")
+    .select("*")
+    .eq("id", ruleId)
+    .maybeSingle();
+
+  if (!data || !tree.some((p) => p.id === data.pot_id)) throw new Error("Repeat not found");
+  return { rule: toRecurringRule(data), role: resolved.link.role };
+}
+
+/**
+ * Pausing leaves the rule and its history in place; nothing is booked while it's
+ * paused. Resuming skips the occurrences that went by rather than backfilling
+ * them -- a paused repeat means "don't take this money", so charging for it
+ * retrospectively would be the wrong reading.
+ */
+export async function setRecurringPaused(token: string, ruleId: string, paused: boolean) {
+  const { rule, role } = await resolveRule(token, ruleId);
+  if (role === "viewer") throw new Error("Not allowed to change repeats");
+
+  const supabase = getAdminClient();
+  const today = todayISO();
+  const nextDate = paused
+    ? rule.next_date
+    : nextOccurrenceFrom(rule.next_date, rule.frequency, today);
+
+  if (!paused && rule.end_date && nextDate > rule.end_date) {
+    throw new Error("This repeat has already reached its end date");
+  }
+
+  const { error } = await supabase
+    .from("recurring_entries")
+    .update({ paused, next_date: nextDate })
+    .eq("id", ruleId);
+  if (error) throw new Error("Failed to update the repeat");
+
+  if (!paused) await applyDueRecurring([rule.pot_id]);
+  return { ok: true };
+}
+
+/**
+ * Stops a repeat for good. Entries it already booked stay: they are payments that
+ * really happened, and deleting them would rewrite the jar's history.
+ */
+export async function cancelRecurring(token: string, ruleId: string) {
+  const { rule, role } = await resolveRule(token, ruleId);
+  if (role === "viewer") throw new Error("Not allowed to change repeats");
+
+  const supabase = getAdminClient();
+  const { error } = await supabase.from("recurring_entries").delete().eq("id", rule.id);
+  if (error) throw new Error("Failed to stop the repeat");
+  return { ok: true };
 }
 
 export async function updateEntry(
@@ -937,14 +1290,7 @@ export async function revokeShareLink(token: string, linkId: string) {
 
 export async function updatePotSettings(
   token: string,
-  input: {
-    potId?: string | undefined;
-    name?: string | undefined;
-    repeatAmount?: number | null | undefined;
-    repeatIntervalDays?: number | null | undefined;
-    repeatStartDate?: string | null | undefined;
-    repeatPersonId?: string | null | undefined;
-  },
+  input: { potId?: string | undefined; name?: string | undefined },
 ) {
   const { resolved, scope } = await resolveScope(token, input.potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can change settings");
@@ -952,27 +1298,11 @@ export async function updatePotSettings(
   const supabase = getAdminClient();
   const { data, error } = await supabase
     .from("pots")
-    .update({
-      name: input.name ?? scope.name,
-      repeat_amount: input.repeatAmount ?? scope.repeat_amount,
-      repeat_interval_days: input.repeatIntervalDays ?? scope.repeat_interval_days,
-      repeat_start_date: input.repeatStartDate ?? scope.repeat_start_date,
-      repeat_person_id: input.repeatPersonId ?? scope.repeat_person_id,
-    })
+    .update({ name: input.name ?? scope.name })
     .eq("id", scope.id)
     .select()
     .single();
 
   if (error || !data) throw new Error("Failed to update pot settings");
-  return {
-    id: data.id,
-    name: data.name,
-    currency: data.currency,
-    currency_symbol: data.currency_symbol,
-    repeat_amount: data.repeat_amount,
-    repeat_interval_days: data.repeat_interval_days,
-    repeat_start_date: data.repeat_start_date,
-    repeat_person_id: data.repeat_person_id,
-    parent_pot_id: data.parent_pot_id,
-  } as PotConfig;
+  return toPotConfig(data);
 }

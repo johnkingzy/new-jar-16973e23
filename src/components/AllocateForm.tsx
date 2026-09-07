@@ -1,10 +1,14 @@
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import dayjs, { type Dayjs } from "dayjs";
+import { Button, DatePicker, Form, Input, InputNumber, Select, Typography } from "antd";
 import { formatCurrency, todayISO } from "@/lib/jar-format";
 import type { PotNode } from "@/lib/jar-types";
+
+type FormShape = {
+  toPotId: string;
+  amount: number | null;
+  entryDate: Dayjs;
+  note?: string;
+};
 
 interface AllocateFormProps {
   children: PotNode[];
@@ -25,85 +29,74 @@ export function AllocateForm({
   onCancel,
   onSubmit,
 }: AllocateFormProps) {
-  const [toPotId, setToPotId] = useState(defaultToPotId ?? children[0]?.id ?? "");
-  const [amount, setAmount] = useState("");
-  const [entryDate, setEntryDate] = useState(todayISO());
-  const [note, setNote] = useState("");
-
-  const value = Number.parseFloat(amount);
-  const valid = toPotId && Number.isFinite(value) && value > 0;
+  const [form] = Form.useForm<FormShape>();
 
   return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!valid || pending) return;
-        onSubmit({ toPotId, amount: value, entryDate, ...(note.trim() ? { note: note.trim() } : {}) });
+    <Form<FormShape>
+      form={form}
+      layout="vertical"
+      requiredMark={false}
+      initialValues={{
+        toPotId: defaultToPotId ?? children[0]?.id,
+        amount: null,
+        entryDate: dayjs(todayISO()),
+        note: "",
+      }}
+      onFinish={(values) => {
+        if (values.amount == null || values.amount <= 0 || pending) return;
+        const note = values.note?.trim();
+        onSubmit({
+          toPotId: values.toPotId,
+          amount: values.amount,
+          entryDate: values.entryDate.format("YYYY-MM-DD"),
+          ...(note ? { note } : {}),
+        });
       }}
     >
-      <p className="text-sm text-muted-foreground">
+      <Typography.Paragraph type="secondary">
         {formatCurrency(currencySymbol, available)} sitting in this jar right now.
-      </p>
+      </Typography.Paragraph>
 
-      <div className="space-y-2">
-        <Label>Into</Label>
-        <Select value={toPotId} onValueChange={setToPotId}>
-          <SelectTrigger className="rounded-2xl">
-            <SelectValue placeholder="Pick a sub-jar" />
-          </SelectTrigger>
-          <SelectContent>
-            {children.map((child) => (
-              <SelectItem key={child.id} value={child.id}>
-                {child.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <Form.Item
+        name="toPotId"
+        label="Into"
+        rules={[{ required: true, message: "Pick a sub-jar" }]}
+      >
+        <Select
+          size="large"
+          options={children.map((child) => ({ label: child.name, value: child.id }))}
+        />
+      </Form.Item>
 
-      <div className="space-y-2">
-        <Label htmlFor="allocate-amount">Amount</Label>
-        <Input
-          id="allocate-amount"
-          inputMode="decimal"
+      <Form.Item name="amount" label="Amount" rules={[{ required: true, message: "How much?" }]}>
+        <InputNumber<number>
+          size="large"
+          min={0.01}
+          step={0.01}
+          precision={2}
+          autoFocus
           placeholder="0.00"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className="rounded-2xl text-lg font-bold"
+          prefix={<span style={{ fontWeight: 700 }}>{currencySymbol}</span>}
+          style={{ width: "100%", fontWeight: 700 }}
         />
-      </div>
+      </Form.Item>
 
-      <div className="space-y-2">
-        <Label htmlFor="allocate-date">Date</Label>
-        <Input
-          id="allocate-date"
-          type="date"
-          value={entryDate}
-          onChange={(e) => setEntryDate(e.target.value)}
-          className="rounded-2xl"
-        />
-      </div>
+      <Form.Item name="entryDate" label="Date" rules={[{ required: true, message: "Pick a date" }]}>
+        <DatePicker size="large" format="YYYY-MM-DD" allowClear={false} style={{ width: "100%" }} />
+      </Form.Item>
 
-      <div className="space-y-2">
-        <Label htmlFor="allocate-note">Note (optional)</Label>
-        <Input
-          id="allocate-note"
-          value={note}
-          maxLength={200}
-          onChange={(e) => setNote(e.target.value)}
-          className="rounded-2xl"
-        />
-      </div>
+      <Form.Item name="note" label="Note (optional)">
+        <Input size="large" maxLength={200} />
+      </Form.Item>
 
-      <div className="flex gap-2 pt-1">
-        <Button type="button" variant="ghost" onClick={onCancel} className="flex-1 rounded-2xl">
+      <div className="flex gap-2">
+        <Button size="large" onClick={onCancel} block>
           Cancel
         </Button>
-        <Button type="submit" disabled={!valid || pending} className="flex-1 rounded-2xl">
+        <Button size="large" type="primary" htmlType="submit" loading={pending} block>
           Move money
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

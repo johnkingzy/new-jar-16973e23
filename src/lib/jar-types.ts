@@ -5,6 +5,7 @@
  * mutations hook needs them too, and a hook reaching into component modules is
  * the wrong dependency direction.
  */
+import type { RecurrenceFrequency } from "./recurrence";
 import type { ShareRole } from "./roles";
 
 export type PersonDraft = {
@@ -30,18 +31,10 @@ export type ShareLinkDraft = {
 
 export type PotSettings = {
   name: string;
-  repeat_amount: number | null;
-  repeat_interval_days: number | null;
-  repeat_start_date: string | null;
-  repeat_person_id: string | null;
 };
 
 export type PotSettingsDraft = {
   name?: string;
-  repeatAmount?: number | null;
-  repeatIntervalDays?: number | null;
-  repeatStartDate?: string | null;
-  repeatPersonId?: string | null;
 };
 
 /** One jar in a nested tree, with the totals the map and tiles display. */
@@ -53,4 +46,49 @@ export type PotNode = {
   rollup: number;
   allocated: number;
   childCount: number;
+};
+
+/** A jar the signed-in user owns that could be moved inside another jar. */
+export type LinkableJar = {
+  id: string;
+  name: string;
+  currency: string;
+  currency_symbol: string;
+};
+
+/** How an entry repeats, as set on the entry form. */
+export type RecurrenceDraft = {
+  frequency: RecurrenceFrequency;
+  endDate?: string | undefined;
+};
+
+/**
+ * One line in the Upcoming list: either a real future-dated entry, or the next
+ * occurrence of a repeat that hasn't been booked yet.
+ */
+export type UpcomingItem = {
+  /** Stable react key. Entry ids and rule ids can't collide across kinds. */
+  key: string;
+  kind: "entry" | "recurring";
+  entryId: string | null;
+  ruleId: string | null;
+  potId: string;
+  /** Set when the item belongs to a sub-jar rather than the open jar. */
+  jarName: string | null;
+  direction: "in" | "out";
+  amount: number;
+  personId: string | null;
+  note: string | null;
+  date: string;
+  frequency: RecurrenceFrequency | null;
+  /** A paused repeat: shown so it can be resumed, but not counted. */
+  paused: boolean;
+  isTransfer: boolean;
+};
+
+/** Settled money for a jar, both on its own and including everything nested. */
+export type JarTotals = {
+  in: number;
+  out: number;
+  balance: number;
 };

@@ -1,0 +1,62 @@
+import { Modal } from "antd";
+import { EntryForm } from "@/components/EntryForm";
+import type { EntryRecord } from "@/lib/jar-format";
+import type { Person } from "@/lib/pots.server";
+
+type EntryEdit = {
+  id: string;
+  direction?: "in" | "out" | undefined;
+  amount?: number | undefined;
+  personId?: string | undefined;
+  entryDate?: string | undefined;
+  note?: string | undefined;
+};
+
+/**
+ * Editing one entry. Lives in its own component because both the activity list and
+ * the upcoming list open it, and duplicating the form wiring in two sections is how
+ * they end up behaving differently.
+ */
+export function EntryEditModal({
+  entry,
+  people,
+  currencySymbol,
+  onClose,
+  onSave,
+}: {
+  entry: EntryRecord | null;
+  people: Person[];
+  currencySymbol: string;
+  onClose: () => void;
+  onSave: (values: EntryEdit) => void;
+}) {
+  return (
+    <Modal
+      open={entry !== null}
+      onCancel={onClose}
+      title="Edit entry"
+      footer={null}
+      centered
+      destroyOnHidden
+    >
+      {entry && (
+        <EntryForm
+          key={entry.id}
+          people={people}
+          currencySymbol={currencySymbol}
+          submitLabel="Save changes"
+          defaultDirection={entry.direction}
+          lockDirection
+          onCancel={onClose}
+          initialValues={{
+            amount: entry.amount,
+            personId: entry.person_id ?? undefined,
+            entryDate: entry.entry_date,
+            note: entry.note ?? "",
+          }}
+          onSubmit={(values) => onSave({ id: entry.id, ...values })}
+        />
+      )}
+    </Modal>
+  );
+}

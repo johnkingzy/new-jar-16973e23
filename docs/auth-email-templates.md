@@ -10,6 +10,13 @@ the app handles that: the link lands on `/auth/callback`, signs the user in, and
 saves any jar they were mid-way through claiming. The code input simply has no
 code to accept yet.
 
+The two paths are also joined up now. The screen that asks for the code watches
+for a session for that same address (`watchForSession` in `src/hooks/use-auth.ts`)
+and carries straight on when one appears. So tapping the link in another tab
+finishes whatever the user started — saving a jar, opening their jars — instead of
+leaving a form waiting for six digits that were never sent. Nothing in the UI
+promises a code without also offering the link.
+
 ## Two templates, not one
 
 This is the part that's easy to miss. Which template fires depends on whether the

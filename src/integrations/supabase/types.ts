@@ -24,6 +24,7 @@ export type Database = {
           note: string | null
           person_id: string | null
           pot_id: string
+          recurring_entry_id: string | null
           transfer_group: string | null
           transfer_pot_id: string | null
         }
@@ -36,6 +37,7 @@ export type Database = {
           note?: string | null
           person_id?: string | null
           pot_id: string
+          recurring_entry_id?: string | null
           transfer_group?: string | null
           transfer_pot_id?: string | null
         }
@@ -48,6 +50,7 @@ export type Database = {
           note?: string | null
           person_id?: string | null
           pot_id?: string
+          recurring_entry_id?: string | null
           transfer_group?: string | null
           transfer_pot_id?: string | null
         }
@@ -57,6 +60,13 @@ export type Database = {
             columns: ["person_id"]
             isOneToOne: false
             referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entries_recurring_entry_id_fkey"
+            columns: ["recurring_entry_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_entries"
             referencedColumns: ["id"]
           },
           {
@@ -119,10 +129,6 @@ export type Database = {
           name: string
           owner_user_id: string | null
           parent_pot_id: string | null
-          repeat_amount: number | null
-          repeat_interval_days: number | null
-          repeat_person_id: string | null
-          repeat_start_date: string | null
         }
         Insert: {
           created_at?: string
@@ -132,10 +138,6 @@ export type Database = {
           name: string
           owner_user_id?: string | null
           parent_pot_id?: string | null
-          repeat_amount?: number | null
-          repeat_interval_days?: number | null
-          repeat_person_id?: string | null
-          repeat_start_date?: string | null
         }
         Update: {
           created_at?: string
@@ -145,15 +147,68 @@ export type Database = {
           name?: string
           owner_user_id?: string | null
           parent_pot_id?: string | null
-          repeat_amount?: number | null
-          repeat_interval_days?: number | null
-          repeat_person_id?: string | null
-          repeat_start_date?: string | null
         }
         Relationships: [
           {
             foreignKeyName: "pots_parent_pot_id_fkey"
             columns: ["parent_pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recurring_entries: {
+        Row: {
+          amount: number
+          created_at: string
+          direction: Database["public"]["Enums"]["entry_direction"]
+          end_date: string | null
+          frequency: string
+          id: string
+          next_date: string
+          note: string | null
+          paused: boolean
+          person_id: string | null
+          pot_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          direction: Database["public"]["Enums"]["entry_direction"]
+          end_date?: string | null
+          frequency: string
+          id?: string
+          next_date: string
+          note?: string | null
+          paused?: boolean
+          person_id?: string | null
+          pot_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          direction?: Database["public"]["Enums"]["entry_direction"]
+          end_date?: string | null
+          frequency?: string
+          id?: string
+          next_date?: string
+          note?: string | null
+          paused?: boolean
+          person_id?: string | null
+          pot_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_entries_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_entries_pot_id_fkey"
+            columns: ["pot_id"]
             isOneToOne: false
             referencedRelation: "pots"
             referencedColumns: ["id"]

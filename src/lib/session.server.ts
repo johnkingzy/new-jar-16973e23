@@ -30,7 +30,9 @@ export async function getOptionalUserId(): Promise<string | null> {
 export async function requireUserId(): Promise<string> {
   const userId = await getOptionalUserId();
   if (!userId) {
-    throw new Error("Enter the code from your email first.");
+    // Deliberately doesn't say "enter the code": the same email offers a link,
+    // and either one gets you here.
+    throw new Error("Sign in with your email first.");
   }
   return userId;
 }

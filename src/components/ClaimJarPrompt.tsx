@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { Loader2, Mail } from "lucide-react";
-import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
+import { Button, Card, Space, Typography } from "antd";
+import { Mail } from "lucide-react";
 import { roleBlurb, type ShareRole } from "@/lib/roles";
 
 /**
@@ -22,8 +21,6 @@ function PromptShell({
   body,
   pending,
   saveLabel,
-  /** Keep the buttons under the text. For callers in a narrow column, where the
-   *  side-by-side layout would squeeze the copy into a sliver. */
   stack = false,
   onSave,
   onDismiss,
@@ -37,12 +34,7 @@ function PromptShell({
   onDismiss: () => void;
 }) {
   return (
-    <motion.div
-      initial={{ y: -8, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ type: "spring", stiffness: 120, damping: 18 }}
-      className="glass-strong rounded-3xl px-4 py-3 sm:px-5"
-    >
+    <Card size="small">
       <div
         className={
           stack
@@ -51,43 +43,31 @@ function PromptShell({
         }
       >
         <div className="flex min-w-0 gap-3">
-          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent">
-            <Mail className="h-4 w-4 text-primary" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <p className="text-sm font-semibold">{title}</p>
-            <p className="text-xs text-muted-foreground">{body}</p>
+          <span
+            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+            style={{ background: "var(--color-accent)" }}
+          >
+            <Mail size={16} />
+          </span>
+          <div className="min-w-0">
+            <Typography.Text strong className="block">
+              {title}
+            </Typography.Text>
+            <Typography.Paragraph type="secondary" className="mb-0 text-xs">
+              {body}
+            </Typography.Paragraph>
           </div>
         </div>
-
-        <div className={stack ? "flex justify-end gap-2" : "flex shrink-0 gap-2"}>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={pending}
-            onClick={onDismiss}
-            className="h-10 rounded-full px-4 text-muted-foreground"
-          >
+        <Space className={stack ? "justify-end" : "shrink-0"}>
+          <Button disabled={pending} onClick={onDismiss}>
             Not now
           </Button>
-          <Button
-            type="button"
-            disabled={pending}
-            onClick={onSave}
-            className="btn-jar h-10 rounded-full px-4"
-          >
-            {pending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              saveLabel
-            )}
+          <Button type="primary" loading={pending} onClick={onSave}>
+            {saveLabel}
           </Button>
-        </div>
+        </Space>
       </div>
-    </motion.div>
+    </Card>
   );
 }
 
@@ -106,22 +86,19 @@ export function ClaimJarPrompt({
   onDismiss: () => void;
 }) {
   return (
-    <div className="mx-auto w-full min-w-0 max-w-6xl px-3 [padding-left:max(0.75rem,env(safe-area-inset-left))] [padding-right:max(0.75rem,env(safe-area-inset-right))] pt-3">
-      <PromptShell
-        title="Save this jar to your account?"
-        body={
-          <>
-            You're signed in as <span className="font-semibold text-foreground">{email}</span>, but
-            this jar isn't saved to your account yet. Save it so you can find it without the link.{" "}
-            {roleBlurb(role)}
-          </>
-        }
-        pending={pending}
-        saveLabel="Save to my account"
-        onSave={onSave}
-        onDismiss={onDismiss}
-      />
-    </div>
+    <PromptShell
+      title="Save this jar to your account?"
+      body={
+        <>
+          You're signed in as <Typography.Text strong>{email}</Typography.Text>, but this jar isn't
+          saved to your account yet. Save it so you can find it without the link. {roleBlurb(role)}
+        </>
+      }
+      pending={pending}
+      saveLabel="Save to my account"
+      onSave={onSave}
+      onDismiss={onDismiss}
+    />
   );
 }
 
@@ -161,7 +138,6 @@ export function ClaimPendingJarPrompt({
       }
       pending={pending}
       saveLabel="Add it"
-      // /jars renders this inside a max-w-md column.
       stack
       onSave={onSave}
       onDismiss={onDismiss}
