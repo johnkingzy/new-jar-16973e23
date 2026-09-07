@@ -14,6 +14,8 @@ import {
   listMyJars as listMyJarsServer,
   previewJar as previewJarServer,
   createSubJar as createSubJarServer,
+  linkSubJar as linkSubJarServer,
+  unlinkSubJar as unlinkSubJarServer,
   renameSubJar as renameSubJarServer,
   deleteSubJar as deleteSubJarServer,
   allocateToSubJar as allocateToSubJarServer,
@@ -43,13 +45,36 @@ const createSubJarSchema = z.object({
   token: z.string().min(1),
   parentPotId: optionalPotId,
   name: z.string().min(1).max(100),
+  currency: z.string().min(1).max(3).optional(),
+  currencySymbol: z.string().min(1).max(5).optional(),
 });
 
 export const createSubJar = createServerFn({ method: "POST" })
   .inputValidator((data) => createSubJarSchema.parse(data))
   .handler(async ({ data }) =>
-    createSubJarServer(data.token, { parentPotId: data.parentPotId, name: data.name }),
+    createSubJarServer(data.token, {
+      parentPotId: data.parentPotId,
+      name: data.name,
+      currency: data.currency,
+      currencySymbol: data.currencySymbol,
+    }),
   );
+
+const linkSubJarSchema = z.object({
+  token: z.string().min(1),
+  parentPotId: optionalPotId,
+  childToken: z.string().min(1),
+});
+
+export const linkSubJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => linkSubJarSchema.parse(data))
+  .handler(async ({ data }) => linkSubJarServer(data.token, data.parentPotId, data.childToken));
+
+const unlinkSubJarSchema = z.object({ token: z.string().min(1), potId: z.string().uuid() });
+
+export const unlinkSubJar = createServerFn({ method: "POST" })
+  .inputValidator((data) => unlinkSubJarSchema.parse(data))
+  .handler(async ({ data }) => unlinkSubJarServer(data.token, data.potId));
 
 const renameSubJarSchema = z.object({
   token: z.string().min(1),
