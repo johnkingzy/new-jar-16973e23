@@ -341,7 +341,12 @@ export async function getPotData(token: string, potId?: string | undefined) {
 
 export async function createSubJar(
   token: string,
-  input: { parentPotId?: string | undefined; name: string },
+  input: {
+    parentPotId?: string | undefined;
+    name: string;
+    currency?: string | undefined;
+    currencySymbol?: string | undefined;
+  },
 ) {
   const { resolved, scope } = await resolveScope(token, input.parentPotId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can add sub-jars");
@@ -351,8 +356,8 @@ export async function createSubJar(
     .from("pots")
     .insert({
       name: input.name,
-      currency: resolved.pot.currency,
-      currency_symbol: resolved.pot.currency_symbol,
+      currency: input.currency ?? resolved.pot.currency,
+      currency_symbol: input.currencySymbol ?? resolved.pot.currency_symbol,
       owner_user_id: resolved.ownerUserId,
       parent_pot_id: scope.id,
     })
@@ -361,6 +366,66 @@ export async function createSubJar(
 
   if (error || !data) throw new Error("Failed to create sub-jar");
   return toPotConfig(data);
+}
+
+/**
+ * Places an existing standalone jar inside this tree. The caller must hold the
+ * owner link of both jars, the jar must not already live inside another one,
+ * and the link must never create a loop (a jar containing itself).
+ */
+export async function linkSubJar(
+  token: string,
+  parentPotId: string | undefined,
+  childToken: string,
+): Promise<{ ok: true; potId: string; name: string }> {
+  const { resolved, scope } = await resolveScope(token, parentPotId);
+  if (resolved.link.role !== "owner") throw new Error("Only owners can link jars");
+
+  const childResolved = await resolveLink(childToken);
+  if (!childResolved) throw new Error("That jar link doesn't work");
+  if (childResolved.link.role !== "owner") {
+    throw new Error("Paste the owner link of the jar you want to link");
+  }
+
+  const child = childResolved.pot;
+  if (child.id === scope.id || child.id === resolved.pot.id) {
+    throw new Error("That's this jar");
+  }
+  if (child.parent_pot_id) throw new Error("That jar is already inside another jar");
+
+  // If the jar we're attaching has the current jar anywhere beneath it, the
+  // tree would become a circle.
+  const childTree = await loadSubtree(child.id);
+  if (childTree.some((p) => p.id === scope.id || p.id === resolved.pot.id)) {
+    throw new Error("Can't link a jar inside itself");
+  }
+
+  const supabase = getAdminClient();
+  const { error } = await supabase
+    .from("pots")
+    .update({ parent_pot_id: scope.id })
+    .eq("id", child.id);
+  if (error) throw new Error("Failed to link jar");
+  return { ok: true, potId: child.id, name: child.name };
+}
+
+/**
+ * Takes a sub-jar back out of the tree without deleting it: the jar keeps its
+ * entries and its own share links, so it works standalone again. The transfer
+ * entries that fed it stay as history on both sides.
+ */
+export async function unlinkSubJar(token: string, potId: string) {
+  const { resolved, scope } = await resolveScope(token, potId);
+  if (resolved.link.role !== "owner") throw new Error("Only owners can unlink jars");
+  if (!scope.parent_pot_id) throw new Error("The top jar can't be unlinked");
+
+  const supabase = getAdminClient();
+  const { error } = await supabase
+    .from("pots")
+    .update({ parent_pot_id: null })
+    .eq("id", scope.id);
+  if (error) throw new Error("Failed to unlink jar");
+  return { ok: true };
 }
 
 export async function renameSubJar(token: string, potId: string, name: string) {
