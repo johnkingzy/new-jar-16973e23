@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { createPot } from "@/lib/pots.functions";
+import { CURRENCIES } from "@/lib/currencies";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { forgetThisBrowser, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 
@@ -25,16 +26,6 @@ export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
-const CURRENCIES = [
-  { code: "USD", symbol: "$" },
-  { code: "EUR", symbol: "€" },
-  { code: "GBP", symbol: "£" },
-  { code: "NGN", symbol: "₦" },
-  { code: "CAD", symbol: "C$" },
-  { code: "AUD", symbol: "A$" },
-  { code: "JPY", symbol: "¥" },
-  { code: "INR", symbol: "₹" },
-];
 
 function HomePage() {
   const navigate = useNavigate();

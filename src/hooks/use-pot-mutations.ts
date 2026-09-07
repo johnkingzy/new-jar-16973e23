@@ -5,6 +5,8 @@ import {
   allocateToSubJar,
   createSubJar,
   deleteSubJar,
+  linkSubJar,
+  unlinkSubJar,
   renameSubJar,
   createEntry,
   createShareLink,
@@ -65,6 +67,8 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const revokeShareLinkFn = useServerFn(revokeShareLink);
   const updatePotSettingsFn = useServerFn(updatePotSettings);
   const createSubJarFn = useServerFn(createSubJar);
+  const linkSubJarFn = useServerFn(linkSubJar);
+  const unlinkSubJarFn = useServerFn(unlinkSubJar);
   const renameSubJarFn = useServerFn(renameSubJar);
   const deleteSubJarFn = useServerFn(deleteSubJar);
   const allocateFn = useServerFn(allocateToSubJar);
@@ -152,11 +156,37 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   });
 
   const createSubJarMutation = useMutation({
-    mutationFn: (name: string) => createSubJarFn({ data: { token, ...scope, name } }),
+    mutationFn: (values: { name: string; currency?: string; currencySymbol?: string }) =>
+      // scope would send `potId`, but this fn nests under `parentPotId`.
+      createSubJarFn({
+        data: { token, ...(potId ? { parentPotId: potId } : {}), ...values },
+      }),
     onSuccess: (pot) => {
       invalidate();
       toast.success("Sub-jar added");
       callbacks.onSubJarCreated?.(pot.id);
+    },
+    onError,
+  });
+
+  const linkSubJarMutation = useMutation({
+    mutationFn: (childToken: string) =>
+      linkSubJarFn({
+        data: { token, ...(potId ? { parentPotId: potId } : {}), childToken },
+      }),
+    onSuccess: (result) => {
+      invalidate();
+      toast.success(`"${result.name}" is now a sub-jar`);
+      callbacks.onSubJarCreated?.(result.potId);
+    },
+    onError,
+  });
+
+  const unlinkSubJarMutation = useMutation({
+    mutationFn: (id: string) => unlinkSubJarFn({ data: { token, potId: id } }),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Sub-jar unlinked — it still works on its own link");
     },
     onError,
   });
@@ -200,6 +230,8 @@ export function usePotMutations(token: string, potId: string | undefined, callba
 
   return {
     createSubJar: createSubJarMutation,
+    linkSubJar: linkSubJarMutation,
+    unlinkSubJar: unlinkSubJarMutation,
     renameSubJar: renameSubJarMutation,
     deleteSubJar: deleteSubJarMutation,
     allocate: allocateMutation,
