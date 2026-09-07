@@ -1,21 +1,28 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ChevronRight, FolderTree, Layers, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, FolderTree, Layers, Plus, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { formatCurrency } from "@/lib/jar-format";
 import type { PotNode } from "@/lib/jar-types";
+import { SubJarDialog, type SubJarCreateValues } from "@/components/SubJarDialog";
 
 interface SubJarsTileProps {
   children: PotNode[];
   currencySymbol: string;
+  /** Currency code of the jar these sub-jars live in — default for new ones. */
+  currency: string;
+  /** Name of the jar these sub-jars live in. */
+  parentName: string;
   /** Money in this jar that hasn't been set aside into a sub-jar yet. */
   unallocated: number;
   canEdit: boolean;
   isOwner: boolean;
   creating: boolean;
+  linking: boolean;
   onOpen: (potId: string) => void;
-  onCreate: (name: string) => void;
+  onCreate: (values: SubJarCreateValues) => void;
+  onLink: (childToken: string) => void;
+  onUnlink: (potId: string) => void;
   onDelete: (potId: string) => void;
   onMoveMoney: (potId: string) => void;
 }
@@ -23,25 +30,21 @@ interface SubJarsTileProps {
 export function SubJarsTile({
   children,
   currencySymbol,
+  currency,
+  parentName,
   unallocated,
   canEdit,
   isOwner,
   creating,
+  linking,
   onOpen,
   onCreate,
+  onLink,
+  onUnlink,
   onDelete,
   onMoveMoney,
 }: SubJarsTileProps) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-
-  const submit = () => {
-    const trimmed = name.trim();
-    if (!trimmed || creating) return;
-    onCreate(trimmed);
-    setName("");
-    setAdding(false);
-  };
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
     <div className="glass min-w-0 rounded-[1.75rem] p-4 sm:rounded-[2rem] sm:p-5">
@@ -57,7 +60,7 @@ export function SubJarsTile({
         )}
       </div>
 
-      {children.length === 0 && !adding && (
+      {children.length === 0 && (
         <p className="mb-3 text-sm text-muted-foreground">
           Split this jar into smaller ones — like Rent, Car insurance or Savings — and move money
           into each.
@@ -106,16 +109,30 @@ export function SubJarsTile({
               </Button>
             )}
             {isOwner && (
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label={`Delete ${child.name}`}
-                onClick={() => onDelete(child.id)}
-                className="h-8 w-8 shrink-0 text-destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              <>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Unlink ${child.name} — keeps the jar, removes it from here`}
+                  title="Unlink — the jar keeps working on its own link"
+                  onClick={() => onUnlink(child.id)}
+                  className="h-8 w-8 shrink-0"
+                >
+                  <Unlink className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Delete ${child.name}`}
+                  title="Delete this jar and its entries"
+                  onClick={() => onDelete(child.id)}
+                  className="h-8 w-8 shrink-0 text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </>
             )}
           </motion.div>
         ))}
@@ -123,34 +140,31 @@ export function SubJarsTile({
 
       {isOwner && (
         <div className="mt-3">
-          {adding ? (
-            <div className="flex min-w-0 gap-2">
-              <Input
-                autoFocus
-                value={name}
-                placeholder="Sub-jar name"
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") submit();
-                  if (e.key === "Escape") setAdding(false);
-                }}
-                className="min-w-0 rounded-2xl"
-              />
-              <Button type="button" onClick={submit} disabled={creating} className="rounded-2xl">
-                Add
-              </Button>
-            </div>
-          ) : (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setAdding(true)}
-              className="w-full rounded-2xl"
-            >
-              <Plus className="mr-1 h-4 w-4" />
-              New sub-jar
-            </Button>
-          )}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setDialogOpen(true)}
+            className="w-full rounded-2xl"
+          >
+            <Plus className="mr-1 h-4 w-4" />
+            Add a sub-jar
+          </Button>
+          <SubJarDialog
+            open={dialogOpen}
+            onOpenChange={setDialogOpen}
+            parentName={parentName}
+            defaultCurrency={currency}
+            creating={creating}
+            linking={linking}
+            onCreate={(values) => {
+              onCreate(values);
+              setDialogOpen(false);
+            }}
+            onLink={(token) => {
+              onLink(token);
+              setDialogOpen(false);
+            }}
+          />
         </div>
       )}
     </div>
