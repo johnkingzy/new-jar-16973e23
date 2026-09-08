@@ -66,8 +66,9 @@ export function DesktopRail({
 }) {
   return (
     <nav className="dock-rail" aria-label="Jar">
-      <button type="button" className="dock-item mb-2" onClick={onHome} aria-label="Home">
+      <button type="button" className="dock-item mb-2" onClick={onHome}>
         <span className="text-2xl leading-none">🏺</span>
+        Jars
       </button>
       {sections.map((s) => (
         <button

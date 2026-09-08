@@ -198,12 +198,8 @@ function JarShell() {
 
         <div className="jar-stage">
           <header className="jar-top">
-            <Link
-              to={user ? "/jars" : "/"}
-              className="jar-home-btn"
-              aria-label={user ? "Your jars" : "Home"}
-            >
-              🏺
+            <Link to={user ? "/jars" : "/"} className="jar-home-btn">
+              {user ? "Jars" : "Home"}
             </Link>
             {scopeId && (
               <button
