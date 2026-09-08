@@ -1142,6 +1142,7 @@ export async function updateEntry(
     personId?: string | undefined;
     entryDate?: string | undefined;
     note?: string | undefined;
+    recurrence?: { frequency: RecurrenceFrequency; endDate?: string | undefined } | undefined;
   },
 ) {
   const { resolved, scope } = await resolveScope(token, input.potId);
@@ -1167,20 +1168,57 @@ export async function updateEntry(
     throw new Error("Not allowed to edit this entry");
   }
 
+  const direction = input.direction ?? existing.direction;
+  const amount = input.amount ?? existing.amount;
+  const personId = input.personId ?? existing.person_id;
+  const entryDate = input.entryDate ?? existing.entry_date;
+  const note = input.note !== undefined ? input.note : existing.note;
+
+  let recurringEntryId = existing.recurring_entry_id;
+
+  if (input.recurrence) {
+    if (existing.recurring_entry_id) {
+      throw new Error("This entry already belongs to a repeat");
+    }
+    if (!personId) throw new Error("A repeat needs a person");
+    const nextDate = advanceDate(entryDate, input.recurrence.frequency);
+    if (input.recurrence.endDate && input.recurrence.endDate < nextDate) {
+      throw new Error("The end date is before the next payment");
+    }
+    const { data: rule, error: ruleError } = await supabase
+      .from("recurring_entries")
+      .insert({
+        pot_id: existing.pot_id,
+        direction,
+        amount,
+        person_id: personId,
+        note: note ?? null,
+        frequency: input.recurrence.frequency,
+        next_date: nextDate,
+        end_date: input.recurrence.endDate ?? null,
+      })
+      .select("id")
+      .single();
+    if (ruleError || !rule) throw new Error("Failed to set up the repeat");
+    recurringEntryId = rule.id;
+  }
+
   const { data, error } = await supabase
     .from("entries")
     .update({
-      direction: input.direction ?? existing.direction,
-      amount: input.amount ?? existing.amount,
-      person_id: input.personId ?? existing.person_id,
-      entry_date: input.entryDate ?? existing.entry_date,
-      note: input.note !== undefined ? input.note : existing.note,
+      direction,
+      amount,
+      person_id: personId,
+      entry_date: entryDate,
+      note,
+      recurring_entry_id: recurringEntryId,
     })
     .eq("id", entryId)
     .select()
     .single();
 
   if (error || !data) throw new Error("Failed to update entry");
+  if (input.recurrence) await applyDueRecurring([existing.pot_id]);
   return data as Entry;
 }
 

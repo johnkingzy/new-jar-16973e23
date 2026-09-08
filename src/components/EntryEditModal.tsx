@@ -1,6 +1,7 @@
 import { Modal } from "antd";
 import { EntryForm } from "@/components/EntryForm";
 import type { EntryRecord } from "@/lib/jar-format";
+import type { RecurrenceDraft } from "@/lib/jar-types";
 import type { Person } from "@/lib/pots.server";
 
 type EntryEdit = {
@@ -10,6 +11,7 @@ type EntryEdit = {
   personId?: string | undefined;
   entryDate?: string | undefined;
   note?: string | undefined;
+  recurrence?: RecurrenceDraft | undefined;
 };
 
 /**
@@ -48,6 +50,8 @@ export function EntryEditModal({
           submitLabel="Save changes"
           defaultDirection={entry.direction}
           lockDirection
+          allowRecurring={!entry.recurring_entry_id && !entry.transfer_pot_id}
+          alreadyRepeating={Boolean(entry.recurring_entry_id)}
           onCancel={onClose}
           initialValues={{
             amount: entry.amount,

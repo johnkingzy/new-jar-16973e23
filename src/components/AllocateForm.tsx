@@ -82,7 +82,13 @@ export function AllocateForm({
       </Form.Item>
 
       <Form.Item name="entryDate" label="Date" rules={[{ required: true, message: "Pick a date" }]}>
-        <DatePicker size="large" format="YYYY-MM-DD" allowClear={false} style={{ width: "100%" }} />
+        <DatePicker
+          size="large"
+          format="YYYY-MM-DD"
+          allowClear={false}
+          inputReadOnly
+          style={{ width: "100%" }}
+        />
       </Form.Item>
 
       <Form.Item name="note" label="Note (optional)">

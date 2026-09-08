@@ -36,7 +36,7 @@ export function PeopleManager({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <Card size="small">
         <Form
           form={form}

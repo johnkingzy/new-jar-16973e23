@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "framer-motion";
 
 interface JarVisualizationProps {
@@ -18,6 +18,37 @@ const JAR_PATH =
 // A wide wave strip so it can scroll horizontally without showing an edge
 const WAVE_PATH =
   "M0 12 C 25 0, 50 24, 75 12 S 125 0, 150 12 S 200 24, 225 12 S 275 0, 300 12 L300 260 L0 260 Z";
+
+/** Shrinks to one line inside the glass instead of wrapping. */
+function FitLine({ text, className }: { text: string; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const fit = useCallback(() => {
+    const el = ref.current;
+    const max = el?.parentElement?.clientWidth;
+    if (!el || !max) return;
+    el.style.fontSize = "";
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > max && size > 11) {
+      size -= 0.5;
+      el.style.fontSize = `${size}px`;
+    }
+  }, [text]);
+
+  useLayoutEffect(() => {
+    fit();
+    const parent = ref.current?.parentElement;
+    if (!parent || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [fit]);
+
+  return (
+    <div ref={ref} className={className}>
+      {text}
+    </div>
+  );
+}
 
 export function JarVisualization({
   balance,
@@ -253,13 +284,10 @@ export function JarVisualization({
             >
               {isOwe ? "Shortfall" : "In the jar"}
             </div>
-            <div
-              className={`jar-readout-amount number-tabular font-bold drop-shadow-lg ${
-                amountLabel.length >= 11 ? "jar-readout-amount-long" : ""
-              } ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
-            >
-              {amountLabel}
-            </div>
+            <FitLine
+              text={amountLabel}
+              className={`jar-readout-amount number-tabular font-bold drop-shadow-lg ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
+            />
             {pendingBalance != null && pendingBalance !== balance && (
               <div
                 className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]/70" : "text-muted-foreground"}`}

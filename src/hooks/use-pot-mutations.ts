@@ -42,6 +42,7 @@ type EntryEdit = {
   personId?: string | undefined;
   entryDate?: string | undefined;
   note?: string | undefined;
+  recurrence?: RecurrenceDraft | undefined;
 };
 
 type AllocationValues = {
@@ -133,10 +134,10 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           ...(values.amount !== undefined ? { amount: Math.round(values.amount * 100) } : {}),
         },
       }),
-    onSuccess: () => {
+    onSuccess: (_result, values) => {
       invalidate();
       callbacks.onEntryUpdated();
-      notify.ok("Entry updated");
+      notify.ok(values.recurrence ? "Repeat set up" : "Entry updated");
     },
     onError,
   });

@@ -204,11 +204,12 @@
   }
 
   html {
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    max-width: 100%;
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
@@ -627,12 +628,9 @@
   width: 58%;
 }
 .jar-readout-amount {
-  font-size: clamp(1.05rem, 16cqi, 2.35rem);
+  white-space: nowrap;
+  font-size: clamp(1.1rem, 18cqi, 2.4rem);
   line-height: 1.05;
-  overflow-wrap: anywhere;
-}
-.jar-readout-amount-long {
-  font-size: clamp(0.92rem, 12cqi, 1.7rem);
 }
 @media (min-width: 1024px) {
   .jar-visual,
@@ -721,6 +719,27 @@
 .ant-select-item-option-content,
 .ant-select-selection-item {
   color: var(--ant-color-text, var(--color-foreground));
+}
+
+/* iOS zooms any focused control under 16px, which shoves the page sideways. */
+@media (max-width: 1023px) {
+  .ant-input,
+  .ant-input-affix-wrapper input,
+  .ant-input-number-input,
+  .ant-select-selection-search-input,
+  .ant-picker-input > input {
+    font-size: 16px !important;
+  }
+}
+
+.ant-select-dropdown,
+.ant-picker-dropdown,
+.ant-dropdown,
+.ant-picker-panel-container {
+  max-width: calc(100vw - 1rem);
+}
+.ant-picker-dropdown .ant-picker-panels {
+  flex-wrap: wrap;
 }
 
 /* antd chrome, demoted. The jar owns the room. */

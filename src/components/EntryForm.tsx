@@ -46,10 +46,12 @@ interface EntryFormProps {
   /** Hide the In/Out switcher (used when the direction is already fixed). */
   lockDirection?: boolean | undefined;
   /**
-   * Offer the repeat switch. Off when editing: an entry that already happened is a
-   * payment, and turning it into a schedule after the fact is a different thing.
+   * Offer the repeat switch. On a new entry this is the first of the series.
+   * On an existing one, this payment stays and the next ones follow it.
    */
   allowRecurring?: boolean | undefined;
+  /** True when this row was already booked by a repeat, so the switch is hidden. */
+  alreadyRepeating?: boolean | undefined;
   initialValues?:
     | {
         amount?: number | undefined;
@@ -70,6 +72,7 @@ export function EntryForm({
   defaultDirection = "in",
   lockDirection = false,
   allowRecurring = false,
+  alreadyRepeating = false,
   initialValues,
 }: EntryFormProps) {
   const [form] = Form.useForm<FormShape>();
@@ -203,6 +206,7 @@ export function EntryForm({
           size="large"
           format={DATE_FORMAT}
           allowClear={false}
+          inputReadOnly
           style={{ width: "100%" }}
         />
       </Form.Item>
@@ -210,6 +214,10 @@ export function EntryForm({
       <Form.Item name="note" label="Note (optional)">
         <Input size="large" placeholder="e.g. Cleaner payment" maxLength={200} />
       </Form.Item>
+
+      {alreadyRepeating && (
+        <div className="mb-4 text-xs opacity-70">This one was added by a repeat.</div>
+      )}
 
       {allowRecurring && (
         <div
@@ -224,8 +232,11 @@ export function EntryForm({
                   This repeats
                 </div>
                 <div className="text-xs opacity-70">
-                  {isIn ? "Money that keeps coming in" : "A payment that keeps going out"}, like
-                  rent or a salary.
+                  {initialValues
+                    ? "This payment stays. The next ones follow it on the same setup."
+                    : isIn
+                      ? "Money that keeps coming in, like a salary."
+                      : "A payment that keeps going out, like rent."}
                 </div>
               </div>
               <Switch
@@ -255,7 +266,12 @@ export function EntryForm({
                 style={{ marginBottom: 4 }}
                 extra="Each one is added to the jar on its date. The next is shown under Upcoming until then, and pausing or stopping it never touches what's already gone through."
               >
-                <DatePicker size="large" format={DATE_FORMAT} style={{ width: "100%" }} />
+                <DatePicker
+                  size="large"
+                  format={DATE_FORMAT}
+                  inputReadOnly
+                  style={{ width: "100%" }}
+                />
               </Form.Item>
             </>
           )}

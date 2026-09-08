@@ -47,7 +47,8 @@ function ActivityPage() {
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
   const [personId, setPersonId] = useState<string>("all");
   const [direction, setDirection] = useState<"all" | "in" | "out">("all");
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [from, setFrom] = useState<Dayjs | null>(null);
+  const [to, setTo] = useState<Dayjs | null>(null);
   const [query, setQuery] = useState("");
 
   const mutations = usePotMutations(token, scopeId, {
@@ -60,17 +61,17 @@ function ActivityPage() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const from = range?.[0]?.format("YYYY-MM-DD");
-    const to = range?.[1]?.format("YYYY-MM-DD");
+    const fromDay = from?.format("YYYY-MM-DD");
+    const toDay = to?.format("YYYY-MM-DD");
     return settled.filter((entry) => {
       if (personId !== "all" && entry.person_id !== personId) return false;
       if (direction !== "all" && entry.direction !== direction) return false;
-      if (from && entry.entry_date < from) return false;
-      if (to && entry.entry_date > to) return false;
+      if (fromDay && entry.entry_date < fromDay) return false;
+      if (toDay && entry.entry_date > toDay) return false;
       if (needle && !(entry.note ?? "").toLowerCase().includes(needle)) return false;
       return true;
     });
-  }, [settled, personId, direction, range, query]);
+  }, [settled, personId, direction, from, to, query]);
 
   const groups = useMemo(() => groupByDate(filtered), [filtered]);
 
@@ -106,10 +107,21 @@ function ActivityPage() {
               { label: "Out", value: "out" },
             ]}
           />
-          <DatePicker.RangePicker
-            value={range}
-            onChange={(next) => setRange(next && next[0] && next[1] ? [next[0], next[1]] : null)}
-            allowEmpty={[true, true]}
+          <DatePicker
+            value={from}
+            onChange={(next) => setFrom(next)}
+            placeholder="From"
+            allowClear
+            inputReadOnly
+            style={{ width: "100%" }}
+          />
+          <DatePicker
+            value={to}
+            onChange={(next) => setTo(next)}
+            placeholder="To"
+            allowClear
+            inputReadOnly
+            style={{ width: "100%" }}
           />
         </div>
       )}

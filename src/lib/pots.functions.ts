@@ -181,6 +181,12 @@ const updateEntrySchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
   note: z.string().max(200).optional(),
+  recurrence: z
+    .object({
+      frequency: z.enum(RECURRENCE_FREQUENCIES),
+      endDate: isoDate.optional(),
+    })
+    .optional(),
 });
 
 export const updateEntry = createServerFn({ method: "POST" })
@@ -193,6 +199,7 @@ export const updateEntry = createServerFn({ method: "POST" })
       personId: data.personId,
       entryDate: data.entryDate,
       note: data.note,
+      recurrence: data.recurrence,
     }),
   );
 
