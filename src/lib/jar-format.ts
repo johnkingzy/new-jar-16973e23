@@ -39,6 +39,18 @@ export function formatDay(dateStr: string) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+/** Day, month and year, for entry rows. */
+export function formatFullDay(dateStr: string) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 /** Group headings on the phone activity list. */
 export function formatHeadingDay(dateStr: string) {
   const d = new Date(`${dateStr}T00:00:00`);

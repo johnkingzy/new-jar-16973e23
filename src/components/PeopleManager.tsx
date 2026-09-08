@@ -37,7 +37,7 @@ export function PeopleManager({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="form-stack">
       <Card size="small">
         <Form
           form={form}
@@ -58,28 +58,28 @@ export function PeopleManager({
           <Form.Item name="name" label="Name" rules={[{ required: true, message: "A name" }]}>
             <Input size="large" placeholder="Name" />
           </Form.Item>
-          <Form.Item name="note" label="Note (optional)">
+          <Form.Item name="note" label="Note (optional)" className="!mb-0">
             <Input size="large" placeholder="Optional" />
           </Form.Item>
-          <div className="flex gap-2">
-            {editing && (
-              <Button size="large" onClick={cancelEdit} block>
-                Cancel
-              </Button>
-            )}
-            <Button
-              type="primary"
-              htmlType="submit"
-              size="large"
-              block
-              loading={saving}
-              icon={editing ? <Pencil size={16} /> : <Plus size={16} />}
-            >
-              {editing ? "Save changes" : "Add person"}
-            </Button>
-          </div>
         </Form>
       </Card>
+      <div className="flex gap-2">
+        {editing && (
+          <Button size="large" onClick={cancelEdit} block>
+            Cancel
+          </Button>
+        )}
+        <Button
+          type="primary"
+          size="large"
+          block
+          loading={saving}
+          icon={editing ? <Pencil size={16} /> : <Plus size={16} />}
+          onClick={() => form.submit()}
+        >
+          {editing ? "Save changes" : "Add person"}
+        </Button>
+      </div>
 
       {live.length === 0 ? (
         <Empty

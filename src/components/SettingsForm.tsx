@@ -23,6 +23,7 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
       form={form}
       layout="vertical"
       requiredMark={false}
+      className="form-stack"
       initialValues={{ name: pot.name }}
       onFinish={(values) => {
         const next = values.name.trim();
@@ -30,7 +31,7 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         onSave({ name: next });
       }}
     >
-      <Card size="small" className="mb-4">
+      <Card size="small">
         <Form.Item
           name="name"
           label="Jar name"

@@ -88,8 +88,21 @@ function HomePage() {
             else is in it. You never connect a bank.
           </p>
 
+          {!loading && user && (
+            <div className="landing-continue">
+              <div className="landing-start-kicker">Welcome back</div>
+              <p className="landing-continue-copy">Jars on this browser are saved to {email}.</p>
+              <Link to="/jars" className="landing-continue-btn">
+                Open your jars
+              </Link>
+              <button type="button" onClick={() => void forget()} className="landing-quiet">
+                Sign out of this browser
+              </button>
+            </div>
+          )}
+
           <div className="landing-start">
-            <div className="landing-start-kicker">Start one</div>
+            <div className="landing-start-kicker">{user ? "Start another" : "New here"}</div>
             <Form
               layout="vertical"
               requiredMark={false}
@@ -121,45 +134,44 @@ function HomePage() {
             </p>
           </div>
 
-          <div className="landing-account">
-            {loading ? null : user ? (
-              <div className="flex flex-col items-start gap-1">
-                <Link to="/jars" className="font-bold text-primary">
-                  Open jars saved to {email}
-                </Link>
+          {!user && (
+            <div className="landing-account">
+              {signIn ? (
+                <div className="landing-signin">
+                  <div className="landing-start-kicker">Been here</div>
+                  <EmailCodeGate
+                    sendLabel="Find my jars"
+                    verifyLabel="Show my jars"
+                    onVerified={() => navigate({ to: "/jars" })}
+                  />
+                  <button
+                    type="button"
+                    className="mt-3 text-xs font-semibold text-muted-foreground"
+                    onClick={() => setSignIn(false)}
+                  >
+                    Not now
+                  </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => void forget()}
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-sm font-semibold text-muted-foreground"
+                  onClick={() => setSignIn(true)}
                 >
-                  Sign out of this browser
+                  I already have jars on an email
                 </button>
-              </div>
-            ) : signIn ? (
-              <div className="landing-signin">
-                <EmailCodeGate
-                  sendLabel="Find my jars"
-                  verifyLabel="Show my jars"
-                  onVerified={() => navigate({ to: "/jars" })}
-                />
-                <button
-                  type="button"
-                  className="mt-3 text-xs font-semibold text-muted-foreground"
-                  onClick={() => setSignIn(false)}
-                >
-                  Not now
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="text-sm font-semibold text-muted-foreground"
-                onClick={() => setSignIn(true)}
-              >
-                I already have jars on an email
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          )}
+
+          <details className="landing-help">
+            <summary>What is this, exactly?</summary>
+            <p>
+              A shared balance with a glass front. Anyone you send the link to can see what's in it.
+              You pick whether they can add entries. There is no bank account behind it, and nothing
+              to install.
+            </p>
+          </details>
         </div>
 
         <div className="landing-shot" aria-hidden>

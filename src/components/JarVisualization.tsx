@@ -271,7 +271,7 @@ export function JarVisualization({
       </AnimatePresence>
 
       {showReadout && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pt-10">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center pt-10">
           <motion.div
             key={status}
             initial={{ scale: 0.9, opacity: 0 }}

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Button, Card, Empty, Space, Tag, Tooltip, Typography } from "antd";
 import { Minus, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { formatCurrency, formatDay, type Commitments } from "@/lib/jar-format";
+import { NoteExcerpt } from "@/components/EntryRow";
+import { formatCurrency, formatFullDay, type Commitments } from "@/lib/jar-format";
 import type { UpcomingItem } from "@/lib/jar-types";
 import { FREQUENCY_BADGE } from "@/lib/recurrence";
 import type { Person } from "@/lib/pots.server";
@@ -93,10 +94,10 @@ export function JarUpcomingTile({
                     )}
                   </div>
                   <Typography.Text type="secondary" className="block text-xs">
-                    {item.paused ? "Paused" : `Due ${formatDay(item.date)}`}
+                    {item.paused ? "Paused" : `Due ${formatFullDay(item.date)}`}
                     {item.jarName ? ` · in ${item.jarName}` : ""}
-                    {item.note ? ` · ${item.note}` : ""}
                   </Typography.Text>
+                  {item.note?.trim() && <NoteExcerpt note={item.note.trim()} />}
                 </div>
               </div>
 

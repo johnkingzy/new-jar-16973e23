@@ -305,8 +305,9 @@
   padding: 0.7rem 0.9rem;
   position: sticky;
   top: 0;
-  z-index: 20;
-  background: color-mix(in oklch, var(--color-background) 78%, transparent);
+  z-index: 60;
+  isolation: isolate;
+  background: color-mix(in oklch, var(--color-background) 88%, transparent);
   backdrop-filter: blur(18px) saturate(140%);
 }
 
@@ -323,43 +324,64 @@
   color: inherit;
   cursor: pointer;
 }
-.jar-home-btn {
+.jars-switch {
+  display: flex;
   flex-shrink: 0;
-  padding: 0.2rem 0.15rem 0.2rem 0;
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: var(--color-primary);
+  align-items: flex-end;
+  justify-content: center;
+  width: 2.55rem;
+  height: 2.4rem;
   text-decoration: none;
 }
+.jars-switch-glyph {
+  position: relative;
+  display: block;
+  width: 1.7rem;
+  height: 1.35rem;
+}
+.jars-switch-glyph i {
+  position: absolute;
+  bottom: 0.12rem;
+  width: 0.72rem;
+  height: 0.95rem;
+  border: 1.5px solid var(--color-primary);
+  border-radius: 0 0 0.35rem 0.35rem;
+  background: color-mix(in oklch, var(--color-jar-fill) 35%, transparent);
+}
+.jars-switch-glyph i:first-child {
+  left: 0;
+  transform: rotate(-8deg);
+}
+.jars-switch-glyph i:last-child {
+  right: 0;
+  height: 1.08rem;
+  transform: rotate(7deg);
+}
+.jars-switch-glyph::after {
+  content: "";
+  position: absolute;
+  right: 0.05rem;
+  bottom: 0;
+  left: 0.05rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-primary);
+  opacity: 0.7;
+}
 @media (min-width: 1024px) {
-  .jar-home-btn {
+  .jars-switch {
     display: none;
   }
 }
 
 .jar-header-pills {
-  min-width: 0;
-  max-width: 11rem;
-}
-@media (max-width: 379px) {
-  .jar-header-pills {
-    max-width: 6.5rem;
-  }
-  .jar-header-pills .money-pill-label {
-    display: none;
-  }
-  .jar-header-pills .money-pill {
-    padding: 0;
-    min-width: 2.55rem;
-    flex: 0 0 auto;
-  }
+  display: none;
 }
 @media (min-width: 1024px) {
   .jar-header-pills {
-    max-width: none;
+    display: block;
   }
-  .jar-header-pills-overview {
+  .jar-header-pills.is-overview {
     display: none;
   }
 }
@@ -368,7 +390,7 @@
   margin: 0 auto;
   width: 100%;
   max-width: 56rem;
-  padding: 0.5rem 1rem 6.5rem;
+  padding: 1.15rem 1rem 6.5rem;
 }
 
 @media (min-width: 1024px) {
@@ -377,7 +399,7 @@
     gap: 0.75rem;
   }
   .jar-main {
-    padding: 0.5rem 1.25rem 3rem;
+    padding: 1.25rem 1.25rem 3rem;
   }
 }
 
@@ -606,7 +628,57 @@
   line-height: 1.4;
 }
 .landing-account {
+  margin-top: 1.5rem;
+}
+.landing-continue {
+  margin: 0 0 1.75rem;
+  max-width: 24rem;
+  padding: 1rem 1.05rem 1.1rem;
+  border-radius: 1.25rem;
+  border: 1px solid var(--color-glass-border);
+  background: color-mix(in oklch, var(--color-card) 82%, transparent);
+}
+.landing-continue-copy {
+  margin: 0 0 0.75rem;
+  font-size: 0.92rem;
+  color: var(--color-muted-foreground);
+}
+.landing-continue-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  font-weight: 800;
+  text-decoration: none;
+}
+.landing-quiet {
+  display: block;
+  margin-top: 0.55rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+}
+.landing-help {
   margin-top: 1.75rem;
+  max-width: 32rem;
+  font-size: 0.9rem;
+}
+.landing-help summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: var(--color-foreground);
+}
+.landing-help p {
+  margin: 0.55rem 0 0;
+  color: var(--color-muted-foreground);
+  line-height: 1.45;
 }
 .landing-signin {
   max-width: 24rem;
@@ -905,6 +977,11 @@
   letter-spacing: 0.02em;
   color: var(--color-muted-foreground);
 }
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
 .person-coin {
   display: inline-flex;
   flex-shrink: 0;
@@ -945,6 +1022,23 @@
   font-weight: 700;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+.jar-row-note {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--color-muted-foreground);
+}
+.jar-row-more {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--color-primary);
+  cursor: pointer;
 }
 .jar-row-side {
   display: flex;

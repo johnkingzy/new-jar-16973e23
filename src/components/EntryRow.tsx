@@ -1,7 +1,26 @@
+import { useState } from "react";
 import { Button, Tag, Tooltip, Typography } from "antd";
 import { Minus, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
-import { formatCurrency, formatDay, type EntryRecord } from "@/lib/jar-format";
+import { formatCurrency, formatFullDay, type EntryRecord } from "@/lib/jar-format";
 import type { Person } from "@/lib/pots.server";
+
+const NOTE_EXCERPT = 90;
+
+export function NoteExcerpt({ note }: { note: string }) {
+  const [open, setOpen] = useState(false);
+  const long = note.length > NOTE_EXCERPT;
+  const shown = !long || open ? note : `${note.slice(0, NOTE_EXCERPT).trimEnd()}…`;
+  return (
+    <div className="jar-row-note">
+      {shown}
+      {long && (
+        <button type="button" className="jar-row-more" onClick={() => setOpen((v) => !v)}>
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 interface EntryRowProps {
   entry: EntryRecord;
@@ -26,6 +45,7 @@ export function EntryRow({
   // it can only be undone as a pair, so editing is off.
   const isTransfer = Boolean(entry.transfer_pot_id);
   const fromRepeat = Boolean(entry.recurring_entry_id);
+  const note = entry.note?.trim() ?? "";
 
   return (
     <div className="jar-row">
@@ -51,9 +71,9 @@ export function EntryRow({
             )}
           </div>
           <Typography.Text type="secondary" className="block text-xs">
-            {formatDay(entry.entry_date)}
-            {entry.note ? ` · ${entry.note}` : ""}
+            {formatFullDay(entry.entry_date)}
           </Typography.Text>
+          {note && <NoteExcerpt note={note} />}
         </div>
       </div>
 

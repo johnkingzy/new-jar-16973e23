@@ -198,8 +198,16 @@ function JarShell() {
 
         <div className="jar-stage">
           <header className="jar-top">
-            <Link to={user ? "/jars" : "/"} className="jar-home-btn">
-              {user ? "Jars" : "Home"}
+            <Link
+              to={user ? "/jars" : "/"}
+              className="jars-switch"
+              aria-label={user ? "Your jars" : "Home"}
+              title={user ? "Your jars" : "Home"}
+            >
+              <span className="jars-switch-glyph" aria-hidden>
+                <i />
+                <i />
+              </span>
             </Link>
             {scopeId && (
               <button
@@ -233,11 +241,7 @@ function JarShell() {
               )}
               <ThemeToggle />
               {canEdit && (
-                <div
-                  className={
-                    onOverview ? "jar-header-pills jar-header-pills-overview" : "jar-header-pills"
-                  }
-                >
+                <div className={onOverview ? "jar-header-pills is-overview" : "jar-header-pills"}>
                   <MoneyPills compact onIn={money.openIn} onOut={money.openOut} />
                 </div>
               )}
@@ -271,7 +275,7 @@ function JarShell() {
             )}
 
             {section && section.path !== "" && (
-              <h1 className="font-display mb-4 text-3xl font-bold tracking-tight">
+              <h1 className="font-display mb-5 mt-1 text-3xl font-bold tracking-tight">
                 {section.label}
               </h1>
             )}

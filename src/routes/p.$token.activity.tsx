@@ -21,7 +21,7 @@ import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
 import {
   formatCurrency,
-  formatDay,
+  formatFullDay,
   formatHeadingDay,
   settledEntries,
   type EntryRecord,
@@ -157,7 +157,7 @@ function ActivityPage() {
                   title: "Date",
                   dataIndex: "entry_date",
                   width: 110,
-                  render: (value: string) => formatDay(value),
+                  render: (value: string) => formatFullDay(value),
                 },
                 {
                   title: "Who",
