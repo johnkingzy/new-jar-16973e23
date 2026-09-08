@@ -9,7 +9,7 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Breadcrumb, Button, Drawer, Grid, Result, Skeleton, Space, Tag, Typography } from "antd";
+import { Breadcrumb, Button, Drawer, Result, Skeleton, Space, Tag } from "antd";
 import { ArrowLeft, Settings, Share2, Users } from "lucide-react";
 import { EntryForm } from "@/components/EntryForm";
 import { DesktopRail, MoneyActionsProvider, MoneyPills, PhoneDock } from "@/components/JarDock";
@@ -61,7 +61,6 @@ function JarShell() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const notify = useNotify();
-  const screens = Grid.useBreakpoint();
   const { user, loading: authLoading } = useAuthUser();
   const claimJarFn = useServerFn(claimJar);
 
@@ -176,7 +175,6 @@ function JarShell() {
   const isOwner = permission === "owner";
   const canEdit =
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
-  const isDesktop = Boolean(screens.lg);
   const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
   const claimDeclined = claimDismissed || hasDeclinedClaim(token);
   const section = sectionFor(activeSection);
@@ -191,14 +189,12 @@ function JarShell() {
   return (
     <MoneyActionsProvider value={money}>
       <div className="jar-app flex">
-        {isDesktop && (
-          <DesktopRail
-            sections={visibleSections}
-            active={activeSection}
-            onGo={go}
-            onHome={() => void navigate({ to: user ? "/jars" : "/" })}
-          />
-        )}
+        <DesktopRail
+          sections={visibleSections}
+          active={activeSection}
+          onGo={go}
+          onHome={() => void navigate({ to: user ? "/jars" : "/" })}
+        />
 
         <div className="jar-stage">
           <header className="jar-top">
@@ -225,17 +221,23 @@ function JarShell() {
               )}
             </div>
 
-            <Space size="small">
+            <div className="flex shrink-0 items-center gap-1">
               {canClaim && claimDeclined && (
                 <Button loading={claiming} onClick={() => void confirmClaim()}>
                   Save
                 </Button>
               )}
               <ThemeToggle />
-              {isDesktop && canEdit && !onOverview && (
-                <MoneyPills compact onIn={money.openIn} onOut={money.openOut} />
+              {canEdit && (
+                <div
+                  className={
+                    onOverview ? "jar-header-pills jar-header-pills-overview" : "jar-header-pills"
+                  }
+                >
+                  <MoneyPills compact onIn={money.openIn} onOut={money.openOut} />
+                </div>
               )}
-            </Space>
+            </div>
           </header>
 
           <main className="jar-main">
@@ -292,17 +294,11 @@ function JarShell() {
           </main>
         </div>
 
-        {!isDesktop && canEdit && (
-          <div className="money-dock">
-            <MoneyPills onIn={money.openIn} onOut={money.openOut} />
-          </div>
-        )}
-
-        {!isDesktop && (
-          <PhoneDock active={activeSection} onGo={go} onMore={() => setMoreOpen(true)} />
-        )}
+        <PhoneDock active={activeSection} onGo={go} onMore={() => setMoreOpen(true)} />
 
         <Drawer
+          className="jar-drawer"
+          rootClassName="jar-drawer"
           open={moreOpen}
           onClose={() => setMoreOpen(false)}
           placement="bottom"
@@ -349,6 +345,8 @@ function JarShell() {
         </Drawer>
 
         <Drawer
+          className="jar-drawer"
+          rootClassName="jar-drawer"
           open={entryDrawer !== null}
           onClose={() => setEntryDrawer(null)}
           placement="bottom"

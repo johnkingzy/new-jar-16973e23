@@ -31,13 +31,23 @@ export function MoneyPills({
 }) {
   return (
     <div className={compact ? "flex gap-2" : "grid grid-cols-2 gap-3"}>
-      <button type="button" className="money-pill money-pill-in" onClick={onIn}>
+      <button
+        type="button"
+        className="money-pill money-pill-in"
+        onClick={onIn}
+        aria-label="Money in"
+      >
         <Plus size={compact ? 16 : 18} strokeWidth={2.6} />
-        In
+        <span className="money-pill-label">In</span>
       </button>
-      <button type="button" className="money-pill money-pill-out" onClick={onOut}>
+      <button
+        type="button"
+        className="money-pill money-pill-out"
+        onClick={onOut}
+        aria-label="Money out"
+      >
         <Minus size={compact ? 16 : 18} strokeWidth={2.6} />
-        Out
+        <span className="money-pill-label">Out</span>
       </button>
     </div>
   );

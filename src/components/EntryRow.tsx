@@ -29,10 +29,10 @@ export function EntryRow({
 
   return (
     <div
-      className="group flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl px-3 py-2.5"
+      className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5"
       style={{ background: "var(--color-card)" }}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
         <span
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
           style={{
@@ -42,11 +42,11 @@ export function EntryRow({
         >
           {isIn ? <Plus size={16} /> : <Minus size={16} />}
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <Typography.Text strong className="truncate">
+            <span className="truncate font-semibold">
               {person?.name ?? (isTransfer ? "Between jars" : "Unknown")}
-            </Typography.Text>
+            </span>
             {fromRepeat && (
               <Tooltip title="Added by a repeat">
                 <Repeat size={12} style={{ opacity: 0.6 }} />
@@ -60,7 +60,7 @@ export function EntryRow({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <span
           className="number-tabular whitespace-nowrap font-bold"
           style={{ color: isIn ? "var(--color-money-in)" : "var(--color-money-out)" }}
@@ -69,7 +69,7 @@ export function EntryRow({
           {formatCurrency(currencySymbol, entry.amount)}
         </span>
         {canEdit && (
-          <div className="flex gap-0.5 opacity-50 transition-opacity group-hover:opacity-100">
+          <div className="flex gap-0.5">
             {!isTransfer && (
               <Button
                 type="text"

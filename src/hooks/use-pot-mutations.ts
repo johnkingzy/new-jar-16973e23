@@ -160,9 +160,13 @@ export function usePotMutations(token: string, potId: string | undefined, callba
 
   const createShareLinkMutation = useMutation({
     mutationFn: (values: ShareLinkDraft) => createShareLinkFn({ data: { token, ...values } }),
-    onSuccess: () => {
+    onSuccess: (result) => {
       invalidate();
-      notify.ok("Share link created");
+      const url = `${window.location.origin}/p/${result.token}`;
+      void navigator.clipboard.writeText(url).then(
+        () => notify.ok("Link copied. This is the only time we can show it."),
+        () => notify.ok(url),
+      );
     },
     onError,
   });

@@ -4,7 +4,11 @@ import { Button, DatePicker, Form, Input, InputNumber, Segmented, Select, Switch
 import { Repeat, UserPlus } from "lucide-react";
 import { todayISO } from "@/lib/jar-format";
 import type { RecurrenceDraft } from "@/lib/jar-types";
-import { FREQUENCY_LABEL, RECURRENCE_FREQUENCIES, type RecurrenceFrequency } from "@/lib/recurrence";
+import {
+  FREQUENCY_LABEL,
+  RECURRENCE_FREQUENCIES,
+  type RecurrenceFrequency,
+} from "@/lib/recurrence";
 import type { Person } from "@/lib/pots.server";
 
 const ADD_PERSON = "__add_person__";
@@ -77,11 +81,14 @@ export function EntryForm({
 
   const handleFinish = (values: FormShape) => {
     if (values.amount == null || values.amount <= 0) return;
+    if (!values.personId) return;
     const recurring = allowRecurring && values.repeats;
     const endDate = values.endDate?.format(DATE_FORMAT);
 
+    // Use the React state, not the form field: when the In/Out switcher is
+    // hidden, antd omits `direction` from onFinish because the item isn't mounted.
     onSubmit({
-      direction: values.direction,
+      direction,
       amount: values.amount,
       personId: values.personId,
       entryDate: values.entryDate.format(DATE_FORMAT),
@@ -111,7 +118,7 @@ export function EntryForm({
       initialValues={{
         direction: defaultDirection,
         amount: initialValues?.amount !== undefined ? initialValues.amount / 100 : null,
-        personId: initialValues?.personId ?? people[0]?.id,
+        personId: initialValues?.personId ?? people.find((p) => !p.archived)?.id,
         entryDate: dayjs(initialValues?.entryDate ?? todayISO()),
         note: initialValues?.note ?? "",
         repeats: false,
@@ -134,11 +141,7 @@ export function EntryForm({
         </Form.Item>
       )}
 
-      <Form.Item
-        name="amount"
-        label="Amount"
-        rules={[{ required: true, message: "How much?" }]}
-      >
+      <Form.Item name="amount" label="Amount" rules={[{ required: true, message: "How much?" }]}>
         <InputNumber<number>
           size="large"
           min={0.01}
@@ -151,44 +154,57 @@ export function EntryForm({
         />
       </Form.Item>
 
-      <Form.Item
-        name="personId"
-        label="For / from"
-        rules={[{ required: true, message: "Who is this for?" }]}
-      >
-        <Select
-          size="large"
-          placeholder="Select a person"
-          onChange={(value) => {
-            if (value === ADD_PERSON) {
-              form.setFieldValue("personId", initialValues?.personId ?? people[0]?.id);
-              onAddPerson?.();
-            }
-          }}
-          options={[
-            ...people.map((p) => ({ label: p.name, value: p.id })),
-            ...(onAddPerson
-              ? [
-                  {
-                    value: ADD_PERSON,
-                    label: (
-                      <span className="flex items-center gap-2 font-semibold">
-                        <UserPlus size={14} /> Add a person
-                      </span>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </Form.Item>
+      {people.length === 0 ? (
+        <div
+          className="mb-4 space-y-3 rounded-2xl p-3"
+          style={{ background: "var(--color-secondary)" }}
+        >
+          <div className="text-sm font-semibold">Add someone first</div>
+          <div className="text-xs opacity-70">
+            Every entry is for a person, or from one. There's nobody on this jar yet.
+          </div>
+          {onAddPerson && (
+            <Button size="large" block icon={<UserPlus size={16} />} onClick={onAddPerson}>
+              Add a person
+            </Button>
+          )}
+        </div>
+      ) : (
+        <Form.Item
+          name="personId"
+          label="For / from"
+          rules={[{ required: true, message: "Who is this for?" }]}
+        >
+          <Select
+            size="large"
+            placeholder="Select a person"
+            optionFilterProp="label"
+            getPopupContainer={() => document.body}
+            onChange={(value) => {
+              if (value === ADD_PERSON) {
+                form.setFieldValue("personId", initialValues?.personId ?? people[0]?.id);
+                onAddPerson?.();
+              }
+            }}
+            options={[
+              ...people.filter((p) => !p.archived).map((p) => ({ label: p.name, value: p.id })),
+              ...(onAddPerson ? [{ value: ADD_PERSON, label: "Add a person" }] : []),
+            ]}
+          />
+        </Form.Item>
+      )}
 
       <Form.Item
         name="entryDate"
         label={repeats ? "First one on" : "Date"}
         rules={[{ required: true, message: "Pick a date" }]}
       >
-        <DatePicker size="large" format={DATE_FORMAT} allowClear={false} style={{ width: "100%" }} />
+        <DatePicker
+          size="large"
+          format={DATE_FORMAT}
+          allowClear={false}
+          style={{ width: "100%" }}
+        />
       </Form.Item>
 
       <Form.Item name="note" label="Note (optional)">
@@ -257,6 +273,7 @@ export function EntryForm({
           type="primary"
           htmlType="submit"
           block
+          disabled={people.length === 0}
           style={
             lockDirection
               ? {

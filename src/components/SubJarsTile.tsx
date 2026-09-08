@@ -99,13 +99,13 @@ export function SubJarsTile({
           {children.map((child) => (
             <div
               key={child.id}
-              className="flex min-w-0 items-center gap-2 rounded-2xl px-3 py-2.5"
+              className="flex min-w-0 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5"
               style={{ background: "var(--color-card)" }}
             >
               <button
                 type="button"
                 onClick={() => onOpen(child.id)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                className="flex min-w-0 flex-1 basis-44 items-center gap-3 text-left"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-base">
                   🫙
@@ -127,7 +127,7 @@ export function SubJarsTile({
                 <ChevronRight size={16} style={{ opacity: 0.5 }} />
               </button>
 
-              <Space size={0}>
+              <Space size={0} className="ml-auto">
                 {canEdit && (
                   <Tooltip title={`Move money into ${child.name}`}>
                     <Button

@@ -300,8 +300,8 @@
 .jar-top {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.85rem 1.25rem;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
   position: sticky;
   top: 0;
   z-index: 20;
@@ -309,16 +309,52 @@
   backdrop-filter: blur(18px) saturate(140%);
 }
 
+.jar-top .ant-breadcrumb {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.jar-header-pills {
+  min-width: 0;
+  max-width: 11rem;
+}
+@media (max-width: 379px) {
+  .jar-header-pills {
+    max-width: 6.5rem;
+  }
+  .jar-header-pills .money-pill-label {
+    display: none;
+  }
+  .jar-header-pills .money-pill {
+    padding: 0;
+    min-width: 2.55rem;
+    flex: 0 0 auto;
+  }
+}
+@media (min-width: 1024px) {
+  .jar-header-pills {
+    max-width: none;
+  }
+  .jar-header-pills-overview {
+    display: none;
+  }
+}
+
 .jar-main {
   margin: 0 auto;
   width: 100%;
   max-width: 56rem;
-  padding: 0.5rem 1.25rem 11rem;
+  padding: 0.5rem 1rem 6.5rem;
 }
 
 @media (min-width: 1024px) {
+  .jar-top {
+    padding: 0.85rem 1.25rem;
+    gap: 0.75rem;
+  }
   .jar-main {
-    padding-bottom: 3rem;
+    padding: 0.5rem 1.25rem 3rem;
   }
 }
 
@@ -360,14 +396,24 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  min-height: 3.15rem;
+  gap: 0.35rem;
+  min-height: 2.55rem;
+  min-width: 2.55rem;
+  flex: 1;
   border: 0;
   border-radius: 999px;
-  padding: 0 1.25rem;
+  padding: 0 0.85rem;
   font-weight: 800;
   letter-spacing: 0.01em;
   cursor: pointer;
+  color: inherit;
+}
+@media (min-width: 1024px) {
+  .money-pill {
+    min-height: 3.15rem;
+    flex: 0 0 auto;
+    padding: 0 1.25rem;
+  }
 }
 .money-pill-in {
   background: var(--color-money-in);
@@ -387,18 +433,24 @@
 }
 
 .dock-rail {
+  display: none;
   position: sticky;
   top: 0;
   height: 100svh;
   width: 5.5rem;
-  display: flex;
   flex-direction: column;
   align-items: center;
   padding: 1rem 0.6rem 1.1rem;
-  gap: 0.35rem;
+  gap: 0.25rem;
+  overflow-y: auto;
   border-inline-end: 1px solid var(--color-glass-border);
   background: color-mix(in oklch, var(--color-background) 70%, transparent);
   backdrop-filter: blur(16px);
+}
+@media (min-width: 1024px) {
+  .dock-rail {
+    display: flex;
+  }
 }
 
 .dock-item {
@@ -429,25 +481,29 @@
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0.15rem;
-  padding: 0.4rem 0.5rem max(0.45rem, env(safe-area-inset-bottom));
-  background: color-mix(in oklch, var(--color-background) 88%, transparent);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.1rem;
+  padding: 0.35rem 0.35rem max(0.4rem, env(safe-area-inset-bottom));
+  background: color-mix(in oklch, var(--color-background) 92%, transparent);
   backdrop-filter: blur(22px) saturate(150%);
   border-top: 1px solid var(--color-glass-border);
 }
-
-.money-dock {
-  position: fixed;
-  inset-inline: 0.75rem;
-  bottom: calc(3.55rem + env(safe-area-inset-bottom));
-  z-index: 31;
+.tab-dock .dock-item {
+  min-width: 0;
+  padding: 0.45rem 0.05rem;
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .tab-dock {
+    display: none;
+  }
 }
 
 .home-stage {
   min-height: 100svh;
-  display: grid;
-  align-items: center;
+  display: flex;
+  flex-direction: column;
   background:
     radial-gradient(
       900px 500px at 50% 0%,
@@ -457,12 +513,130 @@
     var(--color-background);
 }
 
+.home-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1rem 1.25rem 0;
+}
+
+.home-visual .jar-visual {
+  width: min(42vw, 180px);
+}
+
+.home-copy {
+  width: 100%;
+  max-width: 26rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 2.5rem;
+}
+
 @media (min-width: 1024px) {
   .home-stage {
+    display: grid;
     grid-template-columns: 1.1fr 0.9fr;
+    align-items: center;
     padding: 2rem 4rem;
     gap: 2rem;
   }
+  .home-visual {
+    padding: 0;
+  }
+  .home-visual .jar-visual {
+    width: min(100%, 340px);
+  }
+  .home-copy {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+.activity-table {
+  display: none;
+}
+.activity-list {
+  display: block;
+}
+.activity-filters {
+  display: grid;
+  gap: 0.65rem;
+}
+.activity-filters .ant-input-affix-wrapper,
+.activity-filters .ant-select,
+.activity-filters .ant-picker {
+  width: 100%;
+}
+@media (min-width: 1024px) {
+  .activity-table {
+    display: block;
+    overflow-x: auto;
+  }
+  .activity-list {
+    display: none;
+  }
+  .activity-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .activity-filters .ant-input-affix-wrapper {
+    width: 220px;
+  }
+  .activity-filters .ant-select {
+    min-width: 160px;
+    width: auto;
+  }
+  .activity-filters .ant-picker {
+    width: auto;
+  }
+}
+
+.jar-visual {
+  width: min(52vw, 220px);
+}
+.overview-hero .jar-visual {
+  width: min(46vw, 200px);
+}
+.overview-pills {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .jar-visual {
+    width: min(100%, 300px);
+  }
+  .overview-hero .jar-visual {
+    width: min(100%, 280px);
+  }
+  .overview-pills {
+    display: block;
+  }
+}
+
+.jar-drawer.ant-drawer-content-wrapper,
+.jar-drawer .ant-drawer-content-wrapper {
+  max-height: min(88svh, 44rem);
+}
+.jar-drawer .ant-drawer-body {
+  max-height: min(80svh, 40rem);
+  overflow-y: auto;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.ant-modal {
+  max-width: calc(100vw - 1.5rem) !important;
+}
+.ant-otp {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.ant-select-dropdown {
+  z-index: 1100;
+}
+.ant-select-item-option-content,
+.ant-select-selection-item {
+  color: var(--ant-color-text, var(--color-foreground));
 }
 
 /* antd chrome, demoted. The jar owns the room. */

@@ -21,7 +21,10 @@ const GAP_Y = 74;
  * A left-to-right map of the jar tree. Positions come from a simple two-pass
  * layout: leaves get the next free slot, parents centre over their children.
  */
-function layout(nodes: PotNode[], rootId: string): { placed: Placed[]; width: number; height: number } {
+function layout(
+  nodes: PotNode[],
+  rootId: string,
+): { placed: Placed[]; width: number; height: number } {
   const byParent = new Map<string | null, PotNode[]>();
   for (const node of nodes) {
     const key = node.id === rootId ? "__root__" : node.parent_pot_id;
@@ -72,7 +75,7 @@ export function JarGraph({ nodes, rootId, activeId, currencySymbol, onOpen }: Ja
       <div className="mb-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">
         Jar map
       </div>
-      <svg width={width} height={height} className="max-w-full" role="presentation">
+      <svg width={width} height={height} className="block shrink-0" role="presentation">
         {placed.map((node) => {
           const parent = node.id === rootId ? null : byId.get(node.parent_pot_id ?? "");
           if (!parent) return null;
@@ -114,11 +117,7 @@ export function JarGraph({ nodes, rootId, activeId, currencySymbol, onOpen }: Ja
               }
               strokeWidth={2}
             />
-            <text
-              x={node.x + 14}
-              y={node.y + 25}
-              className="fill-foreground text-[13px] font-bold"
-            >
+            <text x={node.x + 14} y={node.y + 25} className="fill-foreground text-[13px] font-bold">
               {node.name.length > 18 ? `${node.name.slice(0, 17)}…` : node.name}
             </text>
             <text

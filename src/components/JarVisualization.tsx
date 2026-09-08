@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "framer-motion";
 
 interface JarVisualizationProps {
@@ -8,6 +8,8 @@ interface JarVisualizationProps {
   currencySymbol: string;
   pendingBalance?: number | null;
   pendingLabel?: string | undefined;
+  /** Amount overlay inside the glass. Off when a number sits under the jar. */
+  showReadout?: boolean | undefined;
 }
 
 const JAR_PATH =
@@ -17,7 +19,19 @@ const JAR_PATH =
 const WAVE_PATH =
   "M0 12 C 25 0, 50 24, 75 12 S 125 0, 150 12 S 200 24, 225 12 S 275 0, 300 12 L300 260 L0 260 Z";
 
-export function JarVisualization({ balance, target, status, currencySymbol, pendingBalance, pendingLabel }: JarVisualizationProps) {
+export function JarVisualization({
+  balance,
+  target,
+  status,
+  currencySymbol,
+  pendingBalance,
+  pendingLabel,
+  showReadout = true,
+}: JarVisualizationProps) {
+  const uid = useId().replace(/:/g, "");
+  const clipId = `jar-inner-${uid}`;
+  const liquidId = `liquidGrad-${uid}`;
+  const glassId = `glassGrad-${uid}`;
 
   const fillPercent =
     target && target > 0
@@ -42,6 +56,7 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
   useEffect(() => {
     const delta = balance - prevBalance.current;
     prevBalance.current = balance;
+    if (delta === 0) return;
 
     // Slosh: kick the liquid, spring settles it
     tilt.set(delta >= 0 ? 5 : -5);
@@ -53,10 +68,7 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
     for (let i = 0; i < count; i++) {
       const id = ++coinIdRef.current;
       created.push(id);
-      setCoins((prev) => [
-        ...prev.slice(-8),
-        { id, x: 30 + Math.random() * 40, delay: i * 0.12 },
-      ]);
+      setCoins((prev) => [...prev.slice(-8), { id, x: 30 + Math.random() * 40, delay: i * 0.12 }]);
     }
     const timer = setTimeout(() => {
       setCoins((prev) => prev.filter((c) => !created.includes(c.id)));
@@ -79,24 +91,34 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
   const onLiquid = fillPercent > 40;
 
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[300px] sm:max-w-[340px]">
+    <div className="jar-visual relative mx-auto aspect-square w-full">
       {/* Soft glow backdrop */}
       <motion.div
         className="absolute inset-4 rounded-full blur-3xl"
-        animate={{ backgroundColor: statusColor, opacity: [0.18, 0.32, 0.18], scale: [0.95, 1.03, 0.95] }}
+        animate={{
+          backgroundColor: statusColor,
+          opacity: [0.18, 0.32, 0.18],
+          scale: [0.95, 1.03, 0.95],
+        }}
         transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
       />
 
       <svg viewBox="0 0 200 240" className="relative z-10 h-full w-full drop-shadow-2xl">
         <defs>
-          <clipPath id="jar-inner">
+          <clipPath id={clipId}>
             <path d={JAR_PATH} />
           </clipPath>
-          <linearGradient id="liquidGrad" x1="0" y1="0" x2="0.4" y2="1">
-            <stop offset="0%" stopColor={isOwe ? "var(--color-state-owe)" : "var(--color-jar-fill)"} />
-            <stop offset="100%" stopColor={isOwe ? "var(--color-state-owe)" : "var(--color-jar-fill-2)"} />
+          <linearGradient id={liquidId} x1="0" y1="0" x2="0.4" y2="1">
+            <stop
+              offset="0%"
+              stopColor={isOwe ? "var(--color-state-owe)" : "var(--color-jar-fill)"}
+            />
+            <stop
+              offset="100%"
+              stopColor={isOwe ? "var(--color-state-owe)" : "var(--color-jar-fill-2)"}
+            />
           </linearGradient>
-          <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={glassId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="var(--color-glass-highlight)" stopOpacity="0.75" />
             <stop offset="45%" stopColor="var(--color-glass)" stopOpacity="0.08" />
             <stop offset="100%" stopColor="var(--color-glass)" stopOpacity="0.35" />
@@ -106,12 +128,12 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
         <ellipse cx="100" cy="226" rx="66" ry="9" className="fill-black/10" />
 
         {/* Liquid */}
-        <g clipPath="url(#jar-inner)">
+        <g clipPath={`url(#${clipId})`}>
           <motion.g style={{ y: levelSpring, rotate: tiltDeg, originX: "100px", originY: "240px" }}>
             {/* back wave, slower */}
             <motion.path
               d={WAVE_PATH}
-              fill="url(#liquidGrad)"
+              fill={`url(#${liquidId})`}
               opacity={0.55}
               initial={{ x: -150 }}
               animate={{ x: [-150, -75] }}
@@ -120,7 +142,7 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
             {/* front wave */}
             <motion.path
               d={WAVE_PATH}
-              fill="url(#liquidGrad)"
+              fill={`url(#${liquidId})`}
               initial={{ x: -75 }}
               animate={{ x: [-75, -150] }}
               transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
@@ -136,16 +158,34 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
               fill="white"
               fillOpacity="0.4"
               animate={{ y: [225, 55], opacity: [0, 0.6, 0] }}
-              transition={{ duration: 3.4 + i * 0.5, repeat: Infinity, delay: i * 0.45, ease: "easeOut" }}
+              transition={{
+                duration: 3.4 + i * 0.5,
+                repeat: Infinity,
+                delay: i * 0.45,
+                ease: "easeOut",
+              }}
             />
           ))}
         </g>
 
         {/* Glass body */}
-        <path d={JAR_PATH} fill="url(#glassGrad)" stroke="var(--color-jar-stroke)" strokeWidth="3" />
+        <path
+          d={JAR_PATH}
+          fill={`url(#${glassId})`}
+          stroke="var(--color-jar-stroke)"
+          strokeWidth="3"
+        />
 
         {/* Rim */}
-        <ellipse cx="100" cy="55" rx="45" ry="12" fill="none" stroke="var(--color-jar-stroke)" strokeWidth="3" />
+        <ellipse
+          cx="100"
+          cy="55"
+          rx="45"
+          ry="12"
+          fill="none"
+          stroke="var(--color-jar-stroke)"
+          strokeWidth="3"
+        />
 
         {/* Highlights */}
         <path
@@ -195,35 +235,44 @@ export function JarVisualization({ balance, target, status, currencySymbol, pend
         ))}
       </AnimatePresence>
 
-      {/* Balance readout */}
-      <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pt-10">
-        <motion.div
-          key={status}
-          initial={{ scale: 0.9, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: "spring", stiffness: 200, damping: 15 }}
-          className="text-center"
-        >
-          <div className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-[var(--color-jar-on-liquid)]/80" : "text-muted-foreground"}`}>
-            {isOwe ? "Shortfall" : "In the jar"}
-          </div>
-          <div className={`number-tabular text-3xl font-bold sm:text-4xl drop-shadow-lg ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}>
-            {currencySymbol}
-            {(Math.abs(balance) / 100).toLocaleString(undefined, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          {pendingBalance != null && pendingBalance !== balance && (
-            <div className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]/70" : "text-muted-foreground"}`}>
-              {currencySymbol}
-              {(pendingBalance / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{" "}
-              pending {pendingLabel ?? ""}
+      {showReadout && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center pt-10">
+          <motion.div
+            key={status}
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 200, damping: 15 }}
+            className="text-center"
+          >
+            <div
+              className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-[var(--color-jar-on-liquid)]/80" : "text-muted-foreground"}`}
+            >
+              {isOwe ? "Shortfall" : "In the jar"}
             </div>
-          )}
-        </motion.div>
-
-      </div>
+            <div
+              className={`number-tabular text-3xl font-bold sm:text-4xl drop-shadow-lg ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
+            >
+              {currencySymbol}
+              {(Math.abs(balance) / 100).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </div>
+            {pendingBalance != null && pendingBalance !== balance && (
+              <div
+                className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]/70" : "text-muted-foreground"}`}
+              >
+                {currencySymbol}
+                {(pendingBalance / 100).toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}{" "}
+                pending {pendingLabel ?? ""}
+              </div>
+            )}
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

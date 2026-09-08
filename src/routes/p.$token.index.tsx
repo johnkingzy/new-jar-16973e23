@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Grid } from "antd";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -31,8 +30,6 @@ const STATUS_COPY: Record<JarStatus, string> = {
 
 function OverviewPage() {
   const { data, token, scopeId, canEdit } = useJarSection();
-  const screens = Grid.useBreakpoint();
-  const isDesktop = Boolean(screens.lg);
   const money = useMoneyActions();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
@@ -55,11 +52,12 @@ function OverviewPage() {
 
   return (
     <div>
-      <div className="flex flex-col items-center pt-2 text-center">
+      <div className="overview-hero flex flex-col items-center pt-2 text-center">
         <JarVisualization
           balance={totals.balance}
           status={status}
           currencySymbol={pot.currency_symbol}
+          showReadout={false}
         />
 
         <div className="balance-hero mt-2">
@@ -77,8 +75,8 @@ function OverviewPage() {
           )}
         </div>
 
-        {canEdit && isDesktop && (
-          <div className="mx-auto mt-6 w-full max-w-sm">
+        {canEdit && (
+          <div className="overview-pills mx-auto mt-6 w-full max-w-sm">
             <MoneyPills onIn={money.openIn} onOut={money.openOut} />
           </div>
         )}

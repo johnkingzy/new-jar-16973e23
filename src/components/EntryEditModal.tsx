@@ -38,6 +38,7 @@ export function EntryEditModal({
       footer={null}
       centered
       destroyOnHidden
+      width="min(480px, calc(100vw - 1.5rem))"
     >
       {entry && (
         <EntryForm

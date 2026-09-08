@@ -23,7 +23,6 @@ function SharePage() {
       <ShareManager
         links={data.links}
         people={data.people}
-        potToken={token}
         onCreate={(link) => mutations.createShareLink.mutate(link)}
         onRevoke={(id) => mutations.revokeShareLink.mutate(id)}
       />

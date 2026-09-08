@@ -177,6 +177,12 @@ export async function createPot(input: {
 
   if (linkError) throw new Error("Failed to create owner link");
 
+  const { error: personError } = await supabase.from("people").insert({
+    pot_id: pot.id,
+    name: "Someone",
+  });
+  if (personError) throw new Error("Failed to create the first person");
+
   if (userId) {
     await upsertSavedJar(userId, pot.id, ownerToken, "owner");
   }

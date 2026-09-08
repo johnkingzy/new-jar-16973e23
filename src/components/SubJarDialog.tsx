@@ -54,6 +54,7 @@ export function SubJarDialog({
       footer={null}
       centered
       destroyOnHidden
+      width="min(480px, calc(100vw - 1.5rem))"
     >
       <Typography.Paragraph type="secondary">
         Start a fresh jar, or move one of your own jars in here.

@@ -53,6 +53,7 @@ export function KeepJarDialog({
       footer={null}
       centered
       destroyOnHidden
+      width="min(420px, calc(100vw - 1.5rem))"
       afterOpenChange={(next) => {
         if (!next) setMode("choose");
       }}
@@ -139,11 +140,12 @@ export function SaveJarBanner({
               ? "This jar isn't saved to an email. Lose the link and it's gone."
               : "Save this jar to your email so you don't have to keep the link around."}
           </Typography.Paragraph>
-          <div className="flex shrink-0 gap-2">
-            <CopyLinkButton token={token} />
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
+            <CopyLinkButton token={token} block />
             <Button
               type="primary"
               size="large"
+              block
               icon={<Mail size={16} />}
               onClick={() => {
                 stashPendingClaim(token);

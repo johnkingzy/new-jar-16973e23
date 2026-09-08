@@ -65,14 +65,14 @@ export function JarUpcomingTile({
               return (
                 <div
                   key={item.key}
-                  className="group flex w-full min-w-0 items-center justify-between gap-3 rounded-2xl border border-dashed px-3 py-2.5"
+                  className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-dashed px-3 py-2.5"
                   style={{
                     borderColor: "var(--color-border)",
                     background: "var(--color-card)",
                     opacity: item.paused ? 0.65 : 1,
                   }}
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
                     <span
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                       style={{
@@ -90,11 +90,11 @@ export function JarUpcomingTile({
                         <Minus size={16} />
                       )}
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-1.5">
-                        <Typography.Text strong className="truncate">
+                        <span className="truncate font-semibold">
                           {person?.name ?? (item.isTransfer ? "Between jars" : "Unknown")}
-                        </Typography.Text>
+                        </span>
                         {item.frequency && (
                           <Tag
                             color={item.paused ? "default" : "processing"}
@@ -112,8 +112,11 @@ export function JarUpcomingTile({
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span className="number-tabular whitespace-nowrap font-bold" style={{ color: money }}>
+                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <span
+                      className="number-tabular whitespace-nowrap font-bold"
+                      style={{ color: money }}
+                    >
                       {isIn ? "+" : "−"}
                       {formatCurrency(currencySymbol, item.amount)}
                     </span>
@@ -135,7 +138,9 @@ export function JarUpcomingTile({
                                 type="text"
                                 shape="circle"
                                 size="small"
-                                aria-label={item.paused ? "Resume this repeat" : "Pause this repeat"}
+                                aria-label={
+                                  item.paused ? "Resume this repeat" : "Pause this repeat"
+                                }
                                 onClick={() => onTogglePause(item.ruleId!, !item.paused)}
                                 icon={item.paused ? <Play size={14} /> : <Pause size={14} />}
                               />

@@ -44,6 +44,7 @@ export function ConfirmDialog({
       cancelButtonProps={{ size: "large" }}
       centered
       destroyOnHidden
+      width="min(420px, calc(100vw - 1.5rem))"
     >
       <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
         {description}

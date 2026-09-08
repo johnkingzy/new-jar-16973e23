@@ -18,7 +18,7 @@ export const THEME_STORAGE_KEY = "money-jar-theme";
  * antd chrome settle on hydration. That's the behaviour the app already had. The
  * real fix is a cookie read during SSR; see docs/design-overhaul.md.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('${THEME_STORAGE_KEY}');var d=m!=='light';document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('${THEME_STORAGE_KEY}');var d=m!=='light';var r=document.documentElement;r.classList.toggle('dark',d);r.classList.toggle('jarDark',d);r.classList.toggle('jar',!d);r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 export type ThemeContextValue = {
   mode: ThemeMode;
@@ -35,6 +35,13 @@ export function useThemeMode(): ThemeContextValue {
 
 /** The class and colour-scheme hint the CSS layer keys off. */
 export function applyMode(mode: ThemeMode) {
-  document.documentElement.classList.toggle("dark", mode === "dark");
-  document.documentElement.style.colorScheme = mode;
+  const root = document.documentElement;
+  const dark = mode === "dark";
+  root.classList.toggle("dark", dark);
+  // antd cssVar tokens live on `.jar` / `.jarDark`. Put them on <html> so
+  // Select/DatePicker menus portaled to document.body still have colours
+  // and option height, instead of rendering blank labels.
+  root.classList.toggle("jarDark", dark);
+  root.classList.toggle("jar", !dark);
+  root.style.colorScheme = mode;
 }

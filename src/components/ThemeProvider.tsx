@@ -28,7 +28,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     <ThemeContext.Provider value={{ mode, toggle }}>
       {/* AntdApp supplies the message/notification/modal contexts, so those can be
           called from hooks instead of the static imports that miss the theme. */}
-      <ConfigProvider theme={antdTheme(mode)}>
+      <ConfigProvider
+        theme={antdTheme(mode)}
+        getPopupContainer={(trigger) =>
+          typeof document === "undefined" ? (trigger as HTMLElement) : document.body
+        }
+      >
         <AntdApp>{children}</AntdApp>
       </ConfigProvider>
     </ThemeContext.Provider>

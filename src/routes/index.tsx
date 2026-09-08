@@ -67,14 +67,14 @@ function HomePage() {
 
   return (
     <div className="home-stage">
-      <div className="flex flex-col items-center justify-center px-6 pt-10 lg:pt-0">
-        <JarVisualization balance={186000} status="funded" currencySymbol="$" />
+      <div className="home-visual">
+        <JarVisualization balance={186000} status="funded" currencySymbol="$" showReadout={false} />
         <p className="font-display mt-2 text-center text-sm font-semibold tracking-wide text-muted-foreground">
           A pot you share. That's the whole product.
         </p>
       </div>
 
-      <div className="mx-auto w-full max-w-md px-5 pb-16 lg:px-0 lg:pb-0">
+      <div className="home-copy">
         <h1 className="font-display mb-1 text-4xl font-bold tracking-tight">Name the jar.</h1>
         <p className="mb-6 text-muted-foreground">Then put money in, or take money out.</p>
 

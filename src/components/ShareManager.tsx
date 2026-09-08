@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Button, Card, Form, Input, Radio, Space, Tag, Typography } from "antd";
-import { Check, Copy, Eye, PencilLine, Share2, UserCheck } from "lucide-react";
+import { Eye, PencilLine, Share2, UserCheck } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { useNotify } from "@/hooks/use-notify";
 import type { ShareLinkDraft, ShareLinkSummary } from "@/lib/jar-types";
 import type { Person } from "@/lib/pots.server";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
@@ -32,28 +31,18 @@ const ROLE_OPTIONS: { value: ShareRole; title: string; blurb: string; icon: Reac
 interface ShareManagerProps {
   links: ShareLinkSummary[];
   people: Person[];
-  potToken: string;
   onCreate: (link: ShareLinkDraft) => void;
   onRevoke: (id: string) => void;
 }
 
-export function ShareManager({ links, people, potToken, onCreate, onRevoke }: ShareManagerProps) {
-  const notify = useNotify();
+export function ShareManager({ links, people, onCreate, onRevoke }: ShareManagerProps) {
   const [form] = Form.useForm<{ label: string; role: ShareRole }>();
   const role = Form.useWatch("role", form) ?? "viewer";
   const [allowedPersonIds, setAllowedPersonIds] = useState<string[]>([]);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ShareLinkSummary | null>(null);
-  const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-
-  const copy = async (id: string, url: string) => {
-    await navigator.clipboard.writeText(url);
-    setCopiedId(id);
-    notify.ok("Link copied");
-    setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1800);
-  };
 
   const live = links.filter((l) => !l.revoked);
+  const scopedEmpty = role === "scoped_editor" && allowedPersonIds.length === 0;
 
   return (
     <div className="space-y-5">
@@ -66,6 +55,7 @@ export function ShareManager({ links, people, potToken, onCreate, onRevoke }: Sh
           onFinish={(values) => {
             const label = values.label.trim();
             if (!label) return;
+            if (values.role === "scoped_editor" && allowedPersonIds.length === 0) return;
             onCreate({
               label,
               role: values.role,
@@ -145,16 +135,26 @@ export function ShareManager({ links, people, potToken, onCreate, onRevoke }: Sh
             </div>
           )}
 
-          <Button type="primary" htmlType="submit" size="large" block icon={<Share2 size={16} />}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            size="large"
+            block
+            disabled={scopedEmpty}
+            icon={<Share2 size={16} />}
+          >
             Create link
           </Button>
         </Form>
       </Card>
 
-      <div className="space-y-3">
-        {live.map((l) => {
-          const url = `${baseUrl}/p/${potToken}?link=${l.id}`;
-          return (
+      {live.length > 0 && (
+        <div className="space-y-3">
+          <Typography.Paragraph type="secondary" className="mb-0 text-xs">
+            We copy the URL when you create the link. After that we only store a hash, so it can't
+            be shown again. Revoke it here if it shouldn't work any more.
+          </Typography.Paragraph>
+          {live.map((l) => (
             <Card key={l.id} size="small">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -163,31 +163,21 @@ export function ShareManager({ links, people, potToken, onCreate, onRevoke }: Sh
                   </Typography.Text>
                   <Typography.Text type="secondary" className="text-xs">
                     {ROLE_LABEL[l.role]}
+                    {l.role === "scoped_editor" && l.allowed_person_ids.length > 0
+                      ? ` · ${l.allowed_person_ids.length} ${
+                          l.allowed_person_ids.length === 1 ? "person" : "people"
+                        }`
+                      : ""}
                   </Typography.Text>
                 </div>
                 <Button type="link" danger onClick={() => setRevoking(l)}>
                   Revoke
                 </Button>
               </div>
-              <div
-                className="mt-3 flex items-center gap-2 rounded-2xl px-3 py-2"
-                style={{ background: "var(--color-secondary)" }}
-              >
-                <Typography.Text type="secondary" className="min-w-0 truncate text-xs">
-                  {url}
-                </Typography.Text>
-                <Button
-                  type="text"
-                  shape="circle"
-                  aria-label="Copy link"
-                  onClick={() => void copy(l.id, url)}
-                  icon={copiedId === l.id ? <Check size={16} /> : <Copy size={16} />}
-                />
-              </div>
             </Card>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       <ConfirmDialog
         open={revoking !== null}

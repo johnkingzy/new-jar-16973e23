@@ -83,6 +83,8 @@ function JarsPage() {
       )}
 
       <Drawer
+        className="jar-drawer"
+        rootClassName="jar-drawer"
         open={allocateTo !== null}
         onClose={() => setAllocateTo(null)}
         placement="bottom"

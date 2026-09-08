@@ -5,9 +5,7 @@ import {
   Button,
   DatePicker,
   Empty,
-  Grid,
   Input,
-  Listy,
   Segmented,
   Select,
   Space,
@@ -33,10 +31,18 @@ export const Route = createFileRoute("/p/$token/activity")({
   component: ActivityPage,
 });
 
+function groupByDate(entries: EntryRecord[]) {
+  const groups: { date: string; items: EntryRecord[] }[] = [];
+  for (const entry of entries) {
+    const last = groups[groups.length - 1];
+    if (last && last.date === entry.entry_date) last.items.push(entry);
+    else groups.push({ date: entry.entry_date, items: [entry] });
+  }
+  return groups;
+}
+
 function ActivityPage() {
   const { data, token, scopeId, canEdit } = useJarSection();
-  const screens = Grid.useBreakpoint();
-  const isDesktop = Boolean(screens.lg);
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
   const [personId, setPersonId] = useState<string>("all");
@@ -66,175 +72,175 @@ function ActivityPage() {
     });
   }, [settled, personId, direction, range, query]);
 
+  const groups = useMemo(() => groupByDate(filtered), [filtered]);
+
   if (!data) return null;
 
   const personName = (id: string | null) => data.people.find((p) => p.id === id)?.name;
 
-  const filters = (
-    <Space wrap size="middle" className="w-full">
-      <Input.Search
-        allowClear
-        placeholder="Search notes"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        style={{ width: 220 }}
-      />
-      <Select
-        value={personId}
-        onChange={setPersonId}
-        style={{ minWidth: 160 }}
-        options={[
-          { value: "all", label: "Everyone" },
-          ...data.people.map((p) => ({ value: p.id, label: p.name })),
-        ]}
-      />
-      <Segmented
-        value={direction}
-        onChange={(value) => setDirection(value as "all" | "in" | "out")}
-        options={[
-          { label: "All", value: "all" },
-          { label: "In", value: "in" },
-          { label: "Out", value: "out" },
-        ]}
-      />
-      <DatePicker.RangePicker
-        value={range}
-        onChange={(next) => setRange(next && next[0] && next[1] ? [next[0], next[1]] : null)}
-        allowEmpty={[true, true]}
-      />
-    </Space>
-  );
-
-  const empty = (
-    <Empty
-      image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description={
-        settled.length === 0
-          ? "No entries yet. Add the first one with Money In or Money Out."
-          : "Nothing matches those filters."
-      }
-    />
-  );
-
   return (
     <div className="space-y-4">
-      {settled.length > 0 && filters}
+      {settled.length > 0 && (
+        <div className="activity-filters">
+          <Input.Search
+            allowClear
+            placeholder="Search notes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Select
+            value={personId}
+            onChange={setPersonId}
+            options={[
+              { value: "all", label: "Everyone" },
+              ...data.people.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+          />
+          <Segmented
+            block
+            value={direction}
+            onChange={(value) => setDirection(value as "all" | "in" | "out")}
+            options={[
+              { label: "All", value: "all" },
+              { label: "In", value: "in" },
+              { label: "Out", value: "out" },
+            ]}
+          />
+          <DatePicker.RangePicker
+            value={range}
+            onChange={(next) => setRange(next && next[0] && next[1] ? [next[0], next[1]] : null)}
+            allowEmpty={[true, true]}
+          />
+        </div>
+      )}
 
       {filtered.length === 0 ? (
-        empty
-      ) : isDesktop ? (
-        <Table<EntryRecord>
-          rowKey="id"
-          dataSource={filtered}
-          pagination={filtered.length > 20 ? { pageSize: 20 } : false}
-          size="middle"
-          columns={[
-            {
-              title: "Date",
-              dataIndex: "entry_date",
-              width: 110,
-              render: (value: string) => formatDay(value),
-            },
-            {
-              title: "Who",
-              render: (_: unknown, entry: EntryRecord) =>
-                personName(entry.person_id) ?? (entry.transfer_pot_id ? "Between jars" : "Unknown"),
-            },
-            {
-              title: "Note",
-              dataIndex: "note",
-              ellipsis: true,
-              render: (value: string | null, entry: EntryRecord) => (
-                <Space size={6}>
-                  {entry.recurring_entry_id && (
-                    <Tooltip title="Added by a repeat">
-                      <Repeat size={12} style={{ opacity: 0.6 }} />
-                    </Tooltip>
-                  )}
-                  <span>{value || ""}</span>
-                </Space>
-              ),
-            },
-            {
-              title: "Amount",
-              dataIndex: "amount",
-              align: "right",
-              width: 140,
-              render: (amount: number, entry: EntryRecord) => {
-                const isIn = entry.direction === "in";
-                return (
-                  <span
-                    className="number-tabular font-bold"
-                    style={{
-                      color: isIn ? "var(--color-money-in)" : "var(--color-money-out)",
-                    }}
-                  >
-                    {isIn ? "+" : "−"}
-                    {formatCurrency(data.pot.currency_symbol, amount)}
-                  </span>
-                );
-              },
-            },
-            ...(canEdit
-              ? [
-                  {
-                    title: "",
-                    width: 88,
-                    render: (_: unknown, entry: EntryRecord) => (
-                      <Space size={0}>
-                        {!entry.transfer_pot_id && (
-                          <Button
-                            type="text"
-                            shape="circle"
-                            size="small"
-                            aria-label="Edit entry"
-                            onClick={() => setEditing(entry)}
-                            icon={<Pencil size={14} />}
-                          />
-                        )}
-                        <Button
-                          type="text"
-                          shape="circle"
-                          size="small"
-                          danger
-                          aria-label="Remove entry"
-                          onClick={() => setDeleting(entry)}
-                          icon={<Trash2 size={14} />}
-                        />
-                      </Space>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={
+            settled.length === 0
+              ? "No entries yet. Add the first one with Money In or Money Out."
+              : "Nothing matches those filters."
+          }
         />
       ) : (
-        <Listy<EntryRecord>
-          items={filtered}
-          rowKey="id"
-          virtual={false}
-          group={{
-            key: (item) => item.entry_date,
-            title: (date) => (
-              <Typography.Text
-                type="secondary"
-                className="text-xs font-bold uppercase tracking-widest"
-              >
-                {formatHeadingDay(String(date))}
-              </Typography.Text>
-            ),
-          }}
-          itemRender={(entry) => (
-            <EntryRow
-              entry={entry}
-              people={data.people}
-              currencySymbol={data.pot.currency_symbol}
-              canEdit={canEdit}
-              onEdit={() => setEditing(entry)}
-              onDelete={() => setDeleting(entry)}
+        <>
+          <div className="activity-table">
+            <Table<EntryRecord>
+              rowKey="id"
+              dataSource={filtered}
+              pagination={filtered.length > 20 ? { pageSize: 20 } : false}
+              size="middle"
+              scroll={{ x: 560 }}
+              columns={[
+                {
+                  title: "Date",
+                  dataIndex: "entry_date",
+                  width: 110,
+                  render: (value: string) => formatDay(value),
+                },
+                {
+                  title: "Who",
+                  render: (_: unknown, entry: EntryRecord) =>
+                    personName(entry.person_id) ??
+                    (entry.transfer_pot_id ? "Between jars" : "Unknown"),
+                },
+                {
+                  title: "Note",
+                  dataIndex: "note",
+                  ellipsis: true,
+                  render: (value: string | null, entry: EntryRecord) => (
+                    <Space size={6}>
+                      {entry.recurring_entry_id && (
+                        <Tooltip title="Added by a repeat">
+                          <Repeat size={12} style={{ opacity: 0.6 }} />
+                        </Tooltip>
+                      )}
+                      <span>{value || ""}</span>
+                    </Space>
+                  ),
+                },
+                {
+                  title: "Amount",
+                  dataIndex: "amount",
+                  align: "right",
+                  width: 140,
+                  render: (amount: number, entry: EntryRecord) => {
+                    const isIn = entry.direction === "in";
+                    return (
+                      <span
+                        className="number-tabular font-bold"
+                        style={{
+                          color: isIn ? "var(--color-money-in)" : "var(--color-money-out)",
+                        }}
+                      >
+                        {isIn ? "+" : "−"}
+                        {formatCurrency(data.pot.currency_symbol, amount)}
+                      </span>
+                    );
+                  },
+                },
+                ...(canEdit
+                  ? [
+                      {
+                        title: "",
+                        width: 88,
+                        render: (_: unknown, entry: EntryRecord) => (
+                          <Space size={0}>
+                            {!entry.transfer_pot_id && (
+                              <Button
+                                type="text"
+                                shape="circle"
+                                size="small"
+                                aria-label="Edit entry"
+                                onClick={() => setEditing(entry)}
+                                icon={<Pencil size={14} />}
+                              />
+                            )}
+                            <Button
+                              type="text"
+                              shape="circle"
+                              size="small"
+                              danger
+                              aria-label="Remove entry"
+                              onClick={() => setDeleting(entry)}
+                              icon={<Trash2 size={14} />}
+                            />
+                          </Space>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
             />
-          )}
-        />
+          </div>
+
+          <div className="activity-list">
+            {groups.map((group) => (
+              <section key={group.date} className="mb-4">
+                <Typography.Text
+                  type="secondary"
+                  className="mb-2 block text-xs font-bold uppercase tracking-widest"
+                >
+                  {formatHeadingDay(group.date)}
+                </Typography.Text>
+                <div className="space-y-2">
+                  {group.items.map((entry) => (
+                    <EntryRow
+                      key={entry.id}
+                      entry={entry}
+                      people={data.people}
+                      currencySymbol={data.pot.currency_symbol}
+                      canEdit={canEdit}
+                      onEdit={() => setEditing(entry)}
+                      onDelete={() => setDeleting(entry)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
       )}
 
       {data.children.length > 0 && filtered.length > 0 && (
