@@ -16,7 +16,7 @@ import {
 import { Pencil, Repeat, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntryEditModal } from "@/components/EntryEditModal";
-import { EntryRow } from "@/components/EntryRow";
+import { EntryRow, NoteExcerpt } from "@/components/EntryRow";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
 import {
@@ -156,7 +156,7 @@ function ActivityPage() {
                 {
                   title: "Date",
                   dataIndex: "entry_date",
-                  width: 110,
+                  width: 178,
                   render: (value: string) => formatFullDay(value),
                 },
                 {
@@ -168,16 +168,15 @@ function ActivityPage() {
                 {
                   title: "Note",
                   dataIndex: "note",
-                  ellipsis: true,
                   render: (value: string | null, entry: EntryRecord) => (
-                    <Space size={6}>
+                    <div>
                       {entry.recurring_entry_id && (
                         <Tooltip title="Added by a repeat">
                           <Repeat size={12} style={{ opacity: 0.6 }} />
                         </Tooltip>
                       )}
-                      <span>{value || ""}</span>
-                    </Space>
+                      {value?.trim() ? <NoteExcerpt note={value.trim()} /> : null}
+                    </div>
                   ),
                 },
                 {

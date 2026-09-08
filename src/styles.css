@@ -305,9 +305,9 @@
   padding: 0.7rem 0.9rem;
   position: sticky;
   top: 0;
-  z-index: 60;
+  z-index: 80;
   isolation: isolate;
-  background: color-mix(in oklch, var(--color-background) 88%, transparent);
+  background: color-mix(in oklch, var(--color-background) 92%, transparent);
   backdrop-filter: blur(18px) saturate(140%);
 }
 
@@ -347,6 +347,16 @@
   border: 1.5px solid var(--color-primary);
   border-radius: 0 0 0.35rem 0.35rem;
   background: color-mix(in oklch, var(--color-jar-fill) 35%, transparent);
+}
+.jars-switch-glyph i::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  left: -2px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-primary);
 }
 .jars-switch-glyph i:first-child {
   left: 0;
@@ -390,7 +400,7 @@
   margin: 0 auto;
   width: 100%;
   max-width: 56rem;
-  padding: 1.15rem 1rem 6.5rem;
+  padding: 1.85rem 1rem 6.5rem;
 }
 
 @media (min-width: 1024px) {
@@ -664,10 +674,53 @@
   font-weight: 700;
   color: var(--color-muted-foreground);
   cursor: pointer;
+  text-decoration: none;
+}
+.landing-uses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.85rem;
+}
+.landing-use {
+  border: 1px solid var(--color-glass-border);
+  background: color-mix(in oklch, var(--color-card) 80%, transparent);
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+}
+.landing-jar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0 0 0.35rem;
+}
+.landing-jar-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.55rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.9rem;
+  background: var(--color-background);
+  color: inherit;
+  font-weight: 800;
+  font-size: 0.92rem;
+  text-decoration: none;
+}
+.landing-help-list {
+  margin-top: 1.85rem;
+  max-width: 32rem;
+  border-top: 1px solid var(--color-glass-border);
 }
 .landing-help {
-  margin-top: 1.75rem;
-  max-width: 32rem;
+  margin: 0;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--color-glass-border);
   font-size: 0.9rem;
 }
 .landing-help summary {
@@ -803,6 +856,9 @@
 }
 
 .jar-visual {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
   container-type: inline-size;
   width: min(78vw, 300px);
 }
@@ -980,7 +1036,7 @@
 .form-stack {
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
+  gap: 2rem;
 }
 .person-coin {
   display: inline-flex;
@@ -1031,10 +1087,11 @@
   color: var(--color-muted-foreground);
 }
 .jar-row-more {
+  display: block;
   border: 0;
   background: transparent;
   padding: 0;
-  margin-top: 0.15rem;
+  margin-top: 0.2rem;
   font-size: 0.75rem;
   font-weight: 800;
   color: var(--color-primary);

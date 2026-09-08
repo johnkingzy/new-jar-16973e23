@@ -23,7 +23,6 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
       form={form}
       layout="vertical"
       requiredMark={false}
-      className="form-stack"
       initialValues={{ name: pot.name }}
       onFinish={(values) => {
         const next = values.name.trim();
@@ -31,30 +30,32 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         onSave({ name: next });
       }}
     >
-      <Card size="small">
-        <Form.Item
-          name="name"
-          label="Jar name"
-          rules={[{ required: true, message: "The jar needs a name" }]}
-        >
-          <Input size="large" />
-        </Form.Item>
-        {currency && (
-          <Typography.Paragraph type="secondary" className="mb-0 text-xs">
-            Currency is {currency}. That's set when the jar is created.
-          </Typography.Paragraph>
-        )}
-      </Card>
+      <div className="form-stack">
+        <Card size="small">
+          <Form.Item
+            name="name"
+            label="Jar name"
+            rules={[{ required: true, message: "The jar needs a name" }]}
+          >
+            <Input size="large" />
+          </Form.Item>
+          {currency && (
+            <Typography.Paragraph type="secondary" className="mb-0 text-xs">
+              Currency is {currency}. That's set when the jar is created.
+            </Typography.Paragraph>
+          )}
+        </Card>
 
-      <Button
-        type="primary"
-        htmlType="submit"
-        size="large"
-        block
-        disabled={!trimmed || trimmed === pot.name}
-      >
-        Save settings
-      </Button>
+        <Button
+          type="primary"
+          htmlType="submit"
+          size="large"
+          block
+          disabled={!trimmed || trimmed === pot.name}
+        >
+          Save settings
+        </Button>
+      </div>
     </Form>
   );
 }

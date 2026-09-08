@@ -1,14 +1,18 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Form, Input, Select } from "antd";
+import { ArrowRight } from "lucide-react";
 import { JarVisualization } from "@/components/JarVisualization";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
 import { forgetThisBrowser, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
-import { createPot } from "@/lib/pots.functions";
+import { createPot, listMyJars } from "@/lib/pots.functions";
 import { CURRENCIES } from "@/lib/currencies";
+
+const STARTERS = ["Rent", "The cleaner", "July trip", "Groceries"] as const;
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -33,10 +37,18 @@ export const Route = createFileRoute("/")({
 function HomePage() {
   const navigate = useNavigate();
   const notify = useNotify();
+  const [form] = Form.useForm<{ name: string; currency: string }>();
   const createPotFn = useServerFn(createPot);
+  const listJarsFn = useServerFn(listMyJars);
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
   const [signIn, setSignIn] = useState(false);
+
+  const { data: jars } = useQuery({
+    queryKey: ["my-jars", user?.id],
+    queryFn: () => listJarsFn(),
+    enabled: Boolean(user),
+  });
 
   const handleCreate = async (values: { name: string; currency: string }) => {
     const name = values.name.trim();
@@ -91,10 +103,33 @@ function HomePage() {
           {!loading && user && (
             <div className="landing-continue">
               <div className="landing-start-kicker">Welcome back</div>
-              <p className="landing-continue-copy">Jars on this browser are saved to {email}.</p>
-              <Link to="/jars" className="landing-continue-btn">
-                Open your jars
-              </Link>
+              <p className="landing-continue-copy">
+                {email ? `Saved to ${email}.` : "Jars on this browser."}
+              </p>
+              {jars && jars.length > 0 ? (
+                <div className="landing-jar-list">
+                  {jars.slice(0, 3).map((jar) => (
+                    <Link
+                      key={jar.id}
+                      to="/p/$token"
+                      params={{ token: jar.token }}
+                      className="landing-jar-chip"
+                    >
+                      <span className="min-w-0 truncate">{jar.name}</span>
+                      <ArrowRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
+                    </Link>
+                  ))}
+                  {jars.length > 3 && (
+                    <Link to="/jars" className="landing-quiet">
+                      See all {jars.length}
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <Link to="/jars" className="landing-continue-btn">
+                  Open your jars
+                </Link>
+              )}
               <button type="button" onClick={() => void forget()} className="landing-quiet">
                 Sign out of this browser
               </button>
@@ -103,7 +138,22 @@ function HomePage() {
 
           <div className="landing-start">
             <div className="landing-start-kicker">{user ? "Start another" : "New here"}</div>
+            {!user && (
+              <div className="landing-uses">
+                {STARTERS.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="landing-use"
+                    onClick={() => form.setFieldsValue({ name })}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
             <Form
+              form={form}
               layout="vertical"
               requiredMark={false}
               initialValues={{ name: "", currency: "USD" }}
@@ -164,14 +214,30 @@ function HomePage() {
             </div>
           )}
 
-          <details className="landing-help">
-            <summary>What is this, exactly?</summary>
-            <p>
-              A shared balance with a glass front. Anyone you send the link to can see what's in it.
-              You pick whether they can add entries. There is no bank account behind it, and nothing
-              to install.
-            </p>
-          </details>
+          <div className="landing-help-list">
+            <details className="landing-help">
+              <summary>What is this, exactly?</summary>
+              <p>
+                A shared balance with a glass front. Anyone you send the link to can see what's in
+                it. You pick whether they can add entries. There is no bank account behind it, and
+                nothing to install.
+              </p>
+            </details>
+            <details className="landing-help">
+              <summary>Do I need an account?</summary>
+              <p>
+                No. Name the jar and you're in. Copy the link; that's how you get back. You can save
+                it to an email later if you want.
+              </p>
+            </details>
+            <details className="landing-help">
+              <summary>How do other people get in?</summary>
+              <p>
+                Send them the link. You choose whether they can drop money in and take it out, or
+                only look.
+              </p>
+            </details>
+          </div>
         </div>
 
         <div className="landing-shot" aria-hidden>

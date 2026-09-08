@@ -275,7 +275,7 @@ function JarShell() {
             )}
 
             {section && section.path !== "" && (
-              <h1 className="font-display mb-5 mt-1 text-3xl font-bold tracking-tight">
+              <h1 className="font-display mb-5 mt-0 text-3xl font-bold tracking-tight">
                 {section.label}
               </h1>
             )}
