@@ -381,9 +381,10 @@ export async function getPotData(token: string, potId?: string | undefined) {
 
   const [{ data: people }, { data: allEntries }, { data: links }, { data: recurringRows }] =
     await Promise.all([
-      // People are shared across the whole tree, so labels stay consistent when
-      // money moves between a parent jar and its sub-jars.
-      supabase.from("people").select("*").eq("pot_id", resolved.pot.id).order("name"),
+      // People live on whichever jar they were added to. A linked-in sub-jar
+      // keeps its own list, so we load every person in the tree, not only the
+      // token's root. Otherwise opening a sub-jar looks empty until you unlink it.
+      supabase.from("people").select("*").in("pot_id", treeIds).order("name"),
       supabase
         .from("entries")
         .select("*")
@@ -1235,13 +1236,21 @@ export async function upsertPerson(
   if (resolved.link.role !== "owner") throw new Error("Only owners can manage people");
 
   const supabase = getAdminClient();
+  const treeIds = (await loadSubtree(resolved.pot.id)).map((p) => p.id);
 
   if (input.id) {
+    const { data: existing } = await supabase
+      .from("people")
+      .select("id, pot_id")
+      .eq("id", input.id)
+      .maybeSingle();
+    if (!existing || !treeIds.includes(existing.pot_id)) {
+      throw new Error("Person not found");
+    }
     const { data, error } = await supabase
       .from("people")
       .update({ name: input.name, note: input.note ?? null, archived: input.archived ?? false })
       .eq("id", input.id)
-      .eq("pot_id", resolved.pot.id)
       .select()
       .single();
     if (error || !data) throw new Error("Failed to update person");
@@ -1255,6 +1264,27 @@ export async function upsertPerson(
     .single();
   if (error || !data) throw new Error("Failed to create person");
   return data as Person;
+}
+
+export async function deletePerson(token: string, personId: string) {
+  const resolved = await resolveLink(token);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner") throw new Error("Only owners can manage people");
+
+  const supabase = getAdminClient();
+  const treeIds = (await loadSubtree(resolved.pot.id)).map((p) => p.id);
+  const { data: existing } = await supabase
+    .from("people")
+    .select("id, pot_id")
+    .eq("id", personId)
+    .maybeSingle();
+  if (!existing || !treeIds.includes(existing.pot_id)) {
+    throw new Error("Person not found");
+  }
+
+  const { error } = await supabase.from("people").delete().eq("id", personId);
+  if (error) throw new Error("Failed to remove person");
+  return { ok: true };
 }
 
 export async function createShareLink(

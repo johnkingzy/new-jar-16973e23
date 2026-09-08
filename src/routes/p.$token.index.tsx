@@ -57,12 +57,8 @@ function OverviewPage() {
           balance={totals.balance}
           status={status}
           currencySymbol={pot.currency_symbol}
-          showReadout={false}
         />
 
-        <div className="balance-hero mt-2">
-          {formatCurrency(pot.currency_symbol, totals.balance)}
-        </div>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <span className="status-chip" data-tone={status}>
             {STATUS_COPY[status]}

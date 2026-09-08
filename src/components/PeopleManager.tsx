@@ -1,15 +1,39 @@
+import { useState } from "react";
 import { Button, Card, Empty, Form, Input, Typography } from "antd";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { PersonDraft } from "@/lib/jar-types";
 import type { Person } from "@/lib/pots.server";
 
 interface PeopleManagerProps {
   people: Person[];
   onSave: (person: PersonDraft) => void;
+  onDelete: (personId: string) => void;
+  saving?: boolean | undefined;
+  deleting?: boolean | undefined;
 }
 
-export function PeopleManager({ people, onSave }: PeopleManagerProps) {
+export function PeopleManager({
+  people,
+  onSave,
+  onDelete,
+  saving = false,
+  deleting = false,
+}: PeopleManagerProps) {
   const [form] = Form.useForm<{ name: string; note?: string }>();
+  const [editing, setEditing] = useState<Person | null>(null);
+  const [removing, setRemoving] = useState<Person | null>(null);
+  const live = people.filter((p) => !p.archived);
+
+  const startEdit = (person: Person) => {
+    setEditing(person);
+    form.setFieldsValue({ name: person.name, note: person.note ?? "" });
+  };
+
+  const cancelEdit = () => {
+    setEditing(null);
+    form.resetFields();
+  };
 
   return (
     <div className="space-y-4">
@@ -21,8 +45,13 @@ export function PeopleManager({ people, onSave }: PeopleManagerProps) {
           onFinish={(values) => {
             const name = values.name.trim();
             if (!name) return;
-            onSave({ name, note: values.note?.trim() || undefined });
+            onSave({
+              ...(editing ? { id: editing.id } : {}),
+              name,
+              note: values.note?.trim() || undefined,
+            });
             form.resetFields();
+            setEditing(null);
           }}
         >
           <Form.Item name="name" label="Name" rules={[{ required: true, message: "A name" }]}>
@@ -31,37 +60,84 @@ export function PeopleManager({ people, onSave }: PeopleManagerProps) {
           <Form.Item name="note" label="Note (optional)">
             <Input size="large" placeholder="Optional" />
           </Form.Item>
-          <Button type="primary" htmlType="submit" size="large" block icon={<Plus size={16} />}>
-            Add person
-          </Button>
+          <div className="flex gap-2">
+            {editing && (
+              <Button size="large" onClick={cancelEdit} block>
+                Cancel
+              </Button>
+            )}
+            <Button
+              type="primary"
+              htmlType="submit"
+              size="large"
+              block
+              loading={saving}
+              icon={editing ? <Pencil size={16} /> : <Plus size={16} />}
+            >
+              {editing ? "Save changes" : "Add person"}
+            </Button>
+          </div>
         </Form>
       </Card>
 
-      {people.length === 0 ? (
+      {live.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description="People you add here show up on entries as who money is for, or who it came from."
         />
       ) : (
         <div className="space-y-2">
-          {people.map((p) => (
+          {live.map((p) => (
             <div
               key={p.id}
-              className="rounded-2xl px-4 py-3"
+              className="flex min-w-0 items-center gap-2 rounded-2xl px-4 py-3"
               style={{ background: "var(--color-card)" }}
             >
-              <Typography.Text strong className="block">
-                {p.name}
-              </Typography.Text>
-              {p.note && (
-                <Typography.Text type="secondary" className="text-xs">
-                  {p.note}
+              <div className="min-w-0 flex-1">
+                <Typography.Text strong className="block truncate">
+                  {p.name}
                 </Typography.Text>
-              )}
+                {p.note && (
+                  <Typography.Text type="secondary" className="text-xs">
+                    {p.note}
+                  </Typography.Text>
+                )}
+              </div>
+              <Button
+                type="text"
+                shape="circle"
+                aria-label={`Edit ${p.name}`}
+                onClick={() => startEdit(p)}
+                icon={<Pencil size={16} />}
+              />
+              <Button
+                type="text"
+                shape="circle"
+                danger
+                aria-label={`Remove ${p.name}`}
+                onClick={() => setRemoving(p)}
+                icon={<Trash2 size={16} />}
+              />
             </div>
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={removing ? `Remove ${removing.name}?` : "Remove this person?"}
+        description="They come off the list. Entries already logged stay in the jar, with no name on them."
+        confirmLabel="Remove them"
+        destructive
+        pending={deleting}
+        onConfirm={() => {
+          if (!removing) return;
+          onDelete(removing.id);
+          if (editing?.id === removing.id) cancelEdit();
+          setRemoving(null);
+        }}
+      />
     </div>
   );
 }

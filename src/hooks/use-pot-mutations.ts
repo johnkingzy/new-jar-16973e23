@@ -17,6 +17,7 @@ import {
   updateEntry,
   updatePotSettings,
   upsertPerson,
+  deletePerson,
 } from "@/lib/pots.functions";
 import type {
   PersonDraft,
@@ -72,6 +73,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const updateEntryFn = useServerFn(updateEntry);
   const deleteEntryFn = useServerFn(deleteEntry);
   const upsertPersonFn = useServerFn(upsertPerson);
+  const deletePersonFn = useServerFn(deletePerson);
   const createShareLinkFn = useServerFn(createShareLink);
   const revokeShareLinkFn = useServerFn(revokeShareLink);
   const updatePotSettingsFn = useServerFn(updatePotSettings);
@@ -154,6 +156,15 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       invalidate();
       notify.ok("Person saved");
       callbacks.onPersonSaved();
+    },
+    onError,
+  });
+
+  const deletePersonMutation = useMutation({
+    mutationFn: (personId: string) => deletePersonFn({ data: { token, personId } }),
+    onSuccess: () => {
+      invalidate();
+      notify.ok("Person removed");
     },
     onError,
   });
@@ -282,6 +293,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     updateEntry: updateEntryMutation,
     deleteEntry: deleteEntryMutation,
     upsertPerson: upsertPersonMutation,
+    deletePerson: deletePersonMutation,
     createShareLink: createShareLinkMutation,
     revokeShareLink: revokeShareLinkMutation,
     updateSettings: updateSettingsMutation,

@@ -9,7 +9,7 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Breadcrumb, Button, Drawer, Result, Skeleton, Space, Tag } from "antd";
+import { Button, Drawer, Result, Skeleton, Space, Tag } from "antd";
 import { ArrowLeft, Settings, Share2, Users } from "lucide-react";
 import { EntryForm } from "@/components/EntryForm";
 import { DesktopRail, MoneyActionsProvider, MoneyPills, PhoneDock } from "@/components/JarDock";
@@ -171,7 +171,7 @@ function JarShell() {
     );
   }
 
-  const { pot, permission, ancestors, rootPot, people, children } = data;
+  const { pot, permission, ancestors, rootPot, people } = data;
   const isOwner = permission === "owner";
   const canEdit =
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
@@ -198,27 +198,35 @@ function JarShell() {
 
         <div className="jar-stage">
           <header className="jar-top">
+            <Link
+              to={user ? "/jars" : "/"}
+              className="jar-home-btn"
+              aria-label={user ? "Your jars" : "Home"}
+            >
+              🏺
+            </Link>
+            {scopeId && (
+              <button
+                type="button"
+                className="jar-back-btn"
+                aria-label={`Back to ${rootPot.name}`}
+                onClick={() => {
+                  const parent = ancestors[ancestors.length - 1];
+                  openJar(parent && parent.id !== rootPot.id ? parent.id : undefined);
+                }}
+              >
+                <ArrowLeft size={18} />
+              </button>
+            )}
             <div className="min-w-0 flex-1">
-              {ancestors.length > 0 || scopeId ? (
-                <Breadcrumb
-                  items={[
-                    { title: <a onClick={() => openJar(undefined)}>{rootPot.name}</a> },
-                    ...ancestors
-                      .filter((a) => a.id !== rootPot.id)
-                      .map((a) => ({ title: <a onClick={() => openJar(a.id)}>{a.name}</a> })),
-                    ...(scopeId ? [{ title: pot.name }] : []),
-                  ]}
-                />
-              ) : (
-                <div className="min-w-0">
-                  <div className="truncate font-display text-lg font-bold leading-tight">
-                    {rootPot.name}
-                  </div>
-                  <div className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                    {pot.currency} · {ROLE_LABEL[permission]}
-                  </div>
-                </div>
-              )}
+              <div className="truncate font-display text-lg font-bold leading-tight">
+                {pot.name}
+              </div>
+              <div className="truncate text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+                {scopeId ? `in ${rootPot.name}` : ROLE_LABEL[permission]}
+                {" · "}
+                {pot.currency}
+              </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
@@ -270,24 +278,6 @@ function JarShell() {
               <h1 className="font-display mb-4 text-3xl font-bold tracking-tight">
                 {section.label}
               </h1>
-            )}
-
-            {scopeId && (
-              <button
-                type="button"
-                onClick={() => openJar(undefined)}
-                className="panel mb-4 block w-full text-left"
-              >
-                <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                  Inside
-                </div>
-                <div className="font-display text-xl font-bold">{pot.name}</div>
-                <div className="text-sm text-muted-foreground">
-                  Numbers here are for this jar
-                  {children.length > 0 ? " and everything nested in it" : ""}. Tap to go back to{" "}
-                  {rootPot.name}.
-                </div>
-              </button>
             )}
 
             <Outlet />

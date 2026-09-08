@@ -45,16 +45,6 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         )}
       </Card>
 
-      <Card size="small" className="mb-4">
-        <Typography.Text strong className="block">
-          Repeating money
-        </Typography.Text>
-        <Typography.Paragraph type="secondary" className="mb-0 mt-1 text-xs">
-          Set up on the entry itself: add a Money In or Money Out, switch on "This repeats" and pick
-          how often. The next one always shows under Upcoming, and lands in the jar on its date.
-        </Typography.Paragraph>
-      </Card>
-
       <Button
         type="primary"
         htmlType="submit"

@@ -7,6 +7,7 @@ import {
   updateEntry as updateEntryServer,
   deleteEntry as deleteEntryServer,
   upsertPerson as upsertPersonServer,
+  deletePerson as deletePersonServer,
   createShareLink as createShareLinkServer,
   revokeShareLink as revokeShareLinkServer,
   updatePotSettings as updatePotSettingsServer,
@@ -223,6 +224,15 @@ export const upsertPerson = createServerFn({ method: "POST" })
       archived: data.archived,
     }),
   );
+
+const deletePersonSchema = z.object({
+  token: z.string().min(1),
+  personId: z.string().uuid(),
+});
+
+export const deletePerson = createServerFn({ method: "POST" })
+  .inputValidator((data) => deletePersonSchema.parse(data))
+  .handler(async ({ data }) => deletePersonServer(data.token, data.personId));
 
 const createShareLinkSchema = z.object({
   token: z.string().min(1),

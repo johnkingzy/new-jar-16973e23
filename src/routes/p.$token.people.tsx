@@ -23,6 +23,9 @@ function PeoplePage() {
       <PeopleManager
         people={data.people}
         onSave={(person) => mutations.upsertPerson.mutate(person)}
+        onDelete={(id) => mutations.deletePerson.mutate(id)}
+        saving={mutations.upsertPerson.isPending}
+        deleting={mutations.deletePerson.isPending}
       />
     </OwnerOnly>
   );
