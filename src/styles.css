@@ -614,24 +614,86 @@
 }
 
 .jar-visual {
-  width: min(52vw, 220px);
+  container-type: inline-size;
+  width: min(78vw, 300px);
 }
 .overview-hero .jar-visual {
-  width: min(46vw, 200px);
+  width: min(78vw, 300px);
 }
 .overview-pills {
   display: none;
 }
+.jar-readout {
+  width: 58%;
+}
+.jar-readout-amount {
+  font-size: clamp(1.05rem, 16cqi, 2.35rem);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.jar-readout-amount-long {
+  font-size: clamp(0.92rem, 12cqi, 1.7rem);
+}
 @media (min-width: 1024px) {
-  .jar-visual {
-    width: min(100%, 300px);
-  }
+  .jar-visual,
   .overview-hero .jar-visual {
-    width: min(100%, 280px);
+    width: min(100%, 320px);
   }
   .overview-pills {
     display: block;
   }
+}
+
+.overview-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding-top: 0.25rem;
+}
+.overview-hero {
+  gap: 0.75rem;
+}
+.overview-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.8rem;
+}
+
+.jar-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border-radius: 1.1rem;
+  background: var(--color-card);
+}
+.jar-row-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.jar-row-body {
+  min-width: 0;
+  flex: 1;
+}
+.jar-row-title {
+  display: block;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.jar-row-side {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
 }
 
 .jar-drawer.ant-drawer-content-wrapper,

@@ -28,11 +28,8 @@ export function EntryRow({
   const fromRepeat = Boolean(entry.recurring_entry_id);
 
   return (
-    <div
-      className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5"
-      style={{ background: "var(--color-card)" }}
-    >
-      <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+    <div className="jar-row">
+      <div className="jar-row-main">
         <span
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
           style={{
@@ -42,25 +39,25 @@ export function EntryRow({
         >
           {isIn ? <Plus size={16} /> : <Minus size={16} />}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="jar-row-body">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-semibold">
+            <span className="jar-row-title">
               {person?.name ?? (isTransfer ? "Between jars" : "Unknown")}
             </span>
             {fromRepeat && (
               <Tooltip title="Added by a repeat">
-                <Repeat size={12} style={{ opacity: 0.6 }} />
+                <Repeat size={12} className="shrink-0" style={{ opacity: 0.6 }} />
               </Tooltip>
             )}
           </div>
-          <Typography.Text type="secondary" className="block truncate text-xs">
+          <Typography.Text type="secondary" className="block text-xs">
             {formatDay(entry.entry_date)}
             {entry.note ? ` · ${entry.note}` : ""}
           </Typography.Text>
         </div>
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="jar-row-side">
         <span
           className="number-tabular whitespace-nowrap font-bold"
           style={{ color: isIn ? "var(--color-money-in)" : "var(--color-money-out)" }}
@@ -69,7 +66,7 @@ export function EntryRow({
           {formatCurrency(currencySymbol, entry.amount)}
         </span>
         {canEdit && (
-          <div className="flex gap-0.5">
+          <div className="flex">
             {!isTransfer && (
               <Button
                 type="text"

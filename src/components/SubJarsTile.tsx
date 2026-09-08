@@ -64,15 +64,7 @@ export function SubJarsTile({
 
   return (
     <Card
-      title="Sub-jars"
       size="small"
-      extra={
-        children.length > 0 ? (
-          <Typography.Text type="secondary" className="number-tabular text-xs font-bold">
-            {formatCurrency(currencySymbol, unallocated)} loose here
-          </Typography.Text>
-        ) : undefined
-      }
       {...(isOwner
         ? {
             actions: [
@@ -96,76 +88,75 @@ export function SubJarsTile({
         />
       ) : (
         <div className="space-y-2">
+          <Typography.Text type="secondary" className="number-tabular mb-1 block text-xs font-bold">
+            {formatCurrency(currencySymbol, unallocated)} loose here
+          </Typography.Text>
           {children.map((child) => (
-            <div
-              key={child.id}
-              className="flex min-w-0 flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5"
-              style={{ background: "var(--color-card)" }}
-            >
+            <div key={child.id} className="jar-row">
               <button
                 type="button"
                 onClick={() => onOpen(child.id)}
-                className="flex min-w-0 flex-1 basis-44 items-center gap-3 text-left"
+                className="jar-row-main text-left"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-base">
                   🫙
                 </span>
-                <span className="min-w-0 flex-1">
-                  <Typography.Text strong className="block truncate">
-                    {child.name}
-                  </Typography.Text>
+                <span className="jar-row-body">
+                  <span className="jar-row-title">{child.name}</span>
                   <Typography.Text type="secondary" className="block text-xs">
                     {child.childCount > 0
                       ? `${child.childCount} inside · ${formatCurrency(currencySymbol, child.rollup)} total`
                       : "No sub-jars"}
                   </Typography.Text>
                 </span>
-                <span className="number-tabular shrink-0 font-bold">
+              </button>
+
+              <div className="jar-row-side">
+                <span className="number-tabular whitespace-nowrap font-bold">
                   {child.rollup < 0 ? "−" : ""}
                   {formatCurrency(currencySymbol, child.rollup)}
                 </span>
-                <ChevronRight size={16} style={{ opacity: 0.5 }} />
-              </button>
-
-              <Space size={0} className="ml-auto">
-                {canEdit && (
-                  <Tooltip title={`Move money into ${child.name}`}>
-                    <Button
-                      type="text"
-                      shape="circle"
-                      size="small"
-                      aria-label={`Move money into ${child.name}`}
-                      onClick={() => onMoveMoney(child.id)}
-                      icon={<Layers size={15} />}
-                    />
-                  </Tooltip>
-                )}
-                {isOwner && (
-                  <>
-                    <Tooltip title="Take it out — the jar keeps working on its own">
+                <Space size={0}>
+                  {canEdit && (
+                    <Tooltip title={`Move money into ${child.name}`}>
                       <Button
                         type="text"
                         shape="circle"
                         size="small"
-                        aria-label={`Unlink ${child.name}`}
-                        onClick={() => setPending({ kind: "unlink", jar: child })}
-                        icon={<Unlink size={15} />}
+                        aria-label={`Move money into ${child.name}`}
+                        onClick={() => onMoveMoney(child.id)}
+                        icon={<Layers size={15} />}
                       />
                     </Tooltip>
-                    <Tooltip title="Delete this jar and its entries">
-                      <Button
-                        type="text"
-                        shape="circle"
-                        size="small"
-                        danger
-                        aria-label={`Delete ${child.name}`}
-                        onClick={() => setPending({ kind: "delete", jar: child })}
-                        icon={<Trash2 size={15} />}
-                      />
-                    </Tooltip>
-                  </>
-                )}
-              </Space>
+                  )}
+                  {isOwner && (
+                    <>
+                      <Tooltip title="Take it out — the jar keeps working on its own">
+                        <Button
+                          type="text"
+                          shape="circle"
+                          size="small"
+                          aria-label={`Unlink ${child.name}`}
+                          onClick={() => setPending({ kind: "unlink", jar: child })}
+                          icon={<Unlink size={15} />}
+                        />
+                      </Tooltip>
+                      <Tooltip title="Delete this jar and its entries">
+                        <Button
+                          type="text"
+                          shape="circle"
+                          size="small"
+                          danger
+                          aria-label={`Delete ${child.name}`}
+                          onClick={() => setPending({ kind: "delete", jar: child })}
+                          icon={<Trash2 size={15} />}
+                        />
+                      </Tooltip>
+                    </>
+                  )}
+                  <ChevronRight size={16} style={{ opacity: 0.5 }} />
+                </Space>
+              </div>
             </div>
           ))}
         </div>

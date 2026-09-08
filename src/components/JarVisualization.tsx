@@ -89,6 +89,10 @@ export function JarVisualization({
 
   const isOwe = status === "owe";
   const onLiquid = fillPercent > 40;
+  const amountLabel = `${currencySymbol}${(Math.abs(balance) / 100).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 
   return (
     <div className="jar-visual relative mx-auto aspect-square w-full">
@@ -242,21 +246,19 @@ export function JarVisualization({
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", stiffness: 200, damping: 15 }}
-            className="text-center"
+            className="jar-readout text-center"
           >
             <div
-              className={`text-xs font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-[var(--color-jar-on-liquid)]/80" : "text-muted-foreground"}`}
+              className={`text-[11px] font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-[var(--color-jar-on-liquid)]/80" : "text-muted-foreground"}`}
             >
               {isOwe ? "Shortfall" : "In the jar"}
             </div>
             <div
-              className={`number-tabular text-3xl font-bold sm:text-4xl drop-shadow-lg ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
+              className={`jar-readout-amount number-tabular font-bold drop-shadow-lg ${
+                amountLabel.length >= 11 ? "jar-readout-amount-long" : ""
+              } ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
             >
-              {currencySymbol}
-              {(Math.abs(balance) / 100).toLocaleString(undefined, {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+              {amountLabel}
             </div>
             {pendingBalance != null && pendingBalance !== balance && (
               <div

@@ -4,6 +4,7 @@ import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { JarVisualization } from "@/components/JarVisualization";
+import { JarUpcomingTile } from "@/components/JarUpcomingTile";
 import { MoneyPills } from "@/components/JarDock";
 import { useMoneyActions } from "@/lib/jar-actions";
 import { useJarSection } from "@/hooks/use-pot-data";
@@ -51,15 +52,15 @@ function OverviewPage() {
   const person = next ? people.find((p) => p.id === next.personId) : undefined;
 
   return (
-    <div>
-      <div className="overview-hero flex flex-col items-center pt-2 text-center">
+    <div className="overview-page">
+      <div className="overview-hero flex flex-col items-center text-center">
         <JarVisualization
           balance={totals.balance}
           status={status}
           currencySymbol={pot.currency_symbol}
         />
 
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <span className="status-chip" data-tone={status}>
             {STATUS_COPY[status]}
           </span>
@@ -72,15 +73,15 @@ function OverviewPage() {
         </div>
 
         {canEdit && (
-          <div className="overview-pills mx-auto mt-6 w-full max-w-sm">
+          <div className="overview-pills mx-auto w-full max-w-sm">
             <MoneyPills onIn={money.openIn} onOut={money.openOut} />
           </div>
         )}
       </div>
 
       {children.length > 0 && (
-        <div className="mt-10">
-          <div className="mb-3 flex items-end justify-between">
+        <section>
+          <div className="overview-section-head">
             <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
               Inside
             </div>
@@ -102,7 +103,7 @@ function OverviewPage() {
                 search={(s) => ({ ...s, j: child.id })}
                 className="panel min-w-[9.5rem] shrink-0 !px-4 !py-3 text-left"
               >
-                <div className="truncate text-sm font-bold">{child.name}</div>
+                <div className="text-sm font-bold break-words">{child.name}</div>
                 <div className="number-tabular mt-1 text-lg font-bold">
                   {formatCurrency(pot.currency_symbol, child.rollup)}
                 </div>
@@ -115,11 +116,43 @@ function OverviewPage() {
               </div>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
-      <div className="mt-10">
-        <div className="mb-3 flex items-end justify-between">
+      {upcoming.length > 0 && (
+        <section>
+          <div className="overview-section-head">
+            <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+              Coming
+            </div>
+            <Link
+              to="/p/$token/upcoming"
+              params={{ token }}
+              search={(s) => s}
+              className="text-xs font-bold text-primary"
+            >
+              All
+            </Link>
+          </div>
+          <JarUpcomingTile
+            compact
+            items={upcoming}
+            commitments={commitments}
+            people={people}
+            currencySymbol={pot.currency_symbol}
+            canEdit={canEdit}
+            onEdit={(id) => setEditing(entries.find((e) => e.id === id) ?? null)}
+            onDelete={(id) => setDeleting(entries.find((e) => e.id === id) ?? null)}
+            onTogglePause={(ruleId, paused) =>
+              mutations.setRecurringPaused.mutate({ ruleId, paused })
+            }
+            onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
+          />
+        </section>
+      )}
+
+      <section>
+        <div className="overview-section-head">
           <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
             Lately
           </div>
@@ -151,20 +184,7 @@ function OverviewPage() {
             ))}
           </div>
         )}
-      </div>
-
-      {upcoming.length > 0 && (
-        <div className="mt-8 text-center">
-          <Link
-            to="/p/$token/upcoming"
-            params={{ token }}
-            search={(s) => s}
-            className="text-sm font-bold text-primary"
-          >
-            {upcoming.length} coming up
-          </Link>
-        </div>
-      )}
+      </section>
 
       <EntryEditModal
         entry={editing}

@@ -94,7 +94,7 @@ export function PeopleManager({
               style={{ background: "var(--color-card)" }}
             >
               <div className="min-w-0 flex-1">
-                <Typography.Text strong className="block truncate">
+                <Typography.Text strong className="jar-row-title">
                   {p.name}
                 </Typography.Text>
                 {p.note && (
