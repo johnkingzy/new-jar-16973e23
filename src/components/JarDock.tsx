@@ -24,18 +24,35 @@ export function MoneyPills({
   onIn,
   onOut,
   compact = false,
+  hands = false,
 }: {
   onIn: () => void;
   onOut: () => void;
   compact?: boolean;
+  hands?: boolean;
 }) {
+  if (hands) {
+    return (
+      <div className="jar-hands">
+        <button type="button" className="jar-hand jar-hand-in" onClick={onIn}>
+          <Plus size={18} strokeWidth={2.8} />
+          Drop in
+        </button>
+        <button type="button" className="jar-hand jar-hand-out" onClick={onOut}>
+          <Minus size={18} strokeWidth={2.8} />
+          Take out
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className={compact ? "flex gap-2" : "grid grid-cols-2 gap-3"}>
       <button
         type="button"
         className="money-pill money-pill-in"
         onClick={onIn}
-        aria-label="Money in"
+        aria-label="Drop in"
       >
         <Plus size={compact ? 16 : 18} strokeWidth={2.6} />
         <span className="money-pill-label">In</span>
@@ -44,7 +61,7 @@ export function MoneyPills({
         type="button"
         className="money-pill money-pill-out"
         onClick={onOut}
-        aria-label="Money out"
+        aria-label="Take out"
       >
         <Minus size={compact ? 16 : 18} strokeWidth={2.6} />
         <span className="money-pill-label">Out</span>

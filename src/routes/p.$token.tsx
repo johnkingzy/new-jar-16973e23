@@ -339,7 +339,7 @@ function JarShell() {
           height="auto"
           title={
             <Space>
-              {entryDrawer === "out" ? "Take out" : "Put in"}
+              {entryDrawer === "out" ? "Take out" : "Drop in"}
               <Tag color={entryDrawer === "out" ? "red" : "green"}>{pot.name}</Tag>
             </Space>
           }

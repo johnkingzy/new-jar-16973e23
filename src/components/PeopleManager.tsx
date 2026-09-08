@@ -3,6 +3,7 @@ import { Button, Card, Empty, Form, Input, Typography } from "antd";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { PersonDraft } from "@/lib/jar-types";
+import { personInitials } from "@/components/MiniJar";
 import type { Person } from "@/lib/pots.server";
 
 interface PeopleManagerProps {
@@ -90,9 +91,12 @@ export function PeopleManager({
           {live.map((p) => (
             <div
               key={p.id}
-              className="flex min-w-0 items-center gap-2 rounded-2xl px-4 py-3"
+              className="flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3"
               style={{ background: "var(--color-card)" }}
             >
+              <span className="person-coin" aria-hidden>
+                {personInitials(p.name)}
+              </span>
               <div className="min-w-0 flex-1">
                 <Typography.Text strong className="jar-row-title">
                   {p.name}

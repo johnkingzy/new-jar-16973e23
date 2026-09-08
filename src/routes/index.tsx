@@ -69,41 +69,43 @@ function HomePage() {
     <div className="home-stage">
       <div className="home-visual">
         <JarVisualization balance={186000} status="funded" currencySymbol="$" showReadout={false} />
-        <p className="font-display mt-2 text-center text-sm font-semibold tracking-wide text-muted-foreground">
-          A pot you share. That's the whole product.
-        </p>
+        <p className="home-kicker">A pot you share. That's the whole product.</p>
       </div>
 
       <div className="home-copy">
-        <h1 className="font-display mb-1 text-4xl font-bold tracking-tight">Name the jar.</h1>
-        <p className="mb-6 text-muted-foreground">Then put money in, or take money out.</p>
+        <div className="lid-label">
+          <h1 className="font-display mb-1 text-4xl font-bold tracking-tight">Name the jar.</h1>
+          <p className="mb-5 text-muted-foreground">
+            Write it on the lid. Then drop money in, or take it out.
+          </p>
 
-        <Form
-          layout="vertical"
-          requiredMark={false}
-          initialValues={{ name: "", currency: "USD" }}
-          onFinish={(values) => void handleCreate(values)}
-        >
-          <Form.Item
-            name="name"
-            rules={[{ required: true, message: "What's it for?" }]}
-            className="!mb-3"
+          <Form
+            layout="vertical"
+            requiredMark={false}
+            initialValues={{ name: "", currency: "USD" }}
+            onFinish={(values) => void handleCreate(values)}
           >
-            <Input size="large" placeholder="Rent, cleaner, the trip…" autoFocus />
-          </Form.Item>
-          <Form.Item name="currency" className="!mb-4">
-            <Select
-              size="large"
-              options={CURRENCIES.map((c) => ({
-                label: `${c.code}  ${c.symbol}`,
-                value: c.code,
-              }))}
-            />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-            Start this jar
-          </Button>
-        </Form>
+            <Form.Item
+              name="name"
+              rules={[{ required: true, message: "What's it for?" }]}
+              className="!mb-3"
+            >
+              <Input size="large" placeholder="Rent, cleaner, the trip…" autoFocus />
+            </Form.Item>
+            <Form.Item name="currency" className="!mb-4">
+              <Select
+                size="large"
+                options={CURRENCIES.map((c) => ({
+                  label: `${c.code}  ${c.symbol}`,
+                  value: c.code,
+                }))}
+              />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" size="large" block loading={creating}>
+              Seal it
+            </Button>
+          </Form>
+        </div>
 
         <div className="mt-8">
           {loading ? null : user ? (

@@ -50,6 +50,7 @@ function ActivityPage() {
   const [from, setFrom] = useState<Dayjs | null>(null);
   const [to, setTo] = useState<Dayjs | null>(null);
   const [query, setQuery] = useState("");
+  const [narrow, setNarrow] = useState(false);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,
@@ -82,47 +83,54 @@ function ActivityPage() {
   return (
     <div className="space-y-4">
       {settled.length > 0 && (
-        <div className="activity-filters">
-          <Input.Search
-            allowClear
-            placeholder="Search notes"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Select
-            value={personId}
-            onChange={setPersonId}
-            options={[
-              { value: "all", label: "Everyone" },
-              ...data.people.map((p) => ({ value: p.id, label: p.name })),
-            ]}
-          />
-          <Segmented
-            block
-            value={direction}
-            onChange={(value) => setDirection(value as "all" | "in" | "out")}
-            options={[
-              { label: "All", value: "all" },
-              { label: "In", value: "in" },
-              { label: "Out", value: "out" },
-            ]}
-          />
-          <DatePicker
-            value={from}
-            onChange={(next) => setFrom(next)}
-            placeholder="From"
-            allowClear
-            inputReadOnly
-            style={{ width: "100%" }}
-          />
-          <DatePicker
-            value={to}
-            onChange={(next) => setTo(next)}
-            placeholder="To"
-            allowClear
-            inputReadOnly
-            style={{ width: "100%" }}
-          />
+        <div>
+          <button type="button" className="tape-narrow" onClick={() => setNarrow((n) => !n)}>
+            {narrow ? "Hide filters" : "Narrow this tape"}
+          </button>
+          {narrow && (
+            <div className="activity-filters mt-3">
+              <Input.Search
+                allowClear
+                placeholder="Search notes"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <Select
+                value={personId}
+                onChange={setPersonId}
+                options={[
+                  { value: "all", label: "Everyone" },
+                  ...data.people.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
+              <Segmented
+                block
+                value={direction}
+                onChange={(value) => setDirection(value as "all" | "in" | "out")}
+                options={[
+                  { label: "All", value: "all" },
+                  { label: "In", value: "in" },
+                  { label: "Out", value: "out" },
+                ]}
+              />
+              <DatePicker
+                value={from}
+                onChange={(next) => setFrom(next)}
+                placeholder="From"
+                allowClear
+                inputReadOnly
+                style={{ width: "100%" }}
+              />
+              <DatePicker
+                value={to}
+                onChange={(next) => setTo(next)}
+                placeholder="To"
+                allowClear
+                inputReadOnly
+                style={{ width: "100%" }}
+              />
+            </div>
+          )}
         </div>
       )}
 

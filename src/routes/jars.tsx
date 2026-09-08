@@ -17,6 +17,7 @@ import {
   useAuthUser,
 } from "@/hooks/use-auth";
 import { claimJar, listMyJars, previewJar } from "@/lib/pots.functions";
+import { MiniJar } from "@/components/MiniJar";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 
 export const Route = createFileRoute("/jars")({
@@ -202,12 +203,10 @@ function JarsPage() {
                   <Link key={jar.id} to="/p/$token" params={{ token: jar.token }} className="block">
                     <Card size="small" hoverable>
                       <div className="flex items-center gap-3">
-                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-2xl">
-                          🏺
-                        </span>
+                        <MiniJar name="" amount="" fill={62} bare />
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-2">
-                            <Typography.Text strong className="truncate">
+                            <Typography.Text strong className="jar-row-title">
                               {jar.name}
                             </Typography.Text>
                             {jar.role !== "owner" && (
