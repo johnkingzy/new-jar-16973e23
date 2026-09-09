@@ -598,6 +598,10 @@
   color: var(--color-primary);
   text-decoration: none;
   padding: 0.35rem 0.6rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
 }
 .landing-hero {
   position: relative;
@@ -691,8 +695,14 @@
 .landing-cta:active {
   transform: scale(0.98);
 }
-.landing-band,
-.landing-open {
+.landing-hero-form {
+  max-width: 22rem;
+}
+.landing-hero-form .ant-input,
+.landing-hero-form .ant-select-selector {
+  font-size: 16px !important;
+}
+.landing-band {
   width: min(100%, 72rem);
   margin: 0 auto;
   padding: 4.5rem 1.25rem;
@@ -752,9 +762,8 @@
 .landing-faq-band .landing-help-list {
   margin-top: 1.5rem;
 }
-.landing-open {
-  padding-bottom: 5.5rem;
-  scroll-margin-top: 4.5rem;
+.landing-faq-band .landing-account {
+  margin-top: 1.75rem;
 }
 .landing-start {
   max-width: 24rem;
@@ -949,8 +958,7 @@
   .landing-hero-copy {
     max-width: 32rem;
   }
-  .landing-band,
-  .landing-open {
+  .landing-band {
     padding: 6.5rem 2.5rem;
   }
   .landing-night {
@@ -965,16 +973,6 @@
   }
   .landing-night .device {
     width: min(100%, 20rem);
-  }
-  .landing-open {
-    display: flex;
-    flex-direction: row;
-    align-items: start;
-    gap: 4rem;
-  }
-  .landing-continue {
-    margin: 0;
-    flex: 0 0 22rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

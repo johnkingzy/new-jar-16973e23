@@ -1,16 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Button, Form, Input, Select } from "antd";
-import { ArrowRight } from "lucide-react";
 import { JarVisualization } from "@/components/JarVisualization";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
-import { forgetThisBrowser, JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
-import { createPot, listMyJars } from "@/lib/pots.functions";
+import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
+import { createPot } from "@/lib/pots.functions";
 import { CURRENCIES } from "@/lib/currencies";
 
 type Life = {
@@ -107,18 +105,12 @@ function HomePage() {
   const notify = useNotify();
   const [form] = Form.useForm<{ name: string; currency: string }>();
   const createPotFn = useServerFn(createPot);
-  const listJarsFn = useServerFn(listMyJars);
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
+  const [naming, setNaming] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [life, setLife] = useState<Life>(LIVES[0]!);
   const reduceMotion = useReducedMotion();
-
-  const { data: jars } = useQuery({
-    queryKey: ["my-jars", user?.id],
-    queryFn: () => listJarsFn(),
-    enabled: Boolean(user),
-  });
 
   const handleCreate = async (values: { name: string; currency: string }) => {
     const name = values.name.trim();
@@ -143,9 +135,12 @@ function HomePage() {
     }
   };
 
-  const forget = async () => {
-    await forgetThisBrowser();
-    notify.ok("Signed out of this browser.");
+  const startNaming = () => {
+    setNaming(true);
+    window.requestAnimationFrame(() => {
+      document.getElementById("open")?.scrollIntoView({ block: "end" });
+      document.querySelector<HTMLInputElement>("#open input")?.focus();
+    });
   };
 
   const pickLife = (next: Life) => {
@@ -163,9 +158,9 @@ function HomePage() {
               Your jars
             </Link>
           )}
-          <a href="#open" className="landing-bar-link">
+          <button type="button" className="landing-bar-link" onClick={startNaming}>
             Name a jar
-          </a>
+          </button>
           <ThemeToggle />
         </div>
       </header>
@@ -183,9 +178,42 @@ function HomePage() {
           <p className="landing-lede">
             You both know there's money. Neither of you can point at it.
           </p>
-          <a href="#open" className="landing-cta">
-            Name a jar
-          </a>
+          {naming ? (
+            <div className="landing-hero-form" id="open">
+              <Form
+                form={form}
+                layout="vertical"
+                requiredMark={false}
+                initialValues={{ name: "", currency: "USD" }}
+                onFinish={(values) => void handleCreate(values)}
+              >
+                <Form.Item
+                  name="name"
+                  rules={[{ required: true, message: "What's it for?" }]}
+                  className="!mb-2"
+                >
+                  <Input size="large" placeholder="Rent, the cleaner, July" />
+                </Form.Item>
+                <Form.Item name="currency" className="!mb-3">
+                  <Select
+                    size="large"
+                    options={CURRENCIES.map((c) => ({
+                      label: `${c.code}  ${c.symbol}`,
+                      value: c.code,
+                    }))}
+                  />
+                </Form.Item>
+                <Button type="primary" htmlType="submit" size="large" block loading={creating}>
+                  Name a jar
+                </Button>
+              </Form>
+              <p className="landing-note">No password. Copy the link to get back in.</p>
+            </div>
+          ) : (
+            <button type="button" className="landing-cta" onClick={startNaming}>
+              Name a jar
+            </button>
+          )}
         </div>
       </section>
 
@@ -286,106 +314,34 @@ function HomePage() {
             </p>
           </details>
         </div>
-      </section>
-
-      <section className="landing-open" id="open">
-        {!loading && user && (
-          <div className="landing-continue">
-            <div className="landing-start-kicker">Welcome back</div>
-            <p className="landing-continue-copy">
-              {email ? `Saved to ${email}.` : "Jars on this browser."}
-            </p>
-            {jars && jars.length > 0 ? (
-              <div className="landing-jar-list">
-                {jars.slice(0, 3).map((jar) => (
-                  <Link
-                    key={jar.id}
-                    to="/p/$token"
-                    params={{ token: jar.token }}
-                    className="landing-jar-chip"
-                  >
-                    <span className="min-w-0 truncate">{jar.name}</span>
-                    <ArrowRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
-                  </Link>
-                ))}
-                {jars.length > 3 && (
-                  <Link to="/jars" className="landing-quiet">
-                    See all {jars.length}
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <Link to="/jars" className="landing-continue-btn">
-                Open your jars
-              </Link>
-            )}
-            <button type="button" onClick={() => void forget()} className="landing-quiet">
-              Sign out of this browser
-            </button>
-          </div>
-        )}
-
-        <div className="landing-start">
-          <h2 className="landing-h2">{user ? "Name another." : "Name this jar."}</h2>
-          <Form
-            form={form}
-            layout="vertical"
-            requiredMark={false}
-            initialValues={{ name: "", currency: "USD" }}
-            onFinish={(values) => void handleCreate(values)}
-          >
-            <Form.Item
-              name="name"
-              rules={[{ required: true, message: "What's it for?" }]}
-              className="!mb-3"
-            >
-              <Input size="large" placeholder="Rent, the cleaner, July" />
-            </Form.Item>
-            <Form.Item name="currency" className="!mb-4">
-              <Select
-                size="large"
-                options={CURRENCIES.map((c) => ({
-                  label: `${c.code}  ${c.symbol}`,
-                  value: c.code,
-                }))}
-              />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-              Name a jar
-            </Button>
-          </Form>
-          <p className="landing-note">No password to start. The link is how you get back in.</p>
-
-          {!user && (
-            <div className="landing-account">
-              {signIn ? (
-                <div className="landing-signin">
-                  <div className="landing-start-kicker">Been here</div>
-                  <EmailCodeGate
-                    sendLabel="Find my jars"
-                    verifyLabel="Show my jars"
-                    onVerified={() => navigate({ to: "/jars" })}
-                  />
-                  <button
-                    type="button"
-                    className="mt-3 text-xs font-semibold text-muted-foreground"
-                    onClick={() => setSignIn(false)}
-                  >
-                    Not now
-                  </button>
-                </div>
-              ) : (
+        {!user && (
+          <div className="landing-account">
+            {signIn ? (
+              <div className="landing-signin">
+                <EmailCodeGate
+                  sendLabel="Find my jars"
+                  verifyLabel="Show my jars"
+                  onVerified={() => navigate({ to: "/jars" })}
+                />
                 <button
                   type="button"
-                  className="text-sm font-semibold text-muted-foreground"
-                  onClick={() => setSignIn(true)}
+                  className="mt-3 text-xs font-semibold text-muted-foreground"
+                  onClick={() => setSignIn(false)}
                 >
-                  I already have jars on an email
+                  Not now
                 </button>
-              )}
-            </div>
-          )}
-        </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="landing-quiet"
+                onClick={() => setSignIn(true)}
+              >
+                I already have jars on an email
+              </button>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );
