@@ -2,10 +2,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Button, Form, Input, Select } from "antd";
 import { ArrowRight } from "lucide-react";
 import { JarVisualization } from "@/components/JarVisualization";
-import { MiniJar } from "@/components/MiniJar";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
@@ -16,69 +16,69 @@ import { CURRENCIES } from "@/lib/currencies";
 type Life = {
   name: string;
   amount: string;
-  fill: number;
   balance: number;
   status: "funded" | "low" | "owe";
-  line: string;
   headline: string;
   beat: string;
   whisper: string;
   slipWho: string;
   slipAmount: string;
+  photo: string;
+  alt: string;
 };
 
 const LIVES: Life[] = [
   {
     name: "July trip",
     amount: "$1,240",
-    fill: 82,
     balance: 124000,
     status: "funded",
-    line: "Flights in three weeks.",
     headline: "$260 short of the flights.",
     beat: "You dropped two hundred in on Sunday. They can see it on the glass.",
     whisper: "On track · $260 to go",
     slipWho: "You · deposit",
     slipAmount: "+$200.00",
+    photo: "/landing/trip.jpg",
+    alt: "An open suitcase on a bed, with a glass jar of coins on the dresser.",
   },
   {
     name: "The cleaner",
     amount: "$90",
-    fill: 38,
     balance: 9000,
     status: "low",
-    line: "Friday. Sam.",
     headline: "Friday. Sam takes forty-five.",
     beat: "You don't text about it. It's on the glass.",
     whisper: "Next out Friday · Sam",
     slipWho: "Sam · cleaner",
     slipAmount: "−$45.00",
+    photo: "/landing/cleaner.jpg",
+    alt: "A kitchen counter after cleaning, keys and a glass jar of coins by the sink.",
   },
   {
     name: "Weekend",
     amount: "$0.00",
-    fill: 8,
     balance: 0,
     status: "funded",
-    line: "Maya covered dinner.",
     headline: "Maya covered Friday.",
     beat: "The jar went even. Nobody has to keep the score.",
     whisper: "Even.",
     slipWho: "Maya · Friday dinner",
     slipAmount: "−$62.00",
+    photo: "/landing/dinner.jpg",
+    alt: "A restaurant table after dinner, a glass jar of coins between two plates.",
   },
   {
     name: "Eating out",
     amount: "$82",
-    fill: 26,
     balance: 8200,
     status: "low",
-    line: "The 11th. $82 left.",
     headline: "Eighty-two left, and it's the 11th.",
     beat: "Tacos last night. The month still has a bottom you can see.",
     whisper: "$82 left this month",
     slipWho: "You · tacos",
     slipAmount: "−$18.00",
+    photo: "/landing/eating.jpg",
+    alt: "Weeknight takeout on a small table next to a glass jar of coins.",
   },
 ];
 
@@ -112,6 +112,7 @@ function HomePage() {
   const [creating, setCreating] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [life, setLife] = useState<Life>(LIVES[0]!);
+  const reduceMotion = useReducedMotion();
 
   const { data: jars } = useQuery({
     queryKey: ["my-jars", user?.id],
@@ -162,37 +163,33 @@ function HomePage() {
               Your jars
             </Link>
           )}
+          <a href="#open" className="landing-bar-link">
+            Name a jar
+          </a>
           <ThemeToggle />
         </div>
       </header>
 
       <section className="landing-hero">
-        <p className="landing-kicker">Money Jar</p>
-        <h1 className="landing-title">
-          A jar for money
-          <br />
-          you share.
-        </h1>
-        <p className="landing-lede">
-          You both know there's money. Neither of you can point at it.
-        </p>
-        <div className="landing-hero-actions">
+        <div className="landing-hero-media">
+          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table." />
+        </div>
+        <div className="landing-hero-copy">
+          <h1 className="landing-title">
+            A jar for money
+            <br />
+            you share.
+          </h1>
+          <p className="landing-lede">
+            You both know there's money. Neither of you can point at it.
+          </p>
           <a href="#open" className="landing-cta">
             Name a jar
           </a>
-          {!loading && user && (
-            <Link to="/jars" className="landing-cta-quiet">
-              Your jars
-            </Link>
-          )}
-        </div>
-        <div className="landing-hero-jar" aria-hidden>
-          <JarVisualization balance={84200} status="funded" currencySymbol="$" />
         </div>
       </section>
 
-      <section className="landing-band">
-        <p className="landing-kicker">The money</p>
+      <section className="landing-band landing-nights">
         <h2 className="landing-h2">
           July. The cleaner.
           <br />
@@ -201,53 +198,50 @@ function HomePage() {
         <p className="landing-sub">
           You name the jar after the thing. Then the number has somewhere to live.
         </p>
-
-        <div className="landing-stage">
-          {LIVES.map((item, i) => (
+        <div className="landing-picks">
+          {LIVES.map((item) => (
             <button
               key={item.name}
               type="button"
-              className={`landing-life landing-life-${i}`}
+              className="landing-pick"
               data-active={life.name === item.name}
               onClick={() => pickLife(item)}
             >
-              <MiniJar name="" amount="" fill={item.fill} bare />
-              <span className="landing-life-copy">
-                <span className="landing-life-name">{item.name}</span>
-                <span className="landing-life-line">{item.line}</span>
-              </span>
-              <span className="landing-life-amt number-tabular">{item.amount}</span>
+              {item.name}
             </button>
           ))}
-          <p className="landing-stage-center">
-            <span>{life.name}</span>
-            <span className="number-tabular">{life.amount}</span>
-          </p>
         </div>
-
-        <div className="landing-scene">
-          <div className="landing-scene-copy">
-            <p className="landing-kicker">{life.name}</p>
-            <h2 className="landing-h2">{life.headline}</h2>
+        <div className="landing-night">
+          <motion.img
+            key={life.photo}
+            className="landing-night-photo"
+            src={life.photo}
+            alt={life.alt}
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          />
+          <div className="landing-night-copy">
+            <h3 className="landing-h2">{life.headline}</h3>
             <p className="landing-sub">{life.beat}</p>
-          </div>
-          <div className="landing-shot" aria-hidden>
-            <div className="device">
-              <div className="device-screen">
-                <div className="device-lid">{life.name}</div>
-                <JarVisualization
-                  balance={life.balance}
-                  status={life.status}
-                  currencySymbol="$"
-                />
-                <p className="device-whisper">{life.whisper}</p>
-                <div className="jar-hands device-hands">
-                  <span className="jar-hand jar-hand-in">Drop in</span>
-                  <span className="jar-hand jar-hand-out">Take out</span>
-                </div>
-                <div className="device-slip">
-                  <span>{life.slipWho}</span>
-                  <span className="number-tabular">{life.slipAmount}</span>
+            <div className="landing-shot">
+              <div className="device">
+                <div className="device-screen">
+                  <div className="device-lid">{life.name}</div>
+                  <JarVisualization
+                    balance={life.balance}
+                    status={life.status}
+                    currencySymbol="$"
+                  />
+                  <p className="device-whisper">{life.whisper}</p>
+                  <div className="jar-hands device-hands">
+                    <span className="jar-hand jar-hand-in">Drop in</span>
+                    <span className="jar-hand jar-hand-out">Take out</span>
+                  </div>
+                  <div className="device-slip">
+                    <span>{life.slipWho}</span>
+                    <span className="number-tabular">{life.slipAmount}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -256,7 +250,6 @@ function HomePage() {
       </section>
 
       <section className="landing-band landing-solve">
-        <p className="landing-kicker">That's it</p>
         <h2 className="landing-h2">One thing.</h2>
         <p>
           Name the jar. Drop money in or take it out, then send the link. The other person sees
@@ -269,7 +262,6 @@ function HomePage() {
       </section>
 
       <section className="landing-band landing-faq-band">
-        <p className="landing-kicker">Questions</p>
         <h2 className="landing-h2">If you're stuck</h2>
         <div className="landing-help-list">
           <details className="landing-help">
@@ -334,8 +326,7 @@ function HomePage() {
         )}
 
         <div className="landing-start">
-          <p className="landing-kicker">{user ? "Start another" : "Open one"}</p>
-          <h2 className="landing-h2">Name this jar.</h2>
+          <h2 className="landing-h2">{user ? "Name another." : "Name this jar."}</h2>
           <Form
             form={form}
             layout="vertical"
@@ -360,7 +351,7 @@ function HomePage() {
               />
             </Form.Item>
             <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-              Open this jar
+              Name a jar
             </Button>
           </Form>
           <p className="landing-note">No password to start. The link is how you get back in.</p>

@@ -599,60 +599,86 @@
   text-decoration: none;
   padding: 0.35rem 0.6rem;
 }
-.landing-kicker {
-  margin: 0 0 0.85rem;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--color-muted-foreground);
-}
 .landing-hero {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  min-height: calc(100svh - 3.6rem);
-  padding: 3.5vh 1.25rem 4vh;
+  align-items: flex-end;
+  min-height: 100dvh;
+  padding: 4.5rem max(1.25rem, calc((100vw - 80rem) / 2 + 2.5rem))
+    max(1.35rem, env(safe-area-inset-bottom));
+}
+.landing-hero-media {
+  position: absolute;
+  inset: 0;
+}
+.landing-hero-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 50%;
+}
+.landing-hero-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to top,
+      var(--color-background) 0%,
+      color-mix(in oklch, var(--color-background) 88%, transparent) 36%,
+      transparent 62%
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in oklch, var(--color-background) 58%, transparent) 0%,
+      transparent 52%
+    );
+}
+.dark .landing-hero-media::after {
+  background:
+    linear-gradient(
+      to top,
+      var(--color-background) 0%,
+      color-mix(in oklch, var(--color-background) 82%, transparent) 38%,
+      transparent 64%
+    ),
+    linear-gradient(to right, rgb(0 0 0 / 0.5) 0%, transparent 54%);
+}
+.landing-hero-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 28rem;
 }
 .landing-title {
   font-family: var(--font-display);
-  font-size: clamp(2.85rem, 9.2vw, 6.35rem);
+  font-size: clamp(1.9rem, 5.6vw, 4.4rem);
   font-weight: 700;
   letter-spacing: -0.04em;
-  line-height: 0.92;
-  margin: 0 0 1.15rem;
+  line-height: 1.08;
+  margin: 0 0 0.75rem;
 }
 .landing-lede,
 .landing-sub {
-  margin: 0 auto 1.75rem;
-  font-size: 1.12rem;
+  margin: 0 0 1.35rem;
+  font-size: 1.08rem;
   line-height: 1.5;
   color: var(--color-muted-foreground);
   max-width: 34rem;
 }
 .landing-h2 {
   font-family: var(--font-display);
-  font-size: clamp(2rem, 5.4vw, 3.6rem);
+  font-size: clamp(1.85rem, 4.6vw, 3.2rem);
   font-weight: 700;
   letter-spacing: -0.035em;
-  line-height: 1.02;
-  margin: 0 0 1rem;
-}
-.landing-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem 1.1rem;
-  margin-bottom: 1.35rem;
+  line-height: 1.08;
+  margin: 0 0 0.9rem;
 }
 .landing-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 3.15rem;
-  padding: 0 1.45rem;
+  min-height: 3.05rem;
+  padding: 0 1.4rem;
   border: 0;
   border-radius: 999px;
   background: var(--color-primary);
@@ -662,19 +688,8 @@
   cursor: pointer;
   text-decoration: none;
 }
-.landing-cta-quiet {
-  display: inline-flex;
-  align-items: center;
-  min-height: 3.15rem;
-  font-weight: 800;
-  color: var(--color-muted-foreground);
-  text-decoration: none;
-}
-.landing-hero-jar {
-  width: min(78vw, 42vh, 380px);
-}
-.landing-hero-jar .jar-visual {
-  width: 100%;
+.landing-cta:active {
+  transform: scale(0.98);
 }
 .landing-band,
 .landing-open {
@@ -682,72 +697,45 @@
   margin: 0 auto;
   padding: 4.5rem 1.25rem;
 }
-.landing-stage {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.7rem;
-  margin-top: 2.25rem;
-  padding: 0.85rem;
-  border-radius: 1.6rem;
-  background: color-mix(in oklch, var(--color-card) 62%, transparent);
-  border: 1px solid var(--color-glass-border);
+.landing-nights {
+  scroll-margin-top: 4.75rem;
 }
-.landing-stage-center {
-  display: none;
+.landing-nights .landing-sub {
+  margin-bottom: 1.5rem;
 }
-.landing-life {
+.landing-picks {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  text-align: left;
-  padding: 0.7rem 0.85rem;
-  border: 1px solid transparent;
-  border-radius: 1.15rem;
-  background: var(--color-card);
-  color: inherit;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.35rem;
+  margin: 0 0 1.75rem;
+}
+.landing-pick {
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-muted-foreground);
   cursor: pointer;
 }
-.landing-life[data-active="true"] {
-  border-color: color-mix(in oklch, var(--color-primary) 55%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-primary) 25%, transparent);
+.landing-pick[data-active="true"] {
+  color: var(--color-foreground);
+  box-shadow: inset 0 -2px 0 var(--color-primary);
 }
-.landing-life .mini-jar-bare {
-  width: 2.4rem;
-}
-.landing-life .mini-jar-glass {
-  width: 2.4rem;
-}
-.landing-life-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.12rem;
-}
-.landing-life-name {
-  font-weight: 800;
-  font-size: 0.95rem;
-}
-.landing-life-line {
-  font-size: 0.78rem;
-  color: var(--color-muted-foreground);
-}
-.landing-life-amt {
-  font-weight: 800;
-  font-size: 0.95rem;
-  white-space: nowrap;
-}
-.landing-scene {
+.landing-night {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
-  margin-top: 2.75rem;
+  gap: 1.5rem;
 }
-.landing-scene-copy .landing-sub {
-  margin-left: 0;
-  margin-right: 0;
-  margin-bottom: 0;
+.landing-night-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: center 60%;
+  border-radius: 1.15rem;
+}
+.landing-night-copy .landing-sub {
+  margin-bottom: 1.25rem;
 }
 .landing-solve {
   max-width: 38rem;
@@ -951,87 +939,32 @@
   font-size: 0.85rem;
   font-weight: 700;
 }
-@media (min-width: 768px) {
-  .landing-stage {
-    grid-template-columns: 1fr 1fr;
-    padding: 1.15rem;
-    gap: 0.85rem;
-  }
-}
 @media (min-width: 1024px) {
   .landing-bar {
-    padding: 1.05rem max(2.5rem, calc((100vw - 80rem) / 2 + 2.5rem));
+    padding: 0.9rem max(2.5rem, calc((100vw - 80rem) / 2 + 2.5rem));
   }
   .landing-hero {
-    padding: 2vh 2.5rem 3.5vh;
+    padding: 5.5rem max(2.5rem, calc((100vw - 80rem) / 2 + 2.5rem)) 4rem;
   }
-  .landing-hero-jar {
-    width: min(32vh, 340px);
+  .landing-hero-copy {
+    max-width: 32rem;
   }
   .landing-band,
   .landing-open {
-    padding: 6rem 2.5rem;
+    padding: 6.5rem 2.5rem;
   }
-  .landing-stage {
-    grid-template-columns: 1fr 0.9fr 1fr;
-    grid-template-rows: auto 5.5rem auto;
-    min-height: 26rem;
-    padding: 1.6rem 1.4rem;
-    gap: 1rem 1.25rem;
-  }
-  .landing-life {
-    width: auto;
-    max-width: 23rem;
-  }
-  .landing-life-0 {
-    grid-column: 1;
-    grid-row: 1;
-    justify-self: start;
-    align-self: start;
-  }
-  .landing-life-1 {
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
-    align-self: start;
-  }
-  .landing-life-2 {
-    grid-column: 1;
-    grid-row: 3;
-    justify-self: start;
-    align-self: end;
-  }
-  .landing-life-3 {
-    grid-column: 3;
-    grid-row: 3;
-    justify-self: end;
-    align-self: end;
-  }
-  .landing-stage-center {
-    display: flex;
-    grid-column: 2;
-    grid-row: 1 / 4;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: 1.15rem;
-    font-weight: 700;
-    letter-spacing: -0.03em;
-    pointer-events: none;
-  }
-  .landing-stage-center .number-tabular {
-    font-size: 2.1rem;
-    letter-spacing: -0.04em;
-  }
-  .landing-scene {
+  .landing-night {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1.15fr 0.85fr;
     align-items: center;
-    gap: 3.5rem 4rem;
-    margin-top: 4rem;
+    gap: 2.5rem 3rem;
+  }
+  .landing-night-photo {
+    height: auto;
+    max-height: 34rem;
+  }
+  .landing-night .device {
+    width: min(100%, 20rem);
   }
   .landing-open {
     display: flex;
@@ -1047,6 +980,14 @@
 @media (prefers-reduced-motion: reduce) {
   .landing {
     scroll-behavior: auto;
+  }
+  .landing-cta:active {
+    transform: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .landing-hero-media::after {
+    background: color-mix(in oklch, var(--color-background) 86%, transparent);
   }
 }
 
