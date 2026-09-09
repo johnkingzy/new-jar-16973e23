@@ -58,7 +58,7 @@ export const CSS_VAR_KEY: Record<ThemeMode, string> = {
   dark: "jarDark",
 };
 
-const FONT_STACK = '"Quicksand", ui-rounded, ui-sans-serif, system-ui, sans-serif';
+const FONT_STACK = '"Geist", ui-sans-serif, system-ui, sans-serif';
 
 function baseTheme(mode: ThemeMode): ThemeConfig {
   const c = mode === "dark" ? DARK : LIGHT;

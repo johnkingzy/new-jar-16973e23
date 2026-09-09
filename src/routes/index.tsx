@@ -1,9 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useRef, useState } from "react";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { Button, Form, Input, Select } from "antd";
-import { JarVisualization } from "@/components/JarVisualization";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
@@ -54,7 +53,7 @@ const LIVES: Life[] = [
   },
   {
     name: "Weekend",
-    amount: "$0.00",
+    amount: "$0",
     balance: 0,
     status: "funded",
     headline: "Maya covered Friday.",
@@ -109,8 +108,6 @@ function HomePage() {
   const [creating, setCreating] = useState(false);
   const [naming, setNaming] = useState(false);
   const [signIn, setSignIn] = useState(false);
-  const [life, setLife] = useState<Life>(LIVES[0]!);
-  const reduceMotion = useReducedMotion();
 
   const handleCreate = async (values: { name: string; currency: string }) => {
     const name = values.name.trim();
@@ -141,11 +138,6 @@ function HomePage() {
       document.getElementById("open")?.scrollIntoView({ block: "end" });
       document.querySelector<HTMLInputElement>("#open input")?.focus();
     });
-  };
-
-  const pickLife = (next: Life) => {
-    setLife(next);
-    form.setFieldsValue({ name: next.name });
   };
 
   return (
@@ -217,65 +209,11 @@ function HomePage() {
         </div>
       </section>
 
-      <section className="landing-band landing-nights">
-        <h2 className="landing-h2">
-          July. The cleaner.
-          <br />
-          Who paid for dinner.
-        </h2>
-        <p className="landing-sub">
-          You name the jar after the thing. Then the number has somewhere to live.
-        </p>
-        <div className="landing-picks">
-          {LIVES.map((item) => (
-            <button
-              key={item.name}
-              type="button"
-              className="landing-pick"
-              data-active={life.name === item.name}
-              onClick={() => pickLife(item)}
-            >
-              {item.name}
-            </button>
-          ))}
-        </div>
-        <div className="landing-night">
-          <motion.img
-            key={life.photo}
-            className="landing-night-photo"
-            src={life.photo}
-            alt={life.alt}
-            initial={reduceMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          />
-          <div className="landing-night-copy">
-            <h3 className="landing-h2">{life.headline}</h3>
-            <p className="landing-sub">{life.beat}</p>
-            <div className="landing-shot">
-              <div className="device">
-                <div className="device-screen">
-                  <div className="device-lid">{life.name}</div>
-                  <JarVisualization
-                    balance={life.balance}
-                    status={life.status}
-                    currencySymbol="$"
-                  />
-                  <p className="device-whisper">{life.whisper}</p>
-                  <div className="jar-hands device-hands">
-                    <span className="jar-hand jar-hand-in">Drop in</span>
-                    <span className="jar-hand jar-hand-out">Take out</span>
-                  </div>
-                  <div className="device-slip">
-                    <span>{life.slipWho}</span>
-                    <span className="number-tabular">{life.slipAmount}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <div className="landing-stack">
+        {LIVES.map((item, i) => (
+          <NightPanel key={item.name} life={item} place={i} />
+        ))}
+      </div>
 
       <section className="landing-band landing-solve">
         <h2 className="landing-h2">One thing.</h2>
@@ -344,5 +282,33 @@ function HomePage() {
         )}
       </section>
     </div>
+  );
+}
+
+function NightPanel({ life, place }: { life: Life; place: number }) {
+  const ref = useRef<HTMLElement>(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+  const scale = useTransform(scrollYProgress, [0, 1], [1.12, 1]);
+  const y = useTransform(scrollYProgress, [0, 1], ["-6%", "6%"]);
+
+  return (
+    <article ref={ref} className="landing-panel" data-place={place}>
+      <motion.div
+        className="landing-panel-bg"
+        {...(reduceMotion ? {} : { style: { scale, y } })}
+      >
+        <img src={life.photo} alt={life.alt} />
+      </motion.div>
+      <div className="landing-panel-copy">
+        <p className="landing-panel-name">{life.name}</p>
+        <h2 className="landing-h2">{life.headline}</h2>
+        <p className="landing-sub">{life.beat}</p>
+        <p className="landing-panel-amt number-tabular">{life.amount}</p>
+      </div>
+    </article>
   );
 }
