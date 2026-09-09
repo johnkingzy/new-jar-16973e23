@@ -20,6 +20,8 @@ type Life = {
   balance: number;
   status: "funded" | "low" | "owe";
   line: string;
+  headline: string;
+  beat: string;
   whisper: string;
   slipWho: string;
   slipAmount: string;
@@ -32,7 +34,9 @@ const LIVES: Life[] = [
     fill: 82,
     balance: 124000,
     status: "funded",
-    line: "On track. $260 to go.",
+    line: "Flights in three weeks.",
+    headline: "$260 short of the flights.",
+    beat: "You dropped two hundred in on Sunday. They can see it on the glass.",
     whisper: "On track · $260 to go",
     slipWho: "You · deposit",
     slipAmount: "+$200.00",
@@ -43,7 +47,9 @@ const LIVES: Life[] = [
     fill: 38,
     balance: 9000,
     status: "low",
-    line: "Due Friday · Sam",
+    line: "Friday. Sam.",
+    headline: "Friday. Sam takes forty-five.",
+    beat: "You don't text about it. It's on the glass.",
     whisper: "Next out Friday · Sam",
     slipWho: "Sam · cleaner",
     slipAmount: "−$45.00",
@@ -54,7 +60,9 @@ const LIVES: Life[] = [
     fill: 8,
     balance: 0,
     status: "funded",
-    line: "Even. Maya covered Friday.",
+    line: "Maya covered dinner.",
+    headline: "Maya covered Friday.",
+    beat: "The jar went even. Nobody has to keep the score.",
     whisper: "Even.",
     slipWho: "Maya · Friday dinner",
     slipAmount: "−$62.00",
@@ -65,7 +73,9 @@ const LIVES: Life[] = [
     fill: 26,
     balance: 8200,
     status: "low",
-    line: "Left this month.",
+    line: "The 11th. $82 left.",
+    headline: "Eighty-two left, and it's the 11th.",
+    beat: "Tacos last night. The month still has a bottom you can see.",
     whisper: "$82 left this month",
     slipWho: "You · tacos",
     slipAmount: "−$18.00",
@@ -78,14 +88,12 @@ export const Route = createFileRoute("/")({
       { title: "Money Jar" },
       {
         name: "description",
-        content:
-          "A shared jar you can both see. Drop money in, take money out, send the link. No bank.",
+        content: "You both know there's money. Neither of you can point at it. Put it in a jar.",
       },
       { property: "og:title", content: "Money Jar" },
       {
         property: "og:description",
-        content:
-          "A shared jar you can both see. Drop money in, take money out, send the link. No bank.",
+        content: "You both know there's money. Neither of you can point at it. Put it in a jar.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -166,7 +174,7 @@ function HomePage() {
           you share.
         </h1>
         <p className="landing-lede">
-          One number you can both see. Drop money in or take it out, then send the link. No bank.
+          You both know there's money. Neither of you can point at it.
         </p>
         <div className="landing-hero-actions">
           <a href="#open" className="landing-cta">
@@ -184,15 +192,14 @@ function HomePage() {
       </section>
 
       <section className="landing-band">
-        <p className="landing-kicker">For</p>
+        <p className="landing-kicker">The money</p>
         <h2 className="landing-h2">
           July. The cleaner.
           <br />
           Who paid for dinner.
         </h2>
         <p className="landing-sub">
-          Name it after the thing. You still get a glass you can both see, and a tape of what
-          moved.
+          You name the jar after the thing. Then the number has somewhere to live.
         </p>
 
         <div className="landing-stage">
@@ -217,88 +224,47 @@ function HomePage() {
             <span className="number-tabular">{life.amount}</span>
           </p>
         </div>
-      </section>
 
-      <section className="landing-product">
-        <div className="landing-product-copy">
-          <p className="landing-kicker">The jar</p>
-          <h2 className="landing-h2">Look at the glass.</h2>
-          <p className="landing-sub">
-            Two hands on it: drop in, take out. A name on every entry. A repeat if it happens
-            again.
-          </p>
-        </div>
-
-        <div className="landing-shot" aria-hidden>
-          <div className="device">
-            <div className="device-screen">
-              <div className="device-lid">{life.name}</div>
-              <JarVisualization
-                balance={life.balance}
-                status={life.status}
-                currencySymbol="$"
-              />
-              <p className="device-whisper">{life.whisper}</p>
-              <div className="jar-hands device-hands">
-                <span className="jar-hand jar-hand-in">Drop in</span>
-                <span className="jar-hand jar-hand-out">Take out</span>
-              </div>
-              <div className="device-slip">
-                <span>{life.slipWho}</span>
-                <span className="number-tabular">{life.slipAmount}</span>
+        <div className="landing-scene">
+          <div className="landing-scene-copy">
+            <p className="landing-kicker">{life.name}</p>
+            <h2 className="landing-h2">{life.headline}</h2>
+            <p className="landing-sub">{life.beat}</p>
+          </div>
+          <div className="landing-shot" aria-hidden>
+            <div className="device">
+              <div className="device-screen">
+                <div className="device-lid">{life.name}</div>
+                <JarVisualization
+                  balance={life.balance}
+                  status={life.status}
+                  currencySymbol="$"
+                />
+                <p className="device-whisper">{life.whisper}</p>
+                <div className="jar-hands device-hands">
+                  <span className="jar-hand jar-hand-in">Drop in</span>
+                  <span className="jar-hand jar-hand-out">Take out</span>
+                </div>
+                <div className="device-slip">
+                  <span>{life.slipWho}</span>
+                  <span className="number-tabular">{life.slipAmount}</span>
+                </div>
               </div>
             </div>
           </div>
         </div>
-
-        <ul className="landing-beats">
-          <li>
-            <strong>Drop in / take out</strong>
-            sit on the jar. Always.
-          </li>
-          <li>
-            <strong>People</strong>
-            on the entries, so you can see who.
-          </li>
-          <li>
-            <strong>The tape</strong>
-            is every move, with the note if you wrote one.
-          </li>
-        </ul>
       </section>
 
-      <section className="landing-band">
-        <p className="landing-kicker">What you do</p>
-        <h2 className="landing-h2">Four taps, if that.</h2>
-        <div className="landing-bento">
-          <article className="landing-tile">
-            <span className="landing-tile-n">01</span>
-            <h3>Name it</h3>
-            <p>That's the setup. Rent, a trip, dinner. Whatever you call it.</p>
-          </article>
-          <article className="landing-tile">
-            <span className="landing-tile-n">02</span>
-            <h3>Move money</h3>
-            <p>Drop in or take out. One tap each. A person and a note if you want them.</p>
-          </article>
-          <article className="landing-tile">
-            <span className="landing-tile-n">03</span>
-            <h3>Send the link</h3>
-            <p>Whoever else is in it gets the same glass. You pick whether they can write.</p>
-          </article>
-          <article className="landing-tile">
-            <span className="landing-tile-n">04</span>
-            <h3>Read the tape</h3>
-            <p>What went in, what went out, who, when. That's the insight.</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="landing-truth">
-        <h2 className="landing-h2">There is no bank behind this.</h2>
-        <p className="landing-sub">
-          The jar is a picture of money you already hold somewhere else. You both look at the same
-          number. Copy the link. That's how you get back in.
+      <section className="landing-band landing-solve">
+        <p className="landing-kicker">That's it</p>
+        <h2 className="landing-h2">One thing.</h2>
+        <p>
+          Name the jar. Drop money in or take it out, then send the link. The other person sees
+          what you see.
+        </p>
+        <p>
+          The money stays where it already is. We never hold it. Copy the link. That's how you get
+          back in.
         </p>
       </section>
 
