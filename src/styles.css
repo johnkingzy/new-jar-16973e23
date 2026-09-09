@@ -815,23 +815,69 @@
     padding: 4.5rem 1.25rem max(2.5rem, env(safe-area-inset-bottom));
   }
 }
-.landing-solve {
-  max-width: 38rem;
+.landing-close {
+  display: grid;
+  grid-template-columns: 1fr;
+  background: var(--color-background);
 }
-.landing-solve p {
-  margin: 0 0 1.15rem;
-  font-size: 1.18rem;
-  line-height: 1.55;
+.landing-close-still {
+  height: min(68vw, 24rem);
+  min-height: 18rem;
+  overflow: hidden;
+}
+.landing-close-still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% 50%;
+}
+.landing-close-copy {
+  padding: 2.25rem 1.25rem 3.25rem;
+}
+.landing-close-lede {
+  margin: 0;
+  max-width: 22rem;
+  font-size: 1.08rem;
+  line-height: 1.5;
   color: var(--color-muted-foreground);
 }
-.landing-solve p:last-child {
-  margin-bottom: 0;
+.landing-week {
+  list-style: none;
+  margin: 1.65rem 0 1.85rem;
+  padding: 0;
+  max-width: 22rem;
 }
-.landing-faq-band .landing-help-list {
+.landing-week li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.72rem 0;
+  border-bottom: 1px solid var(--color-glass-border);
+  font-size: 1.02rem;
+}
+.landing-week li:last-child {
+  border-bottom: 0;
+}
+.landing-week-amt {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.landing-foot {
+  width: min(100%, 40rem);
+  margin: 0 auto;
+  padding: 1.75rem 1.25rem 4.5rem;
+}
+.landing-foot .landing-help-list {
+  border-top: 0;
+}
+.landing-foot .landing-help summary {
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+.landing-foot .landing-account {
   margin-top: 1.5rem;
-}
-.landing-faq-band .landing-account {
-  margin-top: 1.75rem;
 }
 .landing-start {
   max-width: 24rem;
@@ -1029,6 +1075,27 @@
   }
   .landing-band {
     padding: 6.5rem 2.5rem;
+  }
+  .landing-close {
+    grid-template-columns: 1.12fr 0.88fr;
+    min-height: 100dvh;
+  }
+  .landing-close-still {
+    height: 100%;
+    min-height: 100dvh;
+  }
+  .landing-close-copy {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4.5rem 3.5rem 4.5rem 2.75rem;
+  }
+  .landing-foot {
+    width: min(100%, 72rem);
+    padding: 2.5rem 2.5rem 5rem;
+  }
+  .landing-foot .landing-help-list {
+    max-width: 36rem;
   }
   .landing-panel-copy {
     padding-inline: max(2.5rem, calc((100vw - 80rem) / 2 + 2.5rem));

@@ -106,7 +106,7 @@ function HomePage() {
   const createPotFn = useServerFn(createPot);
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
-  const [naming, setNaming] = useState(false);
+  const [namingAt, setNamingAt] = useState<"hero" | "close" | null>(null);
   const [signIn, setSignIn] = useState(false);
 
   const handleCreate = async (values: { name: string; currency: string }) => {
@@ -132,13 +132,47 @@ function HomePage() {
     }
   };
 
-  const startNaming = () => {
-    setNaming(true);
+  const startNaming = (where: "hero" | "close") => {
+    setNamingAt(where);
     window.requestAnimationFrame(() => {
-      document.getElementById("open")?.scrollIntoView({ block: "end" });
-      document.querySelector<HTMLInputElement>("#open input")?.focus();
+      const id = where === "close" ? "open-close" : "open";
+      document.getElementById(id)?.scrollIntoView({ block: "end" });
+      document.querySelector<HTMLInputElement>(`#${id} input`)?.focus();
     });
   };
+
+  const nameForm = (id: string) => (
+    <div className="landing-hero-form" id={id}>
+      <Form
+        form={form}
+        layout="vertical"
+        requiredMark={false}
+        initialValues={{ name: "", currency: "USD" }}
+        onFinish={(values) => void handleCreate(values)}
+      >
+        <Form.Item
+          name="name"
+          rules={[{ required: true, message: "What's it for?" }]}
+          className="!mb-2"
+        >
+          <Input size="large" placeholder="Rent, the cleaner, July" />
+        </Form.Item>
+        <Form.Item name="currency" className="!mb-3">
+          <Select
+            size="large"
+            options={CURRENCIES.map((c) => ({
+              label: `${c.code}  ${c.symbol}`,
+              value: c.code,
+            }))}
+          />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" size="large" block loading={creating}>
+          Name a jar
+        </Button>
+      </Form>
+      <p className="landing-note">No password. Copy the link to get back in.</p>
+    </div>
+  );
 
   return (
     <div className="landing">
@@ -150,7 +184,7 @@ function HomePage() {
               Your jars
             </Link>
           )}
-          <button type="button" className="landing-bar-link" onClick={startNaming}>
+          <button type="button" className="landing-bar-link" onClick={() => startNaming("hero")}>
             Name a jar
           </button>
           <ThemeToggle />
@@ -170,39 +204,10 @@ function HomePage() {
           <p className="landing-lede">
             You both know there's money. Neither of you can point at it.
           </p>
-          {naming ? (
-            <div className="landing-hero-form" id="open">
-              <Form
-                form={form}
-                layout="vertical"
-                requiredMark={false}
-                initialValues={{ name: "", currency: "USD" }}
-                onFinish={(values) => void handleCreate(values)}
-              >
-                <Form.Item
-                  name="name"
-                  rules={[{ required: true, message: "What's it for?" }]}
-                  className="!mb-2"
-                >
-                  <Input size="large" placeholder="Rent, the cleaner, July" />
-                </Form.Item>
-                <Form.Item name="currency" className="!mb-3">
-                  <Select
-                    size="large"
-                    options={CURRENCIES.map((c) => ({
-                      label: `${c.code}  ${c.symbol}`,
-                      value: c.code,
-                    }))}
-                  />
-                </Form.Item>
-                <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-                  Name a jar
-                </Button>
-              </Form>
-              <p className="landing-note">No password. Copy the link to get back in.</p>
-            </div>
+          {namingAt === "hero" ? (
+            nameForm("open")
           ) : (
-            <button type="button" className="landing-cta" onClick={startNaming}>
+            <button type="button" className="landing-cta" onClick={() => startNaming("hero")}>
               Name a jar
             </button>
           )}
@@ -215,20 +220,30 @@ function HomePage() {
         ))}
       </div>
 
-      <section className="landing-band landing-solve">
-        <h2 className="landing-h2">One thing.</h2>
-        <p>
-          Name the jar. Drop money in or take it out, then send the link. The other person sees
-          what you see.
-        </p>
-        <p>
-          The money stays where it already is. We never hold it. Copy the link. That's how you get
-          back in.
-        </p>
+      <section className="landing-close">
+        <div className="landing-close-still">
+          <img src="/landing/empty.jpg" alt="An empty glass jar on a kitchen table." />
+        </div>
+        <div className="landing-close-copy">
+          <h2 className="landing-h2">Name yours.</h2>
+          <p className="landing-close-lede">
+            Drop money in or take it out, then send the link. They see what you see.
+          </p>
+          <WeekTape />
+          {namingAt === "close" ? (
+            nameForm("open-close")
+          ) : (
+            <button type="button" className="landing-cta" onClick={() => startNaming("close")}>
+              Name a jar
+            </button>
+          )}
+          {namingAt !== "close" && (
+            <p className="landing-note">The money stays where it already is. Copy the link to get back in.</p>
+          )}
+        </div>
       </section>
 
-      <section className="landing-band landing-faq-band">
-        <h2 className="landing-h2">If you're stuck</h2>
+      <footer className="landing-foot">
         <div className="landing-help-list">
           <details className="landing-help">
             <summary>What is this, exactly?</summary>
@@ -270,18 +285,34 @@ function HomePage() {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                className="landing-quiet"
-                onClick={() => setSignIn(true)}
-              >
+              <button type="button" className="landing-quiet" onClick={() => setSignIn(true)}>
                 I already have jars on an email
               </button>
             )}
           </div>
         )}
-      </section>
+      </footer>
     </div>
+  );
+}
+
+function WeekTape() {
+  const reduceMotion = useReducedMotion();
+  return (
+    <ol className="landing-week">
+      {LIVES.map((item, i) => (
+        <motion.li
+          key={item.name}
+          initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.7 }}
+          transition={{ duration: 0.45, delay: i * 0.07, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <span>{item.name}</span>
+          <span className="landing-week-amt number-tabular">{item.amount}</span>
+        </motion.li>
+      ))}
+    </ol>
   );
 }
 
