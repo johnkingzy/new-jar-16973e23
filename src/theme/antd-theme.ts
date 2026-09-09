@@ -17,34 +17,34 @@ import type { ThemeConfig } from "antd";
 
 export type ThemeMode = "light" | "dark";
 
-/** Warm paper and deep ink, with the jar's teal as the primary. */
+/** Cool off-white and near-black type, with the mid-blue CTA as primary. */
 const LIGHT = {
-  bgLayout: "#f7f5ec",
+  bgLayout: "#f5f7f9",
   bgContainer: "#ffffff",
   bgElevated: "#ffffff",
-  text: "#181f2e",
-  textSecondary: "#515866",
-  primary: "#008969",
-  moneyIn: "#00885e",
-  moneyOut: "#bd432f",
-  warning: "#c39900",
+  text: "#1e2228",
+  textSecondary: "#5d646f",
+  primary: "#336cfa",
+  moneyIn: "#009267",
+  moneyOut: "#c74d38",
+  warning: "#c79e41",
   error: "#cc272e",
-  border: "rgba(24, 31, 46, 0.14)",
-  borderSecondary: "rgba(24, 31, 46, 0.08)",
+  border: "rgba(30, 34, 40, 0.12)",
+  borderSecondary: "rgba(30, 34, 40, 0.08)",
 } as const;
 
 const DARK = {
-  bgLayout: "#0e141f",
-  bgContainer: "#1b212f",
-  bgElevated: "#161d2a",
+  bgLayout: "#0c121a",
+  bgContainer: "#18202b",
+  bgElevated: "#141b26",
   text: "#f3f5f9",
-  textSecondary: "#b1b7c5",
-  primary: "#36e6bc",
-  moneyIn: "#46eeb3",
+  textSecondary: "#aab2be",
+  primary: "#336cfa",
+  moneyIn: "#60e7b4",
   moneyOut: "#ff866e",
-  warning: "#f2cf3b",
+  warning: "#f5cc58",
   error: "#f75d59",
-  border: "rgba(255, 255, 255, 0.16)",
+  border: "rgba(255, 255, 255, 0.14)",
   borderSecondary: "rgba(255, 255, 255, 0.08)",
 } as const;
 
@@ -58,7 +58,7 @@ export const CSS_VAR_KEY: Record<ThemeMode, string> = {
   dark: "jarDark",
 };
 
-const FONT_STACK = '"Geist", ui-sans-serif, system-ui, sans-serif';
+const FONT_STACK = '"DM Sans", ui-sans-serif, system-ui, sans-serif';
 
 function baseTheme(mode: ThemeMode): ThemeConfig {
   const c = mode === "dark" ? DARK : LIGHT;
