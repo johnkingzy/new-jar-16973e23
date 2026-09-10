@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as JarsRouteImport } from './routes/jars'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as PTokenRouteImport } from './routes/p.$token'
+import { Route as ApiBrainIngestRouteImport } from './routes/api.brain.ingest'
+import { Route as ApiBrainUploadRouteImport } from './routes/api.brain.upload'
 import { Route as PTokenIndexRouteImport } from './routes/p.$token.index'
 import { Route as PTokenActivityRouteImport } from './routes/p.$token.activity'
 import { Route as PTokenJarsRouteImport } from './routes/p.$token.jars'
@@ -39,6 +41,16 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const PTokenRoute = PTokenRouteImport.update({
   id: '/p/$token',
   path: '/p/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrainIngestRoute = ApiBrainIngestRouteImport.update({
+  id: '/api/brain/ingest',
+  path: '/api/brain/ingest',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrainUploadRoute = ApiBrainUploadRouteImport.update({
+  id: '/api/brain/upload',
+  path: '/api/brain/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PTokenIndexRoute = PTokenIndexRouteImport.update({
@@ -82,6 +94,8 @@ export interface FileRoutesByFullPath {
   '/jars': typeof JarsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/p/$token': typeof PTokenRouteWithChildren
+  '/api/brain/ingest': typeof ApiBrainIngestRoute
+  '/api/brain/upload': typeof ApiBrainUploadRoute
   '/p/$token/activity': typeof PTokenActivityRoute
   '/p/$token/jars': typeof PTokenJarsRoute
   '/p/$token/people': typeof PTokenPeopleRoute
@@ -94,6 +108,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/api/brain/ingest': typeof ApiBrainIngestRoute
+  '/api/brain/upload': typeof ApiBrainUploadRoute
   '/p/$token/activity': typeof PTokenActivityRoute
   '/p/$token/jars': typeof PTokenJarsRoute
   '/p/$token/people': typeof PTokenPeopleRoute
@@ -108,6 +124,8 @@ export interface FileRoutesById {
   '/jars': typeof JarsRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/p/$token': typeof PTokenRouteWithChildren
+  '/api/brain/ingest': typeof ApiBrainIngestRoute
+  '/api/brain/upload': typeof ApiBrainUploadRoute
   '/p/$token/activity': typeof PTokenActivityRoute
   '/p/$token/jars': typeof PTokenJarsRoute
   '/p/$token/people': typeof PTokenPeopleRoute
@@ -123,6 +141,8 @@ export interface FileRouteTypes {
     | '/jars'
     | '/auth/callback'
     | '/p/$token'
+    | '/api/brain/ingest'
+    | '/api/brain/upload'
     | '/p/$token/activity'
     | '/p/$token/jars'
     | '/p/$token/people'
@@ -135,6 +155,8 @@ export interface FileRouteTypes {
     | '/'
     | '/jars'
     | '/auth/callback'
+    | '/api/brain/ingest'
+    | '/api/brain/upload'
     | '/p/$token/activity'
     | '/p/$token/jars'
     | '/p/$token/people'
@@ -148,6 +170,8 @@ export interface FileRouteTypes {
     | '/jars'
     | '/auth/callback'
     | '/p/$token'
+    | '/api/brain/ingest'
+    | '/api/brain/upload'
     | '/p/$token/activity'
     | '/p/$token/jars'
     | '/p/$token/people'
@@ -162,6 +186,8 @@ export interface RootRouteChildren {
   JarsRoute: typeof JarsRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   PTokenRoute: typeof PTokenRouteWithChildren
+  ApiBrainIngestRoute: typeof ApiBrainIngestRoute
+  ApiBrainUploadRoute: typeof ApiBrainUploadRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +218,20 @@ declare module '@tanstack/react-router' {
       path: '/p/$token'
       fullPath: '/p/$token'
       preLoaderRoute: typeof PTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brain/ingest': {
+      id: '/api/brain/ingest'
+      path: '/api/brain/ingest'
+      fullPath: '/api/brain/ingest'
+      preLoaderRoute: typeof ApiBrainIngestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brain/upload': {
+      id: '/api/brain/upload'
+      path: '/api/brain/upload'
+      fullPath: '/api/brain/upload'
+      preLoaderRoute: typeof ApiBrainUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/p/$token/': {
@@ -274,6 +314,8 @@ const rootRouteChildren: RootRouteChildren = {
   JarsRoute: JarsRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   PTokenRoute: PTokenRouteWithChildren,
+  ApiBrainIngestRoute: ApiBrainIngestRoute,
+  ApiBrainUploadRoute: ApiBrainUploadRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
