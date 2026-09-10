@@ -8,7 +8,7 @@ import { collectSubtreeIds } from "@/lib/jar-totals";
 import { resolveScope, type PotConfig, type PotRow, type ResolvedLink } from "@/lib/pots.server";
 import { getOptionalUserIdFromRequest } from "@/lib/session.server";
 import { brainEnabledFor } from "./rollout";
-import type { BrainStatus } from "./types";
+import { SHARED_BRAIN_COPY, type BrainStatus } from "./types";
 
 export { brainEnabledFor, potRolloutBucket } from "./rollout";
 
@@ -112,7 +112,22 @@ export async function brainStatus(
 
     const brain = await getOrCreateBrain(scope.id);
     if (brain.disabled_at) return { enabled: false };
-    return { enabled: true, brainId: brain.id, potId: scope.id };
+
+    const { count, error: countError } = await supabaseAdmin
+      .from("brain_facts")
+      .select("id", { count: "exact", head: true })
+      .eq("brain_id", brain.id)
+      .eq("status", "pending");
+
+    if (countError) throw countError;
+
+    return {
+      enabled: true,
+      brainId: brain.id,
+      potId: scope.id,
+      pendingFacts: count ?? 0,
+      copy: SHARED_BRAIN_COPY,
+    };
   } catch {
     return { enabled: false };
   }
