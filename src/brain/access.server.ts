@@ -28,6 +28,7 @@ export type JarBrainRow = {
 
 export type BrainContext = {
   userId: string;
+  token: string;
   resolved: ResolvedLink;
   scope: PotConfig;
   tree: PotRow[];
@@ -88,6 +89,7 @@ export async function requireBrainContext(
 
   return {
     userId,
+    token,
     resolved,
     scope,
     tree,
