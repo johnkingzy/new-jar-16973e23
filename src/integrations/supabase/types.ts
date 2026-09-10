@@ -77,10 +77,45 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "brain_facts_booked_entry_id_fkey"
+            columns: ["booked_entry_id"]
+            isOneToOne: true
+            referencedRelation: "entries"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "brain_facts_brain_id_fkey"
             columns: ["brain_id"]
             isOneToOne: false
             referencedRelation: "jar_brains"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brain_facts_matched_entry_id_fkey"
+            columns: ["matched_entry_id"]
+            isOneToOne: false
+            referencedRelation: "entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brain_facts_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "people"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brain_facts_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "brain_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "brain_facts_target_pot_id_fkey"
+            columns: ["target_pot_id"]
+            isOneToOne: false
+            referencedRelation: "pots"
             referencedColumns: ["id"]
           },
         ]
@@ -395,17 +430,17 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "entries_recurring_entry_id_fkey"
-            columns: ["recurring_entry_id"]
-            isOneToOne: false
-            referencedRelation: "recurring_entries"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "entries_pot_id_fkey"
             columns: ["pot_id"]
             isOneToOne: false
             referencedRelation: "pots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entries_recurring_entry_id_fkey"
+            columns: ["recurring_entry_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_entries"
             referencedColumns: ["id"]
           },
           {
