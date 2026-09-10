@@ -184,6 +184,27 @@ export function BrainPanel({
     setMessages(toUiMessages(history.data));
   }, [threadId, history.isSuccess, history.data, chatStatus, messages.length, setMessages]);
 
+  const sourceRows = sources.data;
+  const refetchSources = sources.refetch;
+  useEffect(() => {
+    if (!open) return;
+    const needsWork = (sourceRows ?? []).some(
+      (row) =>
+        row.status === "queued" || row.status === "extracting" || row.indexStatus === "pending",
+    );
+    if (!needsWork) return;
+    let cancelled = false;
+    void kickIngest(token, potId)
+      .then((result) => {
+        if (cancelled || result.status === "idle") return;
+        void refetchSources();
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, sourceRows, refetchSources, token, potId]);
+
   const sending = chatStatus === "streaming" || chatStatus === "submitted";
   const confirming = mutations.confirmFacts.isPending || mutations.confirmAllocation.isPending;
 
@@ -195,7 +216,11 @@ export function BrainPanel({
       let nextStatus = "queued";
       while (
         guard < 20 &&
-        (nextStatus === "queued" || nextStatus === "extracting" || nextStatus === "busy")
+        (nextStatus === "queued" ||
+          nextStatus === "extracting" ||
+          nextStatus === "busy" ||
+          nextStatus === "waiting_for_index" ||
+          nextStatus === "indexing")
       ) {
         const result = await kickIngest(token, potId, uploaded.sourceId);
         nextStatus = result.status;
@@ -207,13 +232,13 @@ export function BrainPanel({
           notify.fail(result.error ?? "Couldn't read that file.");
           break;
         }
-        if (nextStatus === "waiting_for_index") {
-          notify.info("Saved. Scanned pages wait until indexing is on.");
-          break;
-        }
         if (nextStatus === "idle") break;
         guard += 1;
-        if (nextStatus === "busy") {
+        if (
+          nextStatus === "busy" ||
+          nextStatus === "indexing" ||
+          nextStatus === "waiting_for_index"
+        ) {
           await new Promise((resolve) => setTimeout(resolve, 400));
         }
       }
@@ -281,7 +306,11 @@ export function BrainPanel({
             message={status.copy || SHARED_BRAIN_COPY}
           />
         )}
-        <SourceChips sources={sources.data ?? []} />
+        <SourceChips
+          sources={sources.data ?? []}
+          canDelete={canAllocate}
+          onDelete={(sourceId) => mutations.deleteSource.mutate(sourceId)}
+        />
         {error && (
           <Typography.Text type="danger" className="px-4">
             {error.message}

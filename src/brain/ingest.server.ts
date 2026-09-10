@@ -1,12 +1,24 @@
 import crypto from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { BrainContext } from "./access.server";
+import {
+  addDocumentToCollection,
+  ensureBrainCollection,
+  getDocumentStatus,
+  searchDocuments,
+  uploadXaiFile,
+  xaiFileExists,
+} from "./collections.server";
 import { insertExtractedFacts } from "./facts.server";
 import { extractFactsFromImage, extractFactsFromText } from "./xai.server";
 
 const MAX_BYTES = 20_971_520;
 const STALE_MS = 5 * 60 * 1000;
 const TEXT_CHUNK = 12_000;
+const INDEX_POLLS = 4;
+const INDEX_POLL_MS = 2_000;
+const EXTRACT_INDEX_QUERY =
+  "money in money out payments deposits withdrawals transfers merchants amounts dates";
 
 const ALLOWED_MIME = new Set([
   "application/pdf",
@@ -41,6 +53,34 @@ async function enqueueExtractJob(sourceId: string): Promise<void> {
     status: "queued",
   });
   if (error && error.code !== "23505") throw new Error("Couldn't queue extract.");
+}
+
+export async function enqueueIndexJob(sourceId: string): Promise<void> {
+  const { data: existing } = await supabaseAdmin
+    .from("brain_ingest_jobs")
+    .select("id, status")
+    .eq("source_id", sourceId)
+    .eq("step", "index")
+    .maybeSingle();
+  if (existing) {
+    if (existing.status === "queued" || existing.status === "running") return;
+    const { error } = await supabaseAdmin
+      .from("brain_ingest_jobs")
+      .update({
+        status: "queued",
+        last_error: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id);
+    if (error) throw new Error("Couldn't queue index.");
+    return;
+  }
+  const { error } = await supabaseAdmin.from("brain_ingest_jobs").insert({
+    source_id: sourceId,
+    step: "index",
+    status: "queued",
+  });
+  if (error && error.code !== "23505") throw new Error("Couldn't queue index.");
 }
 
 export async function storeUpload(
@@ -101,7 +141,7 @@ export async function storeUpload(
   return { sourceId, digest, reused: false };
 }
 
-type JobRow = {
+export type JobRow = {
   id: string;
   source_id: string;
   step: "extract" | "index";
@@ -118,6 +158,20 @@ export type IngestResult = {
   error?: string;
 };
 
+/** Prefers index when extract is waiting on collection chunks. */
+export function pickIngestJob(
+  jobs: JobRow[],
+  now = Date.now(),
+  staleMs = STALE_MS,
+): JobRow | undefined {
+  const staleBefore = new Date(now - staleMs).toISOString();
+  const live = jobs.filter((job) => {
+    if (job.status === "queued") return true;
+    return job.status === "running" && job.updated_at < staleBefore;
+  });
+  return live.find((job) => job.step === "index") ?? live[0];
+}
+
 async function downloadSource(path: string): Promise<Uint8Array> {
   const { data, error } = await supabaseAdmin.storage.from("brain-sources").download(path);
   if (error || !data) throw new Error("Couldn't read the stored file.");
@@ -128,18 +182,126 @@ async function markSource(
   sourceId: string,
   patch: {
     status?: "queued" | "extracting" | "ready" | "failed";
+    index_status?: "pending" | "ready" | "failed";
     error?: string | null;
     fact_count?: number;
     truncated?: boolean;
+    xai_file_id?: string;
   },
 ): Promise<void> {
   await supabaseAdmin.from("brain_sources").update(patch).eq("id", sourceId);
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function finishExtractFromText(
+  ctx: BrainContext,
+  sourceId: string,
+  factCountStart: number,
+  text: string,
+): Promise<IngestResult> {
+  let occurrence = 0;
+  let inserted = 0;
+  let truncated = false;
+  const pages = Math.min(4, Math.max(1, Math.ceil(text.length / TEXT_CHUNK)));
+  for (let i = 0; i < pages; i += 1) {
+    const chunk = text.slice(i * TEXT_CHUNK, (i + 1) * TEXT_CHUNK);
+    const extracted = await extractFactsFromText(chunk);
+    const result = await insertExtractedFacts(
+      ctx,
+      sourceId,
+      extracted.facts,
+      occurrence,
+      ctx.resolved.pot.currency,
+    );
+    occurrence = result.nextOccurrence;
+    inserted += result.inserted;
+    if (extracted.truncated || extracted.facts.length === 256) truncated = true;
+    if (extracted.facts.length < 256 && i === pages - 1) {
+      truncated = truncated || extracted.truncated;
+    }
+  }
+  if (text.length > pages * TEXT_CHUNK) truncated = true;
+
+  const factCount = factCountStart + inserted;
+  await markSource(sourceId, {
+    status: factCount > 0 ? "ready" : "failed",
+    fact_count: factCount,
+    truncated,
+    error: factCount > 0 ? null : "No line items found.",
+  });
+  return {
+    sourceId,
+    step: "extract",
+    status: factCount > 0 ? "ready" : "failed",
+    factCount,
+    ...(factCount > 0 ? {} : { error: "No line items found." }),
+  };
+}
+
+async function extractFromIndexed(
+  ctx: BrainContext,
+  source: { id: string; fact_count: number; xai_file_id: string | null },
+): Promise<IngestResult> {
+  const collectionId = ctx.brain.xai_collection_id;
+  if (!collectionId || !source.xai_file_id) {
+    await markSource(source.id, { status: "failed", error: "index failed; no local text" });
+    return {
+      sourceId: source.id,
+      step: "extract",
+      status: "failed",
+      error: "index failed; no local text",
+    };
+  }
+  const matches = await searchDocuments({
+    query: EXTRACT_INDEX_QUERY,
+    collectionIds: [collectionId],
+    limit: 8,
+  });
+  const text = matches
+    .filter((match) => match.file_id === source.xai_file_id)
+    .map((match) => match.chunk_content)
+    .join("\n\n")
+    .trim();
+  if (!text) {
+    await markSource(source.id, { status: "failed", error: "No line items found." });
+    return {
+      sourceId: source.id,
+      step: "extract",
+      status: "failed",
+      error: "No line items found.",
+    };
+  }
+  return finishExtractFromText(ctx, source.id, source.fact_count, text);
+}
+
+async function waitForIndex(
+  ctx: BrainContext,
+  source: { id: string; index_status: string; xai_file_id: string | null; fact_count: number },
+): Promise<IngestResult> {
+  if (source.index_status === "failed") {
+    await markSource(source.id, { status: "failed", error: "index failed; no local text" });
+    return {
+      sourceId: source.id,
+      step: "extract",
+      status: "failed",
+      error: "index failed; no local text",
+    };
+  }
+  if (source.index_status === "ready") {
+    return extractFromIndexed(ctx, source);
+  }
+  await enqueueIndexJob(source.id);
+  await markSource(source.id, { status: "queued" });
+  return { sourceId: source.id, step: "extract", status: "waiting_for_index" };
+}
+
 async function runExtract(ctx: BrainContext, sourceId: string): Promise<IngestResult> {
   const { data: source, error } = await supabaseAdmin
     .from("brain_sources")
-    .select("id, mime, storage_path, fact_count, truncated")
+    .select("id, mime, storage_path, fact_count, truncated, index_status, xai_file_id")
     .eq("id", sourceId)
     .eq("brain_id", ctx.brain.id)
     .maybeSingle();
@@ -177,62 +339,66 @@ async function runExtract(ctx: BrainContext, sourceId: string): Promise<IngestRe
     const extracted = await extractText(pdf, { mergePages: true });
     text = Array.isArray(extracted.text) ? extracted.text.join("\n") : extracted.text;
   } else if (mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
-    await supabaseAdmin.from("brain_ingest_jobs").insert({
-      source_id: sourceId,
-      step: "index",
-      status: "queued",
-    });
-    await markSource(sourceId, { status: "queued" });
-    return { sourceId, step: "extract", status: "waiting_for_index" };
+    return waitForIndex(ctx, source);
   }
 
   text = text.trim();
-  if (!text) {
-    await supabaseAdmin.from("brain_ingest_jobs").insert({
-      source_id: sourceId,
-      step: "index",
-      status: "queued",
-    });
-    await markSource(sourceId, { status: "queued" });
-    return { sourceId, step: "extract", status: "waiting_for_index" };
+  if (!text) return waitForIndex(ctx, source);
+
+  return finishExtractFromText(ctx, sourceId, source.fact_count, text);
+}
+
+async function ensureSourceFile(source: {
+  id: string;
+  filename: string;
+  mime: string;
+  storage_path: string;
+  xai_file_id: string | null;
+}): Promise<string> {
+  if (source.xai_file_id && (await xaiFileExists(source.xai_file_id))) {
+    return source.xai_file_id;
+  }
+  const bytes = await downloadSource(source.storage_path);
+  const fileId = await uploadXaiFile({ name: source.filename, type: source.mime, bytes });
+  await markSource(source.id, { xai_file_id: fileId });
+  return fileId;
+}
+
+async function runIndex(ctx: BrainContext, sourceId: string): Promise<IngestResult> {
+  const { data: source, error } = await supabaseAdmin
+    .from("brain_sources")
+    .select("id, filename, mime, storage_path, xai_file_id, index_status")
+    .eq("id", sourceId)
+    .eq("brain_id", ctx.brain.id)
+    .maybeSingle();
+  if (error || !source) throw new Error("Upload not found.");
+
+  const collectionId = await ensureBrainCollection(ctx.brain);
+  const fileId = await ensureSourceFile(source);
+  await addDocumentToCollection(collectionId, fileId);
+
+  for (let i = 0; i < INDEX_POLLS; i += 1) {
+    const doc = await getDocumentStatus(collectionId, fileId);
+    if (doc.status === "DOCUMENT_STATUS_PROCESSED") {
+      await markSource(sourceId, { index_status: "ready" });
+      return { sourceId, step: "index", status: "ready" };
+    }
+    if (doc.status === "DOCUMENT_STATUS_FAILED") {
+      await markSource(sourceId, {
+        index_status: "failed",
+        error: doc.error ?? "Index failed.",
+      });
+      return {
+        sourceId,
+        step: "index",
+        status: "failed",
+        error: doc.error ?? "Index failed.",
+      };
+    }
+    if (i < INDEX_POLLS - 1) await sleep(INDEX_POLL_MS);
   }
 
-  let occurrence = 0;
-  let inserted = 0;
-  let truncated = false;
-  const pages = Math.min(4, Math.max(1, Math.ceil(text.length / TEXT_CHUNK)));
-  for (let i = 0; i < pages; i += 1) {
-    const chunk = text.slice(i * TEXT_CHUNK, (i + 1) * TEXT_CHUNK);
-    const extracted = await extractFactsFromText(chunk);
-    const result = await insertExtractedFacts(
-      ctx,
-      sourceId,
-      extracted.facts,
-      occurrence,
-      ctx.resolved.pot.currency,
-    );
-    occurrence = result.nextOccurrence;
-    inserted += result.inserted;
-    if (extracted.truncated || extracted.facts.length === 256) truncated = true;
-    if (extracted.facts.length < 256 && i === pages - 1)
-      truncated = truncated || extracted.truncated;
-  }
-  if (text.length > pages * TEXT_CHUNK) truncated = true;
-
-  const factCount = source.fact_count + inserted;
-  await markSource(sourceId, {
-    status: factCount > 0 ? "ready" : "failed",
-    fact_count: factCount,
-    truncated,
-    error: factCount > 0 ? null : "No line items found.",
-  });
-  return {
-    sourceId,
-    step: "extract",
-    status: factCount > 0 ? "ready" : "failed",
-    factCount,
-    ...(factCount > 0 ? {} : { error: "No line items found." }),
-  };
+  return { sourceId, step: "index", status: "indexing" };
 }
 
 export async function runIngestStep(
@@ -242,7 +408,6 @@ export async function runIngestStep(
   let query = supabaseAdmin
     .from("brain_ingest_jobs")
     .select("id, source_id, step, status, attempts, updated_at")
-    .eq("step", "extract")
     .in("status", ["queued", "running"])
     .order("created_at", { ascending: true })
     .limit(20);
@@ -252,12 +417,7 @@ export async function runIngestStep(
   const { data: jobs, error } = await query;
   if (error) throw new Error("Couldn't load ingest jobs.");
 
-  const staleBefore = new Date(Date.now() - STALE_MS).toISOString();
-  const candidate = (jobs ?? []).find((job) => {
-    if (job.status === "queued") return true;
-    return job.status === "running" && job.updated_at < staleBefore;
-  }) as JobRow | undefined;
-
+  const candidate = pickIngestJob((jobs ?? []) as JobRow[]);
   if (!candidate) {
     return { sourceId: sourceId ?? "", step: "extract", status: "idle" };
   }
@@ -275,7 +435,7 @@ export async function runIngestStep(
     .maybeSingle();
 
   if (!claimed) {
-    return { sourceId: candidate.source_id, step: "extract", status: "busy" };
+    return { sourceId: candidate.source_id, step: candidate.step, status: "busy" };
   }
 
   if (claimed.attempts > 5) {
@@ -287,29 +447,41 @@ export async function runIngestStep(
         updated_at: new Date().toISOString(),
       })
       .eq("id", candidate.id);
-    await markSource(candidate.source_id, { status: "failed", error: "Too many attempts." });
+    if (candidate.step === "extract") {
+      await markSource(candidate.source_id, { status: "failed", error: "Too many attempts." });
+    } else {
+      await markSource(candidate.source_id, {
+        index_status: "failed",
+        error: "Too many attempts.",
+      });
+    }
     return {
       sourceId: candidate.source_id,
-      step: "extract",
+      step: candidate.step,
       status: "failed",
       error: "Too many attempts.",
     };
   }
 
   try {
-    const result = await runExtract(ctx, candidate.source_id);
+    const result =
+      candidate.step === "index"
+        ? await runIndex(ctx, candidate.source_id)
+        : await runExtract(ctx, candidate.source_id);
+    const hold = result.status === "waiting_for_index" || result.status === "indexing";
     const done = result.status === "ready" || result.status === "failed";
     await supabaseAdmin
       .from("brain_ingest_jobs")
       .update({
         status: done ? (result.status === "ready" ? "done" : "failed") : "queued",
+        attempts: hold ? candidate.attempts : claimed.attempts,
         last_error: result.error ?? null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", candidate.id);
     return result;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Extract failed.";
+    const message = err instanceof Error ? err.message : "Ingest failed.";
     await supabaseAdmin
       .from("brain_ingest_jobs")
       .update({
@@ -319,8 +491,17 @@ export async function runIngestStep(
       })
       .eq("id", candidate.id);
     if (claimed.attempts >= 5) {
-      await markSource(candidate.source_id, { status: "failed", error: message });
+      if (candidate.step === "extract") {
+        await markSource(candidate.source_id, { status: "failed", error: message });
+      } else {
+        await markSource(candidate.source_id, { index_status: "failed", error: message });
+      }
     }
-    return { sourceId: candidate.source_id, step: "extract", status: "failed", error: message };
+    return {
+      sourceId: candidate.source_id,
+      step: candidate.step,
+      status: "failed",
+      error: message,
+    };
   }
 }

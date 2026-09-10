@@ -51,6 +51,10 @@ export const patchFactInput = tokenPotInput.extend({
   amountMajor: z.number().finite().positive().optional(),
 });
 
+export const deleteBrainSourceInput = tokenPotInput.extend({
+  sourceId: z.string().uuid(),
+});
+
 export const confirmAllocationInput = tokenPotInput.extend({
   toPotId: z.string().uuid(),
   amountMajor: z.number().finite().positive(),

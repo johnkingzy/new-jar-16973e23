@@ -5,6 +5,7 @@ import {
   confirmAllocation,
   confirmFacts,
   createBrainThread,
+  deleteBrainSource,
   dismissFacts,
   listBrainMessages,
   listBrainSources,
@@ -44,7 +45,13 @@ export function useBrainSources(token: string, potId: string | undefined, enable
     enabled,
     refetchInterval: (query) => {
       const rows = query.state.data;
-      if (!rows?.some((s) => s.status === "queued" || s.status === "extracting")) return false;
+      if (
+        !rows?.some(
+          (s) => s.status === "queued" || s.status === "extracting" || s.indexStatus === "pending",
+        )
+      ) {
+        return false;
+      }
       return 2000;
     },
   });
@@ -76,6 +83,7 @@ export function useBrainMutations(token: string, potId: string | undefined) {
   const dismissFn = useServerFn(dismissFacts);
   const patchFn = useServerFn(patchFact);
   const allocateFn = useServerFn(confirmAllocation);
+  const deleteSourceFn = useServerFn(deleteBrainSource);
 
   const invalidateBrain = () => {
     queryClient.invalidateQueries({ queryKey: ["brain"] });
@@ -131,6 +139,14 @@ export function useBrainMutations(token: string, potId: string | undefined) {
       },
       onError: (err: Error) => notify.fail(err.message),
     }),
+    deleteSource: useMutation({
+      mutationFn: (sourceId: string) => deleteSourceFn({ data: { ...args, sourceId } }),
+      onSuccess: () => {
+        invalidateBrain();
+        notify.ok("Removed");
+      },
+      onError: (err: Error) => notify.fail(err.message),
+    }),
   };
 }
 
@@ -167,13 +183,17 @@ export async function uploadBrainFile(
 export async function kickIngest(
   token: string,
   potId: string | undefined,
-  sourceId: string,
+  sourceId?: string | undefined,
 ): Promise<{ status: string; factCount?: number; error?: string }> {
   const headers = await authHeaders();
   const res = await fetch("/api/brain/ingest", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify(potId ? { token, potId, sourceId } : { token, sourceId }),
+    body: JSON.stringify({
+      token,
+      ...(potId ? { potId } : {}),
+      ...(sourceId ? { sourceId } : {}),
+    }),
   });
   const body = (await res.json()) as {
     error?: string;

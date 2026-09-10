@@ -153,7 +153,8 @@ export function BrainMessageList({
                 name === "query_ledger" ||
                 name === "query_facts" ||
                 name === "get_totals" ||
-                name === "list_upcoming"
+                name === "list_upcoming" ||
+                name === "search_documents"
               ) {
                 return (
                   <Tag key={`${message.id}-${i}`} className="mb-2">

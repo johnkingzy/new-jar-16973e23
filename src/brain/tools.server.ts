@@ -7,8 +7,11 @@ import { collectSubtreeIds, computeJarTotals, toMinorUnits } from "@/lib/jar-tot
 import { applyDueRecurring, type Entry } from "@/lib/pots.server";
 import { isRecurrenceFrequency } from "@/lib/recurrence";
 import type { BrainContext } from "./access.server";
+import { searchDocuments, wrapSearchMatches } from "./collections.server";
 import { assertEntryDate, isWeekendIso, resolveRelativeDate, type RelativeDate } from "./dates";
 import { insertChatFact } from "./facts.server";
+import { enqueueIndexJob } from "./ingest.server";
+import { assertRateLimit } from "./rate-limit.server";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const relative = z.enum(["today", "yesterday", "last_friday", "this_friday", "last_week_start"]);
@@ -289,8 +292,77 @@ export function buildJarTools(ctx: BrainContext) {
       query: z.string().min(1).max(500),
       source_id: z.string().uuid().optional(),
     }),
-    execute: async () => {
-      return { error: "not_indexed" as const };
+    execute: async (input) => {
+      const brainIds = await subtreeBrainIds(ctx);
+      const { data: brains, error: brainError } = await supabaseAdmin
+        .from("jar_brains")
+        .select("id, xai_collection_id")
+        .in("id", brainIds.length ? brainIds : [ctx.brain.id]);
+      if (brainError) throw new Error("Couldn't load brains.");
+
+      let sourceQuery = supabaseAdmin
+        .from("brain_sources")
+        .select("id, filename, mime, index_status, xai_file_id, brain_id")
+        .in("brain_id", brainIds.length ? brainIds : [ctx.brain.id]);
+      if (input.source_id) sourceQuery = sourceQuery.eq("id", input.source_id);
+      const { data: sources, error } = await sourceQuery;
+      if (error) throw new Error("Couldn't load uploads.");
+      const rows = sources ?? [];
+      if (rows.length === 0) {
+        return input.source_id
+          ? { error: "not_found" as const }
+          : { error: "not_indexed" as const };
+      }
+
+      const indexable = new Set([
+        "application/pdf",
+        "text/plain",
+        "text/csv",
+        "application/json",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ]);
+      for (const source of rows) {
+        if (source.index_status !== "ready" && indexable.has(source.mime)) {
+          await enqueueIndexJob(source.id);
+        }
+      }
+
+      const ready = rows.filter((row) => row.index_status === "ready" && row.xai_file_id);
+      if (ready.length === 0) {
+        return { error: "not_indexed" as const, status: "indexing" as const };
+      }
+
+      const collectionByBrain = new Map(
+        (brains ?? []).map((row) => [row.id, row.xai_collection_id]),
+      );
+      const collectionIds = [
+        ...new Set(
+          ready
+            .map((row) => collectionByBrain.get(row.brain_id))
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      if (collectionIds.length === 0) {
+        return { error: "not_indexed" as const, status: "indexing" as const };
+      }
+
+      await assertRateLimit(ctx, "search");
+      const matches = await searchDocuments({
+        query: input.query,
+        collectionIds,
+        limit: 8,
+      });
+      const wanted = new Set(ready.map((row) => row.xai_file_id).filter(Boolean) as string[]);
+      const filenameByFileId: Record<string, string> = {};
+      for (const row of ready) {
+        if (row.xai_file_id) filenameByFileId[row.xai_file_id] = row.filename;
+      }
+      return {
+        documents: wrapSearchMatches(
+          matches.filter((match) => wanted.has(match.file_id)),
+          filenameByFileId,
+        ),
+      };
     },
   });
 

@@ -680,6 +680,10 @@ export async function deleteSubJar(token: string, potId: string) {
   if (scope.id === resolved.pot.id) throw new Error("You can't delete the top jar from here");
 
   const supabase = getAdminClient();
+  // Sweep Storage and xAI before the pot row cascades. Dynamic import keeps
+  // pots.server out of the brain module cycle (brain already imports createEntry).
+  const { onPotDeleted } = await import("@/brain/sources.server");
+  await onPotDeleted(scope.id);
   // Deleting a sub-jar also undoes the allocations that fed it, so the parent
   // jar's balance goes back to what it was before the money was set aside.
   await supabase.from("entries").delete().eq("transfer_pot_id", scope.id);

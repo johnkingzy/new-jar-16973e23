@@ -10,12 +10,14 @@ import {
   brainStatusInput,
   confirmAllocationInput,
   confirmFactsInput,
+  deleteBrainSourceInput,
   dismissFactsInput,
   patchFactInput,
   threadIdInput,
   tokenPotInput,
 } from "./schema";
 import {
+  deleteBrainSource as deleteBrainSourceServer,
   wipeBrain as wipeBrainServer,
   listBrainSources as listBrainSourcesServer,
 } from "./sources.server";
@@ -62,6 +64,13 @@ export const wipeBrain = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const ctx = await requireBrainContext(data.token, data.potId);
     return wipeBrainServer(ctx);
+  });
+
+export const deleteBrainSource = createServerFn({ method: "POST" })
+  .inputValidator((data) => deleteBrainSourceInput.parse(data))
+  .handler(async ({ data }) => {
+    const ctx = await requireBrainContext(data.token, data.potId);
+    return deleteBrainSourceServer(ctx, data.sourceId);
   });
 
 export const confirmFacts = createServerFn({ method: "POST" })
