@@ -99,3 +99,89 @@ export async function insertExtractedFacts(
 
   return { inserted, nextOccurrence: occurrence };
 }
+
+export function chatDedupKey(input: {
+  entryDate: string;
+  amountMinor: number;
+  direction: "in" | "out";
+  person: string;
+  note: string;
+}): string {
+  return crypto
+    .createHash("sha256")
+    .update(
+      [
+        "chat",
+        input.entryDate,
+        String(input.amountMinor),
+        input.direction,
+        input.person,
+        input.note,
+      ].join("|"),
+    )
+    .digest("hex");
+}
+
+export async function insertChatFact(
+  ctx: BrainContext,
+  input: {
+    direction: "in" | "out";
+    amountMinor: number;
+    entryDate: string;
+    personId: string | null;
+    personName: string | null;
+    note: string | null;
+    targetPotId: string;
+    merchant?: string | null;
+  },
+): Promise<{
+  id: string;
+  person_id: string | null;
+  target_pot_id: string;
+  amount: number;
+  entry_date: string;
+  direction: "in" | "out";
+  note: string | null;
+  merchant: string | null;
+}> {
+  const dedupKey = chatDedupKey({
+    entryDate: input.entryDate,
+    amountMinor: input.amountMinor,
+    direction: input.direction,
+    person: input.personId ?? input.personName ?? "",
+    note: normalizeMerchant(input.note ?? input.merchant ?? ""),
+  });
+
+  const { data, error } = await supabaseAdmin
+    .from("brain_facts")
+    .insert({
+      brain_id: ctx.brain.id,
+      source_id: null,
+      kind: "chat",
+      status: "pending",
+      direction: input.direction,
+      amount: input.amountMinor,
+      entry_date: input.entryDate,
+      merchant: input.merchant ?? null,
+      note: input.note,
+      person_id: input.personId,
+      target_pot_id: input.targetPotId,
+      dedup_key: dedupKey,
+      raw: { person_name: input.personName },
+    })
+    .select("id, person_id, target_pot_id, amount, entry_date, direction, note, merchant")
+    .single();
+
+  if (error?.code === "23505") {
+    const { data: existing, error: readError } = await supabaseAdmin
+      .from("brain_facts")
+      .select("id, person_id, target_pot_id, amount, entry_date, direction, note, merchant")
+      .eq("brain_id", ctx.brain.id)
+      .eq("dedup_key", dedupKey)
+      .maybeSingle();
+    if (readError || !existing) throw new Error("Couldn't stage that entry.");
+    return existing;
+  }
+  if (error || !data) throw new Error("Couldn't stage that entry.");
+  return data;
+}

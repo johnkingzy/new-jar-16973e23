@@ -13,6 +13,14 @@ export const threadIdInput = tokenPotInput.extend({
   threadId: z.string().uuid(),
 });
 
+export const chatBodySchema = z.object({
+  token: z.string().min(1),
+  potId: optionalPotId,
+  threadId: z.string().uuid(),
+  text: z.string().min(1).max(8000),
+  client_message_id: z.string().min(1).max(128),
+});
+
 export const confirmFactsInput = tokenPotInput.extend({
   factIds: z.array(z.string().uuid()).min(1).max(100),
   overlays: z
