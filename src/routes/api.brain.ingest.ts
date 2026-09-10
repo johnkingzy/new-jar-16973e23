@@ -3,6 +3,7 @@ import { requireBrainContext } from "@/brain/access.server";
 import { assertBrainOrigin, brainCorsHeaders, brainErrorResponse, brainJson } from "@/brain/http";
 import { runIngestStep } from "@/brain/ingest.server";
 import { assertRateLimit } from "@/brain/rate-limit.server";
+import { logBrainFailure } from "@/brain/usage.server";
 
 export const Route = createFileRoute("/api/brain/ingest")({
   server: {
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/api/brain/ingest")({
       },
       POST: async ({ request }) => {
         let origin = "";
+        let ctx: Awaited<ReturnType<typeof requireBrainContext>> | undefined;
         try {
           origin = assertBrainOrigin(request);
           const body = (await request.json()) as {
@@ -26,11 +28,12 @@ export const Route = createFileRoute("/api/brain/ingest")({
           };
           if (!body.token) return brainJson(origin, 400, { error: "Missing jar token." });
 
-          const ctx = await requireBrainContext(body.token, body.potId, request);
+          ctx = await requireBrainContext(body.token, body.potId, request);
           await assertRateLimit(ctx, "ingest");
           const result = await runIngestStep(ctx, body.sourceId);
           return brainJson(origin, 200, result);
         } catch (err) {
+          logBrainFailure(err, ctx);
           return brainErrorResponse(origin, err);
         }
       },

@@ -32,4 +32,13 @@ describe("brainEnabledFor", () => {
     expect(potRolloutBucket(pot)).toBeGreaterThanOrEqual(0);
     expect(potRolloutBucket(pot)).toBeLessThan(100);
   });
+
+  it("defaults to 10% when the percent env is missing", () => {
+    process.env["JAR_BRAIN_ENABLED"] = "true";
+    const inTen = "00000000-0000-0000-0000-000000000000";
+    expect(potRolloutBucket(inTen)).toBeLessThan(10);
+    expect(brainEnabledFor(inTen)).toBe(true);
+    expect(potRolloutBucket(pot)).toBeGreaterThanOrEqual(10);
+    expect(brainEnabledFor(pot)).toBe(false);
+  });
 });

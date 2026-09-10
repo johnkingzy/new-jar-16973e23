@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { allocateToSubJar, createEntry } from "@/lib/pots.server";
 import { toMinorUnits } from "@/lib/jar-totals";
 import type { BrainContext } from "./access.server";
+import { logBrainEvent } from "./usage.server";
 
 const STALE_BOOKING_MS = 5 * 60 * 1000;
 
@@ -156,6 +157,13 @@ export async function confirmFacts(
     }
   }
 
+  logBrainEvent("brain.confirm", {
+    brain_id: ctx.brain.id,
+    user_id: ctx.userId,
+    pot_id: ctx.scope.id,
+    booked,
+    kind: "entries",
+  });
   return { booked };
 }
 
@@ -247,11 +255,18 @@ export async function confirmAllocation(
   if (amount <= 0) throw new Error("Amount must be greater than zero.");
   if (!ctx.subtreeIds.has(input.toPotId)) throw new Error("That jar isn't in scope.");
 
-  return allocateToSubJar(ctx.token, {
+  const moved = await allocateToSubJar(ctx.token, {
     fromPotId: ctx.scope.id,
     toPotId: input.toPotId,
     amount,
     entryDate: input.entryDate,
     note: input.note,
   });
+  logBrainEvent("brain.confirm", {
+    brain_id: ctx.brain.id,
+    user_id: ctx.userId,
+    pot_id: ctx.scope.id,
+    kind: "allocate",
+  });
+  return moved;
 }

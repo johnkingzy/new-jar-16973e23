@@ -12,6 +12,7 @@ import { assertEntryDate, isWeekendIso, resolveRelativeDate, type RelativeDate }
 import { insertChatFact } from "./facts.server";
 import { enqueueIndexJob } from "./ingest.server";
 import { assertRateLimit } from "./rate-limit.server";
+import { recordUsage } from "./usage.server";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const relative = z.enum(["today", "yesterday", "last_friday", "this_friday", "last_week_start"]);
@@ -351,6 +352,13 @@ export function buildJarTools(ctx: BrainContext) {
         query: input.query,
         collectionIds,
         limit: 8,
+      });
+      await recordUsage({
+        brainId: ctx.brain.id,
+        userId: ctx.userId,
+        potId: ctx.scope.id,
+        kind: "search",
+        evt: "brain.search.finish",
       });
       const wanted = new Set(ready.map((row) => row.xai_file_id).filter(Boolean) as string[]);
       const filenameByFileId: Record<string, string> = {};

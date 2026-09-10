@@ -2,6 +2,8 @@
  * Who may talk to a jar's brain, and which ids that talk is allowed to see.
  *
  * Flag off by default. Unclaimed jars and anonymous visitors never get a row.
+ * Kill one jar: UPDATE jar_brains SET disabled_at = now(). That only works
+ * after a row exists. Kill everything: JAR_BRAIN_ENABLED=false.
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { collectSubtreeIds } from "@/lib/jar-totals";

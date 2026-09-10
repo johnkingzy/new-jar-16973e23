@@ -3,6 +3,9 @@
  * input_file here: that turns on agentic attachment_search.
  */
 import { extractResultSchema, type ExtractResult } from "./extract-schema";
+import { tokenUsageFromPayload, type TokenUsage } from "./usage.server";
+
+export type ExtractCall = { result: ExtractResult; usage: TokenUsage };
 
 const EXTRACT_PROMPT = `Extract each money-in and money-out line from the document text.
 Ignore running balances, opening/closing totals, and summary rows.
@@ -16,7 +19,7 @@ function apiKey(): string {
   return key;
 }
 
-async function completeJson(messages: unknown[]): Promise<ExtractResult> {
+async function completeJson(messages: unknown[]): Promise<ExtractCall> {
   const response = await fetch("https://api.x.ai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -80,15 +83,23 @@ async function completeJson(messages: unknown[]): Promise<ExtractResult> {
     throw new Error(`Extract failed (${response.status}): ${body.slice(0, 240)}`);
   }
 
-  const payload = (await response.json()) as {
-    choices?: { message?: { content?: string } }[];
-  };
-  const content = payload.choices?.[0]?.message?.content;
+  const payload: unknown = await response.json();
+  const content =
+    payload &&
+    typeof payload === "object" &&
+    "choices" in payload &&
+    Array.isArray((payload as { choices?: { message?: { content?: string } }[] }).choices)
+      ? (payload as { choices?: { message?: { content?: string } }[] }).choices?.[0]?.message
+          ?.content
+      : undefined;
   if (!content) throw new Error("Extract returned no JSON.");
-  return extractResultSchema.parse(JSON.parse(content));
+  return {
+    result: extractResultSchema.parse(JSON.parse(content)),
+    usage: tokenUsageFromPayload(payload),
+  };
 }
 
-export async function extractFactsFromText(text: string): Promise<ExtractResult> {
+export async function extractFactsFromText(text: string): Promise<ExtractCall> {
   return completeJson([
     { role: "system", content: EXTRACT_PROMPT },
     { role: "user", content: text.slice(0, 24_000) },
@@ -98,7 +109,7 @@ export async function extractFactsFromText(text: string): Promise<ExtractResult>
 export async function extractFactsFromImage(
   mime: "image/jpeg" | "image/png",
   bytes: Uint8Array,
-): Promise<ExtractResult> {
+): Promise<ExtractCall> {
   const b64 = Buffer.from(bytes).toString("base64");
   return completeJson([
     { role: "system", content: EXTRACT_PROMPT },

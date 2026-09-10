@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { rateWindowStart } from "./rate-limit.server";
+import { RATE_LIMITS, rateWindowStart } from "./rate-limit.server";
+
+describe("RATE_LIMITS", () => {
+  it("keeps 30 chat turns an hour and 10 uploads a day", () => {
+    expect(RATE_LIMITS.chat).toBe(30);
+    expect(RATE_LIMITS.upload).toBe(10);
+  });
+});
 
 describe("rateWindowStart", () => {
   it("buckets chat to the UTC hour", () => {

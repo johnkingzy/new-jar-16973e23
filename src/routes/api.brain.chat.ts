@@ -23,7 +23,7 @@ import { assertRateLimit } from "@/brain/rate-limit.server";
 import { chatBodySchema } from "@/brain/schema";
 import { assertThread } from "@/brain/threads.server";
 import { buildJarTools } from "@/brain/tools.server";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { logBrainFailure, recordUsage, toolNamesFromSteps } from "@/brain/usage.server";
 
 // Locked 2026-09-09 against ai@7.0.97 and @ai-sdk/xai@4.0.57:
 // streamText, tool, stepCountIs (alias of isStepCount), convertToModelMessages,
@@ -57,29 +57,6 @@ function replayAssistant(origin: string, message: UIMessage): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
-async function writeUsageLog(
-  ctx: { brain: { id: string }; userId: string },
-  usage: {
-    inputTokens?: number | undefined;
-    outputTokens?: number | undefined;
-    reasoningTokens?: number | undefined;
-    cachedInputTokens?: number | undefined;
-  },
-  steps: unknown[] | undefined,
-): Promise<void> {
-  await supabaseAdmin.from("brain_usage_events").insert({
-    brain_id: ctx.brain.id,
-    user_id: ctx.userId,
-    kind: "chat",
-    model: MODEL,
-    prompt_tokens: usage.inputTokens ?? null,
-    completion_tokens: usage.outputTokens ?? null,
-    reasoning_tokens: usage.reasoningTokens ?? null,
-    cached_tokens: usage.cachedInputTokens ?? null,
-    tool_steps: steps?.length ?? null,
-  });
-}
-
 export const Route = createFileRoute("/api/brain/chat")({
   server: {
     handlers: {
@@ -93,16 +70,19 @@ export const Route = createFileRoute("/api/brain/chat")({
       },
       POST: async ({ request }) => {
         let origin = "";
+        let ctx: Awaited<ReturnType<typeof requireBrainContext>> | undefined;
         try {
           origin = assertBrainOrigin(request);
           const body = chatBodySchema.parse(await request.json());
-          const ctx = await requireBrainContext(body.token, body.potId, request);
-          await assertRateLimit(ctx, "chat");
-          await assertThread(ctx, body.threadId);
+          ctx = await requireBrainContext(body.token, body.potId, request);
+          const session = ctx;
+          await assertRateLimit(session, "chat");
+          const started = Date.now();
+          await assertThread(session, body.threadId);
 
           await persistUserMessage({
             threadId: body.threadId,
-            userId: ctx.userId,
+            userId: session.userId,
             clientMessageId: body.client_message_id,
             text: body.text.trim(),
           });
@@ -118,13 +98,38 @@ export const Route = createFileRoute("/api/brain/chat")({
           const result = streamText({
             model: xai.responses(MODEL),
             providerOptions: { xai: { reasoningEffort: "low" } },
-            system: await buildSystemPrompt(ctx),
+            system: await buildSystemPrompt(session),
             messages: await convertToModelMessages(history),
-            tools: buildJarTools(ctx),
+            tools: buildJarTools(session),
             stopWhen: stepCountIs(8),
             abortSignal: signal,
             onFinish: async ({ totalUsage, steps }) => {
-              await writeUsageLog(ctx, totalUsage, steps);
+              const tools = toolNamesFromSteps(steps);
+              const extra = totalUsage as typeof totalUsage & {
+                reasoningTokens?: number;
+                cachedInputTokens?: number;
+              };
+              await recordUsage({
+                brainId: session.brain.id,
+                userId: session.userId,
+                potId: session.scope.id,
+                kind: "chat",
+                model: MODEL,
+                usage: {
+                  ...(extra.inputTokens != null ? { promptTokens: extra.inputTokens } : {}),
+                  ...(extra.outputTokens != null ? { completionTokens: extra.outputTokens } : {}),
+                  ...(extra.reasoningTokens != null
+                    ? { reasoningTokens: extra.reasoningTokens }
+                    : {}),
+                  ...(extra.cachedInputTokens != null
+                    ? { cachedTokens: extra.cachedInputTokens }
+                    : {}),
+                },
+                toolSteps: steps?.length,
+                tools,
+                ms: Date.now() - started,
+                evt: "brain.chat.finish",
+              });
             },
           });
 
@@ -148,6 +153,7 @@ export const Route = createFileRoute("/api/brain/chat")({
           for (const [k, v] of Object.entries(brainCorsHeaders(origin))) headers.set(k, v);
           return new Response(response.body, { status: response.status, headers });
         } catch (err) {
+          logBrainFailure(err, ctx);
           return brainErrorResponse(origin, err);
         }
       },

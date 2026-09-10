@@ -3,6 +3,7 @@ import { requireBrainContext } from "@/brain/access.server";
 import { assertBrainOrigin, brainCorsHeaders, brainErrorResponse, brainJson } from "@/brain/http";
 import { storeUpload } from "@/brain/ingest.server";
 import { assertRateLimit } from "@/brain/rate-limit.server";
+import { logBrainFailure, recordUsage } from "@/brain/usage.server";
 
 const MAX_BYTES = 20_971_520;
 
@@ -19,6 +20,7 @@ export const Route = createFileRoute("/api/brain/upload")({
       },
       POST: async ({ request }) => {
         let origin = "";
+        let ctx: Awaited<ReturnType<typeof requireBrainContext>> | undefined;
         try {
           origin = assertBrainOrigin(request);
           const length = Number(request.headers.get("content-length") ?? "0");
@@ -35,7 +37,7 @@ export const Route = createFileRoute("/api/brain/upload")({
             return brainJson(origin, 400, { error: "Missing file or jar token." });
           }
 
-          const ctx = await requireBrainContext(token, potId, request);
+          ctx = await requireBrainContext(token, potId, request);
           await assertRateLimit(ctx, "upload");
 
           const bytes = new Uint8Array(await file.arrayBuffer());
@@ -44,8 +46,16 @@ export const Route = createFileRoute("/api/brain/upload")({
             type: file.type,
             bytes,
           });
+          await recordUsage({
+            brainId: ctx.brain.id,
+            userId: ctx.userId,
+            potId: ctx.scope.id,
+            kind: "upload",
+            evt: "brain.upload.finish",
+          });
           return brainJson(origin, 200, result);
         } catch (err) {
+          logBrainFailure(err, ctx);
           return brainErrorResponse(origin, err);
         }
       },

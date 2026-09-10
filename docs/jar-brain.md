@@ -189,7 +189,7 @@ Env (server only):
 | `XAI_API_KEY` | Chat, files, document search, structured outputs |
 | `XAI_MANAGEMENT_API_KEY` | Collections create / add / delete (`https://management-api.x.ai`) |
 | `JAR_BRAIN_ENABLED` | Master switch. Missing or not `true` hides the pet and 404s API routes |
-| `JAR_BRAIN_ROLLOUT_PCT` | Integer 0-100. Pot is in rollout if `hash(pot_id) % 100 < pct`. Default 0 |
+| `JAR_BRAIN_ROLLOUT_PCT` | Integer 0-100. Pot is in rollout if `hash(pot_id) % 100 < pct`. Default 10 |
 | `JAR_BRAIN_POT_ALLOWLIST` | Comma-separated pot UUIDs (internal jars). Bypasses the percent hash |
 | `XAI_MODEL` | Optional override. Default `grok-4.6` |
 

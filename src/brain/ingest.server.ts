@@ -10,6 +10,7 @@ import {
   xaiFileExists,
 } from "./collections.server";
 import { insertExtractedFacts } from "./facts.server";
+import { addTokenUsage, recordUsage, type TokenUsage } from "./usage.server";
 import { extractFactsFromImage, extractFactsFromText } from "./xai.server";
 
 const MAX_BYTES = 20_971_520;
@@ -196,6 +197,26 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function noteIngest(
+  ctx: BrainContext,
+  result: IngestResult,
+  usage?: TokenUsage,
+): Promise<void> {
+  await recordUsage({
+    brainId: ctx.brain.id,
+    userId: ctx.userId,
+    potId: ctx.scope.id,
+    kind: "ingest",
+    model: "grok-4.6",
+    usage,
+    ok:
+      result.status === "ready" ||
+      result.status === "indexing" ||
+      result.status === "waiting_for_index",
+    evt: "brain.ingest.finish",
+  });
+}
+
 async function finishExtractFromText(
   ctx: BrainContext,
   sourceId: string,
@@ -205,22 +226,24 @@ async function finishExtractFromText(
   let occurrence = 0;
   let inserted = 0;
   let truncated = false;
+  let usage: TokenUsage = {};
   const pages = Math.min(4, Math.max(1, Math.ceil(text.length / TEXT_CHUNK)));
   for (let i = 0; i < pages; i += 1) {
     const chunk = text.slice(i * TEXT_CHUNK, (i + 1) * TEXT_CHUNK);
     const extracted = await extractFactsFromText(chunk);
+    usage = addTokenUsage(usage, extracted.usage);
     const result = await insertExtractedFacts(
       ctx,
       sourceId,
-      extracted.facts,
+      extracted.result.facts,
       occurrence,
       ctx.resolved.pot.currency,
     );
     occurrence = result.nextOccurrence;
     inserted += result.inserted;
-    if (extracted.truncated || extracted.facts.length === 256) truncated = true;
-    if (extracted.facts.length < 256 && i === pages - 1) {
-      truncated = truncated || extracted.truncated;
+    if (extracted.result.truncated || extracted.result.facts.length === 256) truncated = true;
+    if (extracted.result.facts.length < 256 && i === pages - 1) {
+      truncated = truncated || extracted.result.truncated;
     }
   }
   if (text.length > pages * TEXT_CHUNK) truncated = true;
@@ -232,13 +255,15 @@ async function finishExtractFromText(
     truncated,
     error: factCount > 0 ? null : "No line items found.",
   });
-  return {
+  const done: IngestResult = {
     sourceId,
     step: "extract",
     status: factCount > 0 ? "ready" : "failed",
     factCount,
     ...(factCount > 0 ? {} : { error: "No line items found." }),
   };
+  await noteIngest(ctx, done, usage);
+  return done;
 }
 
 async function extractFromIndexed(
@@ -318,7 +343,7 @@ async function runExtract(ctx: BrainContext, sourceId: string): Promise<IngestRe
     const { inserted } = await insertExtractedFacts(
       ctx,
       sourceId,
-      extracted.facts,
+      extracted.result.facts,
       0,
       ctx.resolved.pot.currency,
     );
@@ -326,9 +351,11 @@ async function runExtract(ctx: BrainContext, sourceId: string): Promise<IngestRe
     await markSource(sourceId, {
       status: "ready",
       fact_count: factCount,
-      truncated: extracted.truncated,
+      truncated: extracted.result.truncated,
     });
-    return { sourceId, step: "extract", status: "ready", factCount };
+    const done: IngestResult = { sourceId, step: "extract", status: "ready", factCount };
+    await noteIngest(ctx, done, extracted.usage);
+    return done;
   }
 
   if (mime === "text/plain" || mime === "text/csv" || mime === "application/json") {

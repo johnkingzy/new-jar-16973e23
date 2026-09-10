@@ -10,12 +10,15 @@ import type { BrainContext } from "./access.server";
 
 export type RateKind = "chat" | "upload" | "ingest" | "search";
 
-const LIMITS: Record<RateKind, number> = {
+/** 30 chat turns / user / brain / UTC hour. 10 uploads / brain / UTC day. */
+export const RATE_LIMITS: Record<RateKind, number> = {
   chat: 30,
   search: 30,
   ingest: 30,
   upload: 10,
 };
+
+const LIMITS = RATE_LIMITS;
 
 export class BrainRateLimitError extends Error {
   constructor() {
