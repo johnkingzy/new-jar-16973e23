@@ -3,7 +3,8 @@ import type { Database } from "@/integrations/supabase/types";
 import crypto from "crypto";
 import { getOptionalUserId, requireUserId } from "./session.server";
 
-import type { JarTotals, LinkableJar, UpcomingItem } from "./jar-types";
+import type { LinkableJar, UpcomingItem } from "./jar-types";
+import { collectSubtreeIds, computeJarTotals } from "./jar-totals";
 import {
   advanceDate,
   isRecurrenceFrequency,
@@ -11,6 +12,8 @@ import {
   type RecurrenceFrequency,
 } from "./recurrence";
 import { ROLE_RANK, type ShareRole } from "./roles";
+
+export { collectSubtreeIds, computeJarTotals } from "./jar-totals";
 
 export type EntryDirection = "in" | "out";
 
@@ -207,7 +210,7 @@ export type PotNodeStat = {
   childCount: number;
 };
 
-type PotRow = Database["public"]["Tables"]["pots"]["Row"];
+export type PotRow = Database["public"]["Tables"]["pots"]["Row"];
 
 function toPotConfig(row: PotRow): PotConfig {
   return {
@@ -268,24 +271,6 @@ function todayISO() {
   return new Date().toISOString().split("T")[0] ?? "";
 }
 
-/** The jar and everything nested inside it, as a set of ids. */
-function collectSubtreeIds(tree: PotRow[], rootId: string): Set<string> {
-  const ids = new Set([rootId]);
-  // The tree isn't ordered, so sweep until nothing new is found. Bounded by the
-  // same depth limit loadSubtree uses.
-  for (let depth = 0; depth < 12; depth += 1) {
-    let grew = false;
-    for (const node of tree) {
-      if (node.parent_pot_id && ids.has(node.parent_pot_id) && !ids.has(node.id)) {
-        ids.add(node.id);
-        grew = true;
-      }
-    }
-    if (!grew) break;
-  }
-  return ids;
-}
-
 /** A repeat that has run past its end date is finished, not due. */
 function isFinished(rule: RecurringRule): boolean {
   return Boolean(rule.end_date && rule.next_date > rule.end_date);
@@ -303,7 +288,7 @@ const MAX_CATCH_UP = 120;
  * Each occurrence is claimed with a compare-and-swap on `next_date`, so two
  * simultaneous reads can't book the same payment twice.
  */
-async function applyDueRecurring(potIds: string[]): Promise<void> {
+export async function applyDueRecurring(potIds: string[]): Promise<void> {
   if (potIds.length === 0) return;
   const supabase = getAdminClient();
   const today = todayISO();
@@ -452,26 +437,14 @@ export async function getPotData(token: string, potId?: string | undefined) {
   // Transfers whose other half is inside the same subtree are internal, so they
   // are left out of the rolled-up In/Out. Counting them would make a jar look
   // like it had earned and spent money it only ever shuffled.
-  const own: JarTotals = { in: 0, out: 0, balance: 0 };
-  const totals: JarTotals = { in: 0, out: 0, balance: 0 };
+  const { own, totals } = computeJarTotals(scope.id, scopeIds, entries, todayISO());
   const upcoming: UpcomingItem[] = [];
 
   for (const entry of entries) {
     if (!scopeIds.has(entry.pot_id)) continue;
+    if (isSettled(entry.entry_date)) continue;
+
     const internal = Boolean(entry.transfer_pot_id && scopeIds.has(entry.transfer_pot_id));
-
-    if (isSettled(entry.entry_date)) {
-      if (entry.pot_id === scope.id) {
-        if (entry.direction === "in") own.in += entry.amount;
-        else own.out += entry.amount;
-      }
-      if (!internal) {
-        if (entry.direction === "in") totals.in += entry.amount;
-        else totals.out += entry.amount;
-      }
-      continue;
-    }
-
     // Future-dated. An internal transfer doesn't change what the jar is worth,
     // so it would only be noise in a list of what's coming.
     if (internal && entry.pot_id !== scope.id) continue;
@@ -492,9 +465,6 @@ export async function getPotData(token: string, potId?: string | undefined) {
       isTransfer: Boolean(entry.transfer_pot_id),
     });
   }
-
-  own.balance = own.in - own.out;
-  totals.balance = totals.in - totals.out;
 
   // The next occurrence of each repeat, shown before it exists as an entry. Only
   // ever one per rule: the point is "what's coming next", not a calendar.
@@ -745,29 +715,40 @@ export async function allocateToSubJar(
 
   const supabase = getAdminClient();
   const group = crypto.randomUUID();
-  const { error } = await supabase.from("entries").insert([
-    {
-      pot_id: scope.id,
-      direction: "out" as const,
-      amount: input.amount,
-      entry_date: input.entryDate,
-      note: input.note ?? `To ${child.name}`,
-      transfer_pot_id: child.id,
-      transfer_group: group,
-    },
-    {
-      pot_id: child.id,
-      direction: "in" as const,
-      amount: input.amount,
-      entry_date: input.entryDate,
-      note: input.note ?? `From ${scope.name}`,
-      transfer_pot_id: scope.id,
-      transfer_group: group,
-    },
-  ]);
+  const { data, error } = await supabase
+    .from("entries")
+    .insert([
+      {
+        pot_id: scope.id,
+        direction: "out" as const,
+        amount: input.amount,
+        entry_date: input.entryDate,
+        note: input.note ?? `To ${child.name}`,
+        transfer_pot_id: child.id,
+        transfer_group: group,
+      },
+      {
+        pot_id: child.id,
+        direction: "in" as const,
+        amount: input.amount,
+        entry_date: input.entryDate,
+        note: input.note ?? `From ${scope.name}`,
+        transfer_pot_id: scope.id,
+        transfer_group: group,
+      },
+    ])
+    .select("id, pot_id, transfer_group");
 
-  if (error) throw new Error("Failed to move the money");
-  return { ok: true };
+  if (error || !data || data.length !== 2) throw new Error("Failed to move the money");
+  const outRow = data.find((row) => row.pot_id === scope.id);
+  const inRow = data.find((row) => row.pot_id === child.id);
+  if (!outRow || !inRow) throw new Error("Failed to move the money");
+  return {
+    ok: true as const,
+    transferGroup: outRow.transfer_group ?? group,
+    outEntryId: outRow.id,
+    inEntryId: inRow.id,
+  };
 }
 
 /**
@@ -1016,7 +997,7 @@ export async function createEntry(
     note?: string | undefined;
     recurrence?: { frequency: RecurrenceFrequency; endDate?: string | undefined } | undefined;
   },
-): Promise<{ ok: true; recurring: boolean }> {
+): Promise<{ ok: true; recurring: boolean; entryId: string | null }> {
   const { resolved, scope } = await resolveScope(token, input.potId);
 
   const role = resolved.link.role;
@@ -1051,20 +1032,24 @@ export async function createEntry(
     // A repeat starting today (or backdated) books straight away instead of
     // waiting for the next read.
     await applyDueRecurring([scope.id]);
-    return { ok: true, recurring: true };
+    return { ok: true, recurring: true, entryId: null };
   }
 
-  const { error } = await supabase.from("entries").insert({
-    pot_id: scope.id,
-    direction: input.direction,
-    amount: input.amount,
-    person_id: input.personId,
-    entry_date: input.entryDate,
-    note: input.note ?? null,
-  });
+  const { data, error } = await supabase
+    .from("entries")
+    .insert({
+      pot_id: scope.id,
+      direction: input.direction,
+      amount: input.amount,
+      person_id: input.personId,
+      entry_date: input.entryDate,
+      note: input.note ?? null,
+    })
+    .select("id")
+    .single();
 
-  if (error) throw new Error("Failed to create entry");
-  return { ok: true, recurring: false };
+  if (error || !data) throw new Error("Failed to create entry");
+  return { ok: true, recurring: false, entryId: data.id };
 }
 
 /**
