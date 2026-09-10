@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { Button, Drawer, Result, Skeleton, Space, Tag } from "antd";
 import { ArrowLeft, Settings, Share2, Users } from "lucide-react";
 import { EntryForm } from "@/components/EntryForm";
+import { JarBrain } from "@/components/brain/JarBrain";
 import { DesktopRail, MoneyActionsProvider, MoneyPills, PhoneDock } from "@/components/JarDock";
 import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
 import { ClaimJarPrompt } from "@/components/ClaimJarPrompt";
@@ -285,6 +286,19 @@ function JarShell() {
         </div>
 
         <PhoneDock active={activeSection} onGo={go} onMore={() => setMoreOpen(true)} />
+
+        <JarBrain
+          token={token}
+          potId={scopeId}
+          jarName={pot.name}
+          currencySymbol={pot.currency_symbol}
+          people={people}
+          children={data.children}
+          canEdit={canEdit}
+          canAllocate={permission === "owner" || permission === "editor"}
+          user={user}
+          authLoading={authLoading}
+        />
 
         <Drawer
           className="jar-drawer"
