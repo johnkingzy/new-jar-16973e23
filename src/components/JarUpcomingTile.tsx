@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Button, Card, Empty, Space, Tag, Tooltip, Typography } from "antd";
+import { Card, Empty, Tag, Typography } from "antd";
 import { Minus, Pause, Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { NoteExcerpt } from "@/components/EntryRow";
+import { RepeatEditModal, type RepeatEditValues } from "@/components/RepeatEditModal";
+import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type Commitments } from "@/lib/jar-format";
 import type { UpcomingItem } from "@/lib/jar-types";
-import { FREQUENCY_BADGE } from "@/lib/recurrence";
+import { FREQUENCY_BADGE, isRecurrenceFrequency } from "@/lib/recurrence";
 import type { Person } from "@/lib/pots.server";
 
 interface JarUpcomingTileProps {
@@ -20,6 +22,7 @@ interface JarUpcomingTileProps {
   onDelete: (entryId: string) => void;
   onTogglePause: (ruleId: string, paused: boolean) => void;
   onStopRecurring: (ruleId: string) => void;
+  onSaveRepeat: (values: RepeatEditValues) => void;
 }
 
 export function JarUpcomingTile({
@@ -33,8 +36,10 @@ export function JarUpcomingTile({
   onDelete,
   onTogglePause,
   onStopRecurring,
+  onSaveRepeat,
 }: JarUpcomingTileProps) {
   const [stopping, setStopping] = useState<UpcomingItem | null>(null);
+  const [editingRepeat, setEditingRepeat] = useState<UpcomingItem | null>(null);
   const shown = compact ? items.slice(0, 3) : items;
 
   const list =
@@ -113,62 +118,53 @@ export function JarUpcomingTile({
                 {/* Sub-jar items are read-only here: they belong to that jar, and
                         it's one tap away. */}
                 {canEdit && !item.jarName && (
-                  <Space size={0}>
-                    {item.kind === "recurring" && item.ruleId && (
-                      <>
-                        <Tooltip
-                          title={
-                            item.paused
-                              ? "Resume — the next one is booked on its date"
-                              : "Pause — nothing is booked until you resume"
-                          }
-                        >
-                          <Button
-                            type="text"
-                            shape="circle"
-                            size="small"
-                            aria-label={item.paused ? "Resume this repeat" : "Pause this repeat"}
-                            onClick={() => onTogglePause(item.ruleId!, !item.paused)}
-                            icon={item.paused ? <Play size={14} /> : <Pause size={14} />}
-                          />
-                        </Tooltip>
-                        <Tooltip title="Stop for good">
-                          <Button
-                            type="text"
-                            shape="circle"
-                            size="small"
-                            danger
-                            aria-label="Stop this repeat"
-                            onClick={() => setStopping(item)}
-                            icon={<Trash2 size={14} />}
-                          />
-                        </Tooltip>
-                      </>
-                    )}
-                    {item.kind === "entry" && item.entryId && (
-                      <>
-                        {!item.isTransfer && (
-                          <Button
-                            type="text"
-                            shape="circle"
-                            size="small"
-                            aria-label="Edit"
-                            onClick={() => onEdit(item.entryId!)}
-                            icon={<Pencil size={14} />}
-                          />
-                        )}
-                        <Button
-                          type="text"
-                          shape="circle"
-                          size="small"
-                          danger
-                          aria-label="Remove"
-                          onClick={() => onDelete(item.entryId!)}
-                          icon={<Trash2 size={14} />}
-                        />
-                      </>
-                    )}
-                  </Space>
+                  <RowActions
+                    actions={
+                      item.kind === "recurring" && item.ruleId
+                        ? [
+                            {
+                              key: "edit",
+                              label: "Edit",
+                              icon: <Pencil size={14} />,
+                              onClick: () => setEditingRepeat(item),
+                            },
+                            {
+                              key: "pause",
+                              label: item.paused ? "Resume" : "Pause",
+                              icon: item.paused ? <Play size={14} /> : <Pause size={14} />,
+                              onClick: () => onTogglePause(item.ruleId!, !item.paused),
+                            },
+                            {
+                              key: "stop",
+                              label: "Stop",
+                              icon: <Trash2 size={14} />,
+                              danger: true,
+                              onClick: () => setStopping(item),
+                            },
+                          ]
+                        : item.kind === "entry" && item.entryId
+                          ? [
+                              ...(!item.isTransfer
+                                ? [
+                                    {
+                                      key: "edit",
+                                      label: "Edit",
+                                      icon: <Pencil size={14} />,
+                                      onClick: () => onEdit(item.entryId!),
+                                    },
+                                  ]
+                                : []),
+                              {
+                                key: "remove",
+                                label: "Remove",
+                                icon: <Trash2 size={14} />,
+                                danger: true,
+                                onClick: () => onDelete(item.entryId!),
+                              },
+                            ]
+                          : []
+                    }
+                  />
                 )}
               </div>
             </div>
@@ -202,6 +198,27 @@ export function JarUpcomingTile({
         >
           {list}
         </Card>
+      )}
+
+      {editingRepeat?.ruleId && isRecurrenceFrequency(editingRepeat.frequency) && (
+        <RepeatEditModal
+          open
+          ruleId={editingRepeat.ruleId}
+          direction={editingRepeat.direction}
+          amount={editingRepeat.amount}
+          personId={editingRepeat.personId}
+          nextDate={editingRepeat.date}
+          note={editingRepeat.note}
+          frequency={editingRepeat.frequency}
+          endDate={null}
+          people={people}
+          currencySymbol={currencySymbol}
+          onClose={() => setEditingRepeat(null)}
+          onSave={(values) => {
+            onSaveRepeat(values);
+            setEditingRepeat(null);
+          }}
+        />
       )}
 
       <ConfirmDialog

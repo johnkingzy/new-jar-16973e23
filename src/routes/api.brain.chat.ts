@@ -138,23 +138,27 @@ export const Route = createFileRoute("/api/brain/chat")({
             originalMessages: history,
             consumeSseStream: ({ stream }) => consumeStream({ stream }),
             onFinish: async ({ responseMessage, isAborted }) => {
-              if (isAborted) {
-                await persistAssistantTurn(body.threadId, {
-                  id: responseMessage.id,
-                  role: "assistant",
-                  parts: [{ type: "text", text: "Interrupted." }],
-                });
-                return;
+              try {
+                if (isAborted) {
+                  await persistAssistantTurn(body.threadId, {
+                    id: responseMessage.id,
+                    role: "assistant",
+                    parts: [{ type: "text", text: "Interrupted." }],
+                  });
+                  return;
+                }
+                await persistAssistantTurn(body.threadId, responseMessage);
+                const assistantText = responseMessage.parts
+                  .filter((part) => part.type === "text")
+                  .map((part) => (part.type === "text" ? part.text : ""))
+                  .join("\n")
+                  .trim();
+                void maybeTitleThread(body.threadId, body.text.trim(), assistantText).catch(
+                  () => undefined,
+                );
+              } catch (err) {
+                logBrainFailure(err, session);
               }
-              await persistAssistantTurn(body.threadId, responseMessage);
-              const assistantText = responseMessage.parts
-                .filter((part) => part.type === "text")
-                .map((part) => (part.type === "text" ? part.text : ""))
-                .join("\n")
-                .trim();
-              void maybeTitleThread(body.threadId, body.text.trim(), assistantText).catch(
-                () => undefined,
-              );
             },
           });
 

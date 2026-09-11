@@ -23,6 +23,7 @@ import {
   allocateToSubJar as allocateToSubJarServer,
   setRecurringPaused as setRecurringPausedServer,
   cancelRecurring as cancelRecurringServer,
+  updateRecurring as updateRecurringServer,
 } from "./pots.server";
 import { RECURRENCE_FREQUENCIES } from "./recurrence";
 
@@ -168,6 +169,32 @@ const recurringIdSchema = z.object({ token: z.string().min(1), ruleId: z.string(
 export const cancelRecurring = createServerFn({ method: "POST" })
   .inputValidator((data) => recurringIdSchema.parse(data))
   .handler(async ({ data }) => cancelRecurringServer(data.token, data.ruleId));
+
+const updateRecurringSchema = z.object({
+  token: z.string().min(1),
+  ruleId: z.string().uuid(),
+  amount: z.number().int().positive().optional(),
+  nextDate: isoDate.optional(),
+  frequency: z.enum(RECURRENCE_FREQUENCIES).optional(),
+  paused: z.boolean().optional(),
+  personId: z.string().uuid().optional(),
+  note: z.string().max(200).nullable().optional(),
+  endDate: isoDate.nullable().optional(),
+});
+
+export const updateRecurring = createServerFn({ method: "POST" })
+  .inputValidator((data) => updateRecurringSchema.parse(data))
+  .handler(async ({ data }) =>
+    updateRecurringServer(data.token, data.ruleId, {
+      amount: data.amount,
+      nextDate: data.nextDate,
+      frequency: data.frequency,
+      paused: data.paused,
+      personId: data.personId,
+      note: data.note,
+      endDate: data.endDate,
+    }),
+  );
 
 const updateEntrySchema = z.object({
   token: z.string().min(1),

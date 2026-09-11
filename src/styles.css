@@ -1451,6 +1451,14 @@ body:has(.ant-drawer-open) .brain-pet {
 .brain-drawer.ant-drawer-bottom.ant-drawer-content-wrapper {
   max-height: min(92dvh, 720px);
 }
+.brain-drawer.ant-drawer-bottom .ant-drawer-content {
+  border-radius: 1.4rem 1.4rem 0 0;
+  overflow: hidden;
+}
+.brain-drawer.ant-drawer-right .ant-drawer-content {
+  border-radius: 1.4rem 0 0 1.4rem;
+  overflow: hidden;
+}
 .brain-drawer .ant-drawer-body {
   display: flex;
   flex-direction: column;
@@ -1471,6 +1479,15 @@ body:has(.ant-drawer-open) .brain-pet {
   width: 100%;
   align-items: center;
   gap: 0.25rem;
+}
+.brain-new-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: auto;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 .brain-drawer .ant-drawer-header-title {
   min-width: 0;

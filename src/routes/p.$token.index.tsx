@@ -126,6 +126,7 @@ function OverviewPage() {
                 mutations.setRecurringPaused.mutate({ ruleId, paused })
               }
               onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
+              onSaveRepeat={(values) => mutations.updateRecurring.mutate(values)}
             />
           </section>
         )}

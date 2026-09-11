@@ -38,6 +38,7 @@ function UpcomingPage() {
         onDelete={(id) => setDeleting(data.entries.find((e) => e.id === id) ?? null)}
         onTogglePause={(ruleId, paused) => mutations.setRecurringPaused.mutate({ ruleId, paused })}
         onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
+        onSaveRepeat={(values) => mutations.updateRecurring.mutate(values)}
       />
       <EntryEditModal
         entry={editing}

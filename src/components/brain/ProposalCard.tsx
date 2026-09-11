@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Select, Space, Tag, Typography } from "antd";
 import { formatCurrency } from "@/lib/jar-format";
 import type { Person } from "@/lib/pots.server";
@@ -15,6 +15,14 @@ function ResolvedSummary({ resolution }: { resolution: BrainProposalResolution }
       </Typography.Text>
     </Card>
   );
+}
+
+function useWhichAction(confirming: boolean) {
+  const [acting, setActing] = useState<"confirm" | "skip" | null>(null);
+  useEffect(() => {
+    if (!confirming) setActing(null);
+  }, [confirming]);
+  return { acting, setActing };
 }
 
 function money(symbol: string, amountMinor: number, direction?: "in" | "out") {
@@ -52,6 +60,7 @@ export function EntryProposalCard({
   onSkip: (proposalId: string, factIds: string[]) => void;
 }) {
   const [local, setLocal] = useState(overlays);
+  const { acting, setActing } = useWhichAction(confirming);
   const active = people.filter((p) => !p.archived);
   const ready = useMemo(() => everyFactHasPerson(facts, local), [facts, local]);
 
@@ -109,26 +118,29 @@ export function EntryProposalCard({
           <Space>
             <Button
               type="primary"
-              disabled={!ready}
-              loading={confirming}
-              onClick={() =>
+              disabled={!ready || acting === "skip"}
+              loading={acting === "confirm"}
+              onClick={() => {
+                setActing("confirm");
                 onConfirm(
                   proposalId,
                   facts.map((f) => f.id),
                   local,
-                )
-              }
+                );
+              }}
             >
               Confirm
             </Button>
             <Button
-              loading={confirming}
-              onClick={() =>
+              disabled={acting === "confirm"}
+              loading={acting === "skip"}
+              onClick={() => {
+                setActing("skip");
                 onSkip(
                   proposalId,
                   facts.map((f) => f.id),
-                )
-              }
+                );
+              }}
             >
               Skip
             </Button>
@@ -169,6 +181,7 @@ export function AllocateProposalCard({
   onConfirm: (proposalId: string) => void;
   onSkip: (proposalId: string) => void;
 }) {
+  const { acting, setActing } = useWhichAction(confirming);
   if (resolution) return <ResolvedSummary resolution={resolution} />;
 
   return (
@@ -187,10 +200,25 @@ export function AllocateProposalCard({
         {note && <Typography.Text type="secondary">{note}</Typography.Text>}
         {canAllocate && (
           <Space>
-            <Button type="primary" loading={confirming} onClick={() => onConfirm(proposalId)}>
+            <Button
+              type="primary"
+              disabled={acting === "skip"}
+              loading={acting === "confirm"}
+              onClick={() => {
+                setActing("confirm");
+                onConfirm(proposalId);
+              }}
+            >
               Confirm move
             </Button>
-            <Button loading={confirming} onClick={() => onSkip(proposalId)}>
+            <Button
+              disabled={acting === "confirm"}
+              loading={acting === "skip"}
+              onClick={() => {
+                setActing("skip");
+                onSkip(proposalId);
+              }}
+            >
               Skip
             </Button>
           </Space>
@@ -222,6 +250,7 @@ export function ChangeProposalCard({
   onConfirm: () => void;
   onSkip: () => void;
 }) {
+  const { acting, setActing } = useWhichAction(confirming);
   if (resolution) return <ResolvedSummary resolution={resolution} />;
 
   return (
@@ -232,10 +261,25 @@ export function ChangeProposalCard({
         ))}
         {canWrite && (
           <Space>
-            <Button type="primary" loading={confirming} onClick={onConfirm}>
+            <Button
+              type="primary"
+              disabled={acting === "skip"}
+              loading={acting === "confirm"}
+              onClick={() => {
+                setActing("confirm");
+                onConfirm();
+              }}
+            >
               {confirmLabel}
             </Button>
-            <Button loading={confirming} onClick={onSkip}>
+            <Button
+              disabled={acting === "confirm"}
+              loading={acting === "skip"}
+              onClick={() => {
+                setActing("skip");
+                onSkip();
+              }}
+            >
               Skip
             </Button>
           </Space>

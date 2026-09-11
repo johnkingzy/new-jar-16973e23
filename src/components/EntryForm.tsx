@@ -52,12 +52,16 @@ interface EntryFormProps {
   allowRecurring?: boolean | undefined;
   /** True when this row was already booked by a repeat, so the switch is hidden. */
   alreadyRepeating?: boolean | undefined;
+  /** Editing a live rule: frequency is always on, date is the next occurrence. */
+  editRepeat?: boolean | undefined;
   initialValues?:
     | {
         amount?: number | undefined;
         personId?: string | undefined;
         entryDate?: string | undefined;
         note?: string | undefined;
+        frequency?: RecurrenceFrequency | undefined;
+        endDate?: string | null | undefined;
       }
     | undefined;
 }
@@ -73,11 +77,12 @@ export function EntryForm({
   lockDirection = false,
   allowRecurring = false,
   alreadyRepeating = false,
+  editRepeat = false,
   initialValues,
 }: EntryFormProps) {
   const [form] = Form.useForm<FormShape>();
   const [direction, setDirection] = useState<"in" | "out">(defaultDirection);
-  const [repeats, setRepeats] = useState(false);
+  const [repeats, setRepeats] = useState(editRepeat);
 
   const isIn = direction === "in";
   const moneyColor = isIn ? "var(--color-money-in)" : "var(--color-money-out)";
@@ -85,7 +90,7 @@ export function EntryForm({
   const handleFinish = (values: FormShape) => {
     if (values.amount == null || values.amount <= 0) return;
     if (!values.personId) return;
-    const recurring = allowRecurring && values.repeats;
+    const recurring = editRepeat || (allowRecurring && values.repeats);
     const endDate = values.endDate?.format(DATE_FORMAT);
 
     // Use the React state, not the form field: when the In/Out switcher is
@@ -124,9 +129,9 @@ export function EntryForm({
         personId: initialValues?.personId ?? people.find((p) => !p.archived)?.id,
         entryDate: dayjs(initialValues?.entryDate ?? todayISO()),
         note: initialValues?.note ?? "",
-        repeats: false,
-        frequency: "monthly" as RecurrenceFrequency,
-        endDate: null,
+        repeats: editRepeat,
+        frequency: initialValues?.frequency ?? ("monthly" as RecurrenceFrequency),
+        endDate: initialValues?.endDate ? dayjs(initialValues.endDate) : null,
       }}
     >
       {!lockDirection && (
@@ -199,7 +204,7 @@ export function EntryForm({
 
       <Form.Item
         name="entryDate"
-        label={repeats ? "First one on" : "Date"}
+        label={editRepeat ? "Next one on" : repeats ? "First one on" : "Date"}
         rules={[{ required: true, message: "Pick a date" }]}
       >
         <DatePicker
@@ -219,37 +224,39 @@ export function EntryForm({
         <div className="mb-4 text-xs opacity-70">This one was added by a repeat.</div>
       )}
 
-      {allowRecurring && (
+      {(allowRecurring || editRepeat) && (
         <div
           className="mb-4 space-y-3 rounded-2xl p-3"
           style={{ background: "var(--color-secondary)" }}
         >
-          <Form.Item name="repeats" valuePropName="checked" noStyle>
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 font-semibold">
-                  <Repeat size={15} />
-                  This repeats
+          {!editRepeat && (
+            <Form.Item name="repeats" valuePropName="checked" noStyle>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Repeat size={15} />
+                    This repeats
+                  </div>
+                  <div className="text-xs opacity-70">
+                    {initialValues
+                      ? "This payment stays. The next ones follow it on the same setup."
+                      : isIn
+                        ? "Money that keeps coming in, like a salary."
+                        : "A payment that keeps going out, like rent."}
+                  </div>
                 </div>
-                <div className="text-xs opacity-70">
-                  {initialValues
-                    ? "This payment stays. The next ones follow it on the same setup."
-                    : isIn
-                      ? "Money that keeps coming in, like a salary."
-                      : "A payment that keeps going out, like rent."}
-                </div>
+                <Switch
+                  checked={repeats}
+                  onChange={(checked) => {
+                    setRepeats(checked);
+                    form.setFieldValue("repeats", checked);
+                  }}
+                />
               </div>
-              <Switch
-                checked={repeats}
-                onChange={(checked) => {
-                  setRepeats(checked);
-                  form.setFieldValue("repeats", checked);
-                }}
-              />
-            </div>
-          </Form.Item>
+            </Form.Item>
+          )}
 
-          {repeats && (
+          {(editRepeat || repeats) && (
             <>
               <Form.Item name="frequency" label="How often" style={{ marginBottom: 12 }}>
                 <Select

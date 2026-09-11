@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { BrainContext } from "./access.server";
 import type { BrainFeedbackVote, BrainMessageFeedback } from "./types";
+import { assistantClientMessageId } from "./hydrate";
 import { assertThread } from "./threads.server";
 
 export async function listMessageFeedback(
@@ -42,14 +43,27 @@ export async function setMessageFeedback(
   input: { threadId: string; messageId: string; vote: BrainFeedbackVote },
 ): Promise<{ vote: BrainFeedbackVote }> {
   await assertThread(ctx, input.threadId);
-  const { data: message, error: findError } = await supabaseAdmin
+  const aliases = [input.messageId, assistantClientMessageId(input.messageId)];
+  const { data: byClient, error: clientError } = await supabaseAdmin
     .from("brain_messages")
     .select("id")
     .eq("thread_id", input.threadId)
     .eq("role", "assistant")
-    .or(`id.eq.${input.messageId},client_message_id.eq.${input.messageId}`)
+    .in("client_message_id", aliases)
     .maybeSingle();
-  if (findError) throw new Error("Couldn't save that feedback.");
+  if (clientError) throw new Error("Couldn't save that feedback.");
+  let message = byClient;
+  if (!message) {
+    const { data: byId, error: idError } = await supabaseAdmin
+      .from("brain_messages")
+      .select("id")
+      .eq("thread_id", input.threadId)
+      .eq("role", "assistant")
+      .eq("id", input.messageId)
+      .maybeSingle();
+    if (idError) throw new Error("Couldn't save that feedback.");
+    message = byId;
+  }
   if (!message) throw new Error("That reply isn't on this chat.");
 
   const { error } = await supabaseAdmin.from("brain_message_feedback").upsert(

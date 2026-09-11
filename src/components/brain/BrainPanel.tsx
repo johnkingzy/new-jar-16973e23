@@ -3,7 +3,8 @@ import { Button, Drawer, Grid } from "antd";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Menu, Plus } from "lucide-react";
+import { Menu, SquarePen } from "lucide-react";
+import { decideHydrate } from "@/brain/hydrate";
 import { useQueryClient } from "@tanstack/react-query";
 import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
 import { SHARED_BRAIN_COPY, type BrainStatus } from "@/brain/types";
@@ -203,16 +204,17 @@ export function BrainPanel({
   });
 
   useEffect(() => {
-    if (!threadId || !history.isSuccess || !history.data) return;
-    if (hydratedThread.current === threadId) return;
-    if (chatStatus === "streaming" || chatStatus === "submitted") return;
-    // History can lag a turn we already streamed. Don't clobber it.
-    if (messages.length > 0 && history.data.length < messages.length) {
-      hydratedThread.current = threadId;
-      return;
-    }
+    if (!threadId || !history.isSuccess) return;
+    const decision = decideHydrate({
+      threadId,
+      hydratedThread: hydratedThread.current,
+      streaming: chatStatus === "streaming" || chatStatus === "submitted",
+      localCount: messages.length,
+      dbCount: history.data?.length ?? 0,
+    });
+    if (decision === "skip") return;
     hydratedThread.current = threadId;
-    setMessages(toUiMessages(history.data));
+    setMessages(toUiMessages(history.data ?? []));
   }, [threadId, history.isSuccess, history.data, chatStatus, messages.length, setMessages]);
 
   const sourceRows = sources.data;
@@ -254,7 +256,10 @@ export function BrainPanel({
     const ids = new Set<string>();
     for (const row of feedback.data ?? []) {
       ids.add(row.messageId);
-      if (row.clientMessageId) ids.add(row.clientMessageId);
+      if (row.clientMessageId) {
+        ids.add(row.clientMessageId);
+        if (row.clientMessageId.startsWith("a:")) ids.add(row.clientMessageId.slice(2));
+      }
     }
     return ids;
   }, [feedback.data]);
@@ -340,11 +345,13 @@ export function BrainPanel({
           </div>
           <Button
             type="text"
-            aria-label="New conversation"
-            className="shrink-0"
+            aria-label="New Chat"
+            className="brain-new-chat shrink-0"
             onClick={startNewChat}
-            icon={<Plus size={18} />}
-          />
+          >
+            <SquarePen size={16} />
+            <span>New Chat</span>
+          </Button>
         </div>
       }
     >

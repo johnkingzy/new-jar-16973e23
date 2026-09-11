@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import type { BrainMessageRow } from "./types";
+import { assistantClientMessageId } from "./hydrate";
 import { stubThreadTitle } from "./titles.server";
 
 function asUiMessage(row: {
@@ -41,14 +42,25 @@ export async function persistUserMessage(input: {
 }
 
 export async function persistAssistantTurn(threadId: string, message: UIMessage): Promise<void> {
+  const clientMessageId = assistantClientMessageId(message.id);
+  const parts = message.parts as Json;
   const { error } = await supabaseAdmin.from("brain_messages").insert({
     thread_id: threadId,
     user_id: null,
-    client_message_id: message.id,
+    client_message_id: clientMessageId,
     role: "assistant",
-    parts: message.parts as Json,
+    parts,
   });
-  if (error && error.code !== "23505") throw new Error("Couldn't save the reply.");
+  if (error?.code === "23505") {
+    const { error: updateError } = await supabaseAdmin
+      .from("brain_messages")
+      .update({ parts })
+      .eq("thread_id", threadId)
+      .eq("client_message_id", clientMessageId);
+    if (updateError) throw new Error("Couldn't save the reply.");
+  } else if (error) {
+    throw new Error("Couldn't save the reply.");
+  }
   await supabaseAdmin
     .from("brain_threads")
     .update({ updated_at: new Date().toISOString() })

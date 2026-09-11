@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Button, Tag, Tooltip, Typography } from "antd";
+import { Tag, Tooltip, Typography } from "antd";
 import { Minus, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
+import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type EntryRecord } from "@/lib/jar-format";
 import type { Person } from "@/lib/pots.server";
 
@@ -86,27 +87,27 @@ export function EntryRow({
           {formatCurrency(currencySymbol, entry.amount)}
         </span>
         {canEdit && (
-          <div className="flex">
-            {!isTransfer && (
-              <Button
-                type="text"
-                shape="circle"
-                size="small"
-                aria-label="Edit entry"
-                onClick={onEdit}
-                icon={<Pencil size={14} />}
-              />
-            )}
-            <Button
-              type="text"
-              shape="circle"
-              size="small"
-              danger
-              aria-label="Remove entry"
-              onClick={onDelete}
-              icon={<Trash2 size={14} />}
-            />
-          </div>
+          <RowActions
+            actions={[
+              ...(!isTransfer
+                ? [
+                    {
+                      key: "edit",
+                      label: "Edit",
+                      icon: <Pencil size={14} />,
+                      onClick: onEdit,
+                    },
+                  ]
+                : []),
+              {
+                key: "remove",
+                label: "Remove",
+                icon: <Trash2 size={14} />,
+                danger: true,
+                onClick: onDelete,
+              },
+            ]}
+          />
         )}
       </div>
     </div>

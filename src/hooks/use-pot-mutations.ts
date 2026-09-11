@@ -15,6 +15,7 @@ import {
   revokeShareLink,
   setRecurringPaused,
   updateEntry,
+  updateRecurring,
   updatePotSettings,
   upsertPerson,
   deletePerson,
@@ -80,6 +81,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const updatePotSettingsFn = useServerFn(updatePotSettings);
   const setRecurringPausedFn = useServerFn(setRecurringPaused);
   const cancelRecurringFn = useServerFn(cancelRecurring);
+  const updateRecurringFn = useServerFn(updateRecurring);
   const createSubJarFn = useServerFn(createSubJar);
   const linkSubJarFn = useServerFn(linkSubJar);
   const unlinkSubJarFn = useServerFn(unlinkSubJar);
@@ -119,6 +121,35 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     onSuccess: () => {
       invalidate();
       notify.ok("Repeat stopped — past payments are untouched");
+    },
+    onError,
+  });
+
+  const updateRecurringMutation = useMutation({
+    mutationFn: (values: {
+      ruleId: string;
+      amount: number;
+      personId: string;
+      entryDate: string;
+      note: string;
+      frequency: RecurrenceDraft["frequency"];
+      endDate?: string | undefined;
+    }) =>
+      updateRecurringFn({
+        data: {
+          token,
+          ruleId: values.ruleId,
+          amount: Math.round(values.amount * 100),
+          personId: values.personId,
+          nextDate: values.entryDate,
+          frequency: values.frequency,
+          note: values.note,
+          ...(values.endDate ? { endDate: values.endDate } : {}),
+        },
+      }),
+    onSuccess: () => {
+      invalidate();
+      notify.ok("Repeat updated");
     },
     onError,
   });
@@ -284,6 +315,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   return {
     setRecurringPaused: setRecurringPausedMutation,
     cancelRecurring: cancelRecurringMutation,
+    updateRecurring: updateRecurringMutation,
     createSubJar: createSubJarMutation,
     linkSubJar: linkSubJarMutation,
     unlinkSubJar: unlinkSubJarMutation,
