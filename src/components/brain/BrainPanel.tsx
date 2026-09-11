@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Drawer, Grid, Select, Space, Typography } from "antd";
+import { Button, Drawer, Grid, Select, Space, Typography } from "antd";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { SHARED_BRAIN_COPY, type BrainStatus } from "@/brain/types";
+import { FileUpload, FileUploadContent } from "@/components/prompt-kit/file-upload";
+import { SystemMessage } from "@/components/prompt-kit/system-message";
 import {
   authHeaders,
   kickIngest,
@@ -17,7 +19,7 @@ import {
 import { useNotify } from "@/hooks/use-notify";
 import type { Person } from "@/lib/pots.server";
 import type { PotNode } from "@/lib/jar-types";
-import { BrainComposer } from "./Composer";
+import { BRAIN_UPLOAD_ACCEPT, BrainComposer } from "./Composer";
 import { BrainMessageList } from "./MessageList";
 import { SourceChips } from "./SourceChip";
 import type { UIMessage } from "ai";
@@ -160,6 +162,7 @@ export function BrainPanel({
     messages,
     setMessages,
     sendMessage,
+    stop,
     status: chatStatus,
     error,
   } = useChat({
@@ -256,6 +259,7 @@ export function BrainPanel({
       open={open}
       onClose={onClose}
       placement={desktop ? "right" : "bottom"}
+      destroyOnHidden
       {...(desktop ? { width: 420 } : { height: "min(92dvh, 720px)" })}
       title={
         <div className="min-w-0">
@@ -297,45 +301,70 @@ export function BrainPanel({
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
       >
-        {showCopy && (
-          <Alert
-            className="mx-3 mt-3"
-            type="info"
-            closable
-            onClose={() => setShowCopy(false)}
-            message={status.copy || SHARED_BRAIN_COPY}
-          />
-        )}
-        <SourceChips
-          sources={sources.data ?? []}
-          canDelete={canAllocate}
-          onDelete={(sourceId) => mutations.deleteSource.mutate(sourceId)}
-        />
-        {error && (
-          <Typography.Text type="danger" className="px-4">
-            {error.message}
-          </Typography.Text>
-        )}
-        <BrainMessageList
-          messages={messages}
-          people={people}
-          jars={jars}
-          currencySymbol={currencySymbol}
-          canEdit={canEdit}
-          canAllocate={canAllocate}
-          confirming={confirming}
-          onConfirmFacts={(factIds, overlays) =>
-            mutations.confirmFacts.mutate({ factIds, overlays })
-          }
-          onSkipFacts={(factIds) => mutations.dismissFacts.mutate(factIds)}
-          onConfirmAllocation={(payload) => mutations.confirmAllocation.mutate(payload)}
-        />
-        <BrainComposer
+        <FileUpload
+          accept={BRAIN_UPLOAD_ACCEPT}
+          multiple={false}
           disabled={!threadId}
-          sending={sending}
-          onSend={(text) => void sendMessage({ text })}
-          onFile={(file) => void kickFile(file)}
-        />
+          onFilesAdded={(files) => {
+            const file = files[0];
+            if (file) void kickFile(file);
+          }}
+        >
+          {showCopy && (
+            <div className="px-4 pt-3">
+              <SystemMessage
+                variant="action"
+                fill
+                cta={{ label: "Got it", onClick: () => setShowCopy(false) }}
+              >
+                {status.copy || SHARED_BRAIN_COPY}
+              </SystemMessage>
+            </div>
+          )}
+          <SourceChips
+            sources={sources.data ?? []}
+            canDelete={canAllocate}
+            onDelete={(sourceId) => mutations.deleteSource.mutate(sourceId)}
+          />
+          {error && (
+            <div className="px-4">
+              <SystemMessage variant="error" fill>
+                {error.message}
+              </SystemMessage>
+            </div>
+          )}
+          <BrainMessageList
+            messages={messages}
+            sending={sending}
+            people={people}
+            jars={jars}
+            currencySymbol={currencySymbol}
+            canEdit={canEdit}
+            canAllocate={canAllocate}
+            confirming={confirming}
+            onConfirmFacts={(factIds, overlays) =>
+              mutations.confirmFacts.mutate({ factIds, overlays })
+            }
+            onSkipFacts={(factIds) => mutations.dismissFacts.mutate(factIds)}
+            onConfirmAllocation={(payload) => mutations.confirmAllocation.mutate(payload)}
+            onSuggest={(text) => void sendMessage({ text })}
+            onStop={() => void stop()}
+          />
+          <BrainComposer
+            disabled={!threadId}
+            sending={sending}
+            onSend={(text) => void sendMessage({ text })}
+            onStop={() => void stop()}
+          />
+          <FileUploadContent>
+            <div className="border-glass-border bg-card rounded-2xl border px-6 py-5 text-center shadow-lg">
+              <p className="font-display text-base font-semibold">Drop it on the jar</p>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Statements, receipts, CSV, or a photo of a bill.
+              </p>
+            </div>
+          </FileUploadContent>
+        </FileUpload>
       </motion.div>
     </Drawer>
   );

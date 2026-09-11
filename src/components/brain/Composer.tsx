@@ -1,20 +1,29 @@
-import { useRef, useState } from "react";
-import { Button, Input } from "antd";
-import { Paperclip, Send } from "lucide-react";
+import { useState } from "react";
+import { ArrowUp, Paperclip, Square } from "lucide-react";
+import { FileUploadTrigger } from "@/components/prompt-kit/file-upload";
+import {
+  PromptInput,
+  PromptInputAction,
+  PromptInputActions,
+  PromptInputTextarea,
+} from "@/components/prompt-kit/prompt-input";
+import { Button } from "@/components/ui/button";
+
+export const BRAIN_UPLOAD_ACCEPT =
+  ".pdf,.png,.jpg,.jpeg,.csv,.txt,.json,.xlsx,application/pdf,image/png,image/jpeg,text/csv,text/plain,application/json";
 
 export function BrainComposer({
   disabled,
   sending,
   onSend,
-  onFile,
+  onStop,
 }: {
   disabled: boolean;
   sending: boolean;
   onSend: (text: string) => void;
-  onFile: (file: File) => void;
+  onStop: () => void;
 }) {
   const [text, setText] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const submit = () => {
     const next = text.trim();
@@ -24,57 +33,65 @@ export function BrainComposer({
   };
 
   return (
-    <div
-      className="brain-composer"
-      onDragOver={(e) => {
-        e.preventDefault();
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        const file = e.dataTransfer.files[0];
-        if (file) onFile(file);
-      }}
-    >
-      <input
-        ref={fileRef}
-        type="file"
-        className="hidden"
-        accept=".pdf,.png,.jpg,.jpeg,.csv,.txt,.json,.xlsx,application/pdf,image/png,image/jpeg,text/csv,text/plain,application/json"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
-          e.currentTarget.value = "";
-        }}
-      />
-      <div className="flex items-end gap-2">
-        <Button
-          type="text"
-          icon={<Paperclip size={16} />}
-          disabled={disabled}
-          onClick={() => fileRef.current?.click()}
-          aria-label="Attach a file"
-        />
-        <Input.TextArea
-          autoSize={{ minRows: 1, maxRows: 4 }}
-          value={text}
-          disabled={disabled}
+    <div className="brain-composer">
+      <PromptInput
+        value={text}
+        onValueChange={setText}
+        isLoading={sending}
+        disabled={disabled}
+        onSubmit={submit}
+        className="bg-card/90 border-glass-border shadow-none"
+      >
+        <PromptInputTextarea
           placeholder="45 out to Sam Friday"
-          onChange={(e) => setText(e.target.value)}
-          onPressEnter={(e) => {
-            if (!e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
+          className="text-foreground min-h-11"
         />
-        <Button
-          type="primary"
-          icon={<Send size={14} />}
-          loading={sending}
-          disabled={disabled || !text.trim()}
-          onClick={submit}
-        />
-      </div>
+        <PromptInputActions className="justify-between">
+          <FileUploadTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={disabled}
+              aria-label="Attach a file"
+            >
+              <Paperclip />
+            </Button>
+          </FileUploadTrigger>
+          <PromptInputAction tooltip={sending ? "Stop" : "Send"}>
+            {sending ? (
+              <Button
+                type="button"
+                variant="default"
+                size="icon"
+                className="rounded-full"
+                aria-label="Stop"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onStop();
+                }}
+              >
+                <Square className="fill-current" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="default"
+                size="icon"
+                className="rounded-full"
+                disabled={disabled || !text.trim()}
+                aria-label="Send"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  submit();
+                }}
+              >
+                <ArrowUp />
+              </Button>
+            )}
+          </PromptInputAction>
+        </PromptInputActions>
+      </PromptInput>
     </div>
   );
 }
