@@ -12,6 +12,7 @@ import { assertEntryDate, isWeekendIso, resolveRelativeDate, type RelativeDate }
 import { insertChatFact } from "./facts.server";
 import { enqueueIndexJob } from "./ingest.server";
 import { assertRateLimit } from "./rate-limit.server";
+import { toUpcomingToolItem } from "./upcoming-tool";
 import { recordUsage } from "./usage.server";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -225,7 +226,8 @@ export function buildJarTools(ctx: BrainContext) {
   });
 
   const list_upcoming = tool({
-    description: "Repeats and future-dated entries. Paused items are listed but not owed.",
+    description:
+      "Repeats and future-dated entries. Recurring items have ruleId (no entryId). jarName is only set when the item lives in a sub-jar. Paused items are listed but not owed.",
     inputSchema: z.object({}),
     execute: async () => {
       await applyDueRecurring(ctx.linkTreeIds);
@@ -284,7 +286,11 @@ export function buildJarTools(ctx: BrainContext) {
       upcoming.sort((a, b) => a.date.localeCompare(b.date));
       const { own } = computeJarTotals(ctx.scope.id, ctx.subtreeIds, entries, today);
       const commitments = summariseUpcoming(own.balance, upcoming);
-      return { items: upcoming, owed_out: commitments.out, owed_in: commitments.in };
+      return {
+        items: upcoming.map(toUpcomingToolItem),
+        owed_out: commitments.out,
+        owed_in: commitments.in,
+      };
     },
   });
 
@@ -501,6 +507,13 @@ export function buildJarTools(ctx: BrainContext) {
         },
       });
 
+  function assertPersonAllowed(personId: string | null) {
+    if (ctx.resolved.link.role !== "scoped_editor") return;
+    if (!personId || !ctx.resolved.link.allowed_person_ids.includes(personId)) {
+      throw new Error("Not allowed for this person");
+    }
+  }
+
   async function loadScopedEntry(entryId: string) {
     const { data, error } = await supabaseAdmin
       .from("entries")
@@ -511,6 +524,7 @@ export function buildJarTools(ctx: BrainContext) {
     if (!data || !ctx.subtreeIds.has(data.pot_id)) {
       throw new Error("That row isn't in this jar.");
     }
+    assertPersonAllowed(data.person_id);
     return data as Entry;
   }
 
@@ -524,6 +538,7 @@ export function buildJarTools(ctx: BrainContext) {
     if (!data || !ctx.subtreeIds.has(data.pot_id)) {
       throw new Error("That repeat isn't in this jar.");
     }
+    assertPersonAllowed(data.person_id);
     return data;
   }
 

@@ -39,6 +39,8 @@ export async function buildSystemPrompt(ctx: BrainContext): Promise<string> {
     `Direct sub-jars:`,
     childLines || "- none",
     descendants.length > children.length ? `Other descendants:\n${descendantLines}` : "",
+    `You only talk about this jar: money in and out, people, repeats, sub-jars, uploads, and proposals already on screen.`,
+    `If they ask for code, trivia, news, history, recipes, other apps, or anything that is not this jar's money, refuse in one short sentence. Do not answer the off-topic question. Do not write code.`,
     `Rules:`,
     `- Never invent a total, balance, or sum. Call get_totals, query_ledger, or query_facts.`,
     `- Tool results use integer minor units (4500 is ${ctx.scope.currency_symbol}45.00). New amounts you pass in are major units (45 means 4500 stored).`,

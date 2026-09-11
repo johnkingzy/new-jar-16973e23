@@ -3,7 +3,8 @@ import { Button, Drawer, Grid } from "antd";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Menu, SquarePen } from "lucide-react";
+import { Menu, SquarePen, X } from "lucide-react";
+import { formatChatWhen } from "@/lib/chat-time";
 import { decideHydrate } from "@/brain/hydrate";
 import { useQueryClient } from "@tanstack/react-query";
 import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
@@ -33,14 +34,23 @@ function copyKey(token: string, potId: string | undefined) {
   return `brain-copy-seen:${token}:${potId ?? "root"}`;
 }
 
+type ChatMessage = UIMessage<{ createdAt?: string }>;
+
 function toUiMessages(
-  rows: { id: string; clientMessageId: string | null; role: string; parts: unknown }[],
-): UIMessage[] {
+  rows: {
+    id: string;
+    clientMessageId: string | null;
+    role: string;
+    parts: unknown;
+    createdAt: string;
+  }[],
+): ChatMessage[] {
   return rows.map((row) => ({
     id: row.clientMessageId ?? row.id,
     role: row.role === "assistant" || row.role === "system" ? row.role : "user",
+    metadata: { createdAt: row.createdAt },
     parts: Array.isArray(row.parts)
-      ? (row.parts as UIMessage["parts"])
+      ? (row.parts as ChatMessage["parts"])
       : [{ type: "text", text: "" }],
   }));
 }
@@ -194,7 +204,7 @@ export function BrainPanel({
     stop,
     status: chatStatus,
     error,
-  } = useChat({
+  } = useChat<ChatMessage>({
     id: threadId ?? "pending",
     transport,
     onError: (err) => notify.fail(err.message),
@@ -361,34 +371,41 @@ export function BrainPanel({
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
       >
-        <Drawer
-          className="brain-history-drawer"
-          rootClassName="brain-history-drawer"
-          title="Chats"
-          placement="left"
-          width={280}
-          open={historyOpen}
-          onClose={() => setHistoryOpen(false)}
-          getContainer={false}
-        >
-          <div className="flex flex-col gap-1">
-            {(threads.data ?? []).map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                className={`rounded-lg px-3 py-2 text-left text-sm ${
-                  row.id === threadId ? "bg-primary/10 font-medium" : "hover:bg-muted"
-                }`}
-                onClick={() => {
-                  setThreadId(row.id);
-                  setHistoryOpen(false);
-                }}
-              >
-                <div className="truncate">{row.title?.trim() || "New chat"}</div>
-              </button>
-            ))}
+        {historyOpen ? (
+          <div className="brain-history-panel" role="dialog" aria-label="Chats">
+            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
+              <div className="font-display font-bold">Chats</div>
+              <Button
+                type="text"
+                aria-label="Close chats"
+                onClick={() => setHistoryOpen(false)}
+                icon={<X size={16} />}
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+              <div className="flex flex-col gap-1">
+                {(threads.data ?? []).map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    className={`rounded-lg px-3 py-2 text-left text-sm ${
+                      row.id === threadId ? "bg-primary/10 font-medium" : "hover:bg-muted"
+                    }`}
+                    onClick={() => {
+                      setThreadId(row.id);
+                      setHistoryOpen(false);
+                    }}
+                  >
+                    <div className="truncate">{row.title?.trim() || "New chat"}</div>
+                    <div className="text-muted-foreground mt-0.5 text-xs">
+                      {formatChatWhen(row.updatedAt)}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        </Drawer>
+        ) : null}
         <FileUpload
           accept={BRAIN_UPLOAD_ACCEPT}
           multiple={false}
@@ -578,13 +595,17 @@ export function BrainPanel({
               if (!threadId) return;
               mutations.setFeedback.mutate({ threadId, messageId, vote });
             }}
-            onSuggest={(text) => void sendMessage({ text })}
+            onSuggest={(text) =>
+              void sendMessage({ text, metadata: { createdAt: new Date().toISOString() } })
+            }
             onStop={() => void stop()}
           />
           <BrainComposer
             disabled={!threadId}
             sending={sending}
-            onSend={(text) => void sendMessage({ text })}
+            onSend={(text) =>
+              void sendMessage({ text, metadata: { createdAt: new Date().toISOString() } })
+            }
             onStop={() => void stop()}
           />
           <FileUploadContent>

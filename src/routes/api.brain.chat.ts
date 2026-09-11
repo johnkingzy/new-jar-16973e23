@@ -22,6 +22,7 @@ import { buildSystemPrompt } from "@/brain/prompt.server";
 import { assertRateLimit } from "@/brain/rate-limit.server";
 import { chatBodySchema } from "@/brain/schema";
 import { assertThread } from "@/brain/threads.server";
+import { looksOffTopic, OFF_TOPIC_REPLY } from "@/brain/scope";
 import { maybeTitleThread } from "@/brain/titles.server";
 import { buildJarTools } from "@/brain/tools.server";
 import { logBrainFailure, recordUsage, toolNamesFromSteps } from "@/brain/usage.server";
@@ -87,6 +88,16 @@ export const Route = createFileRoute("/api/brain/chat")({
             clientMessageId: body.client_message_id,
             text: body.text.trim(),
           });
+
+          if (looksOffTopic(body.text)) {
+            const refusal: UIMessage = {
+              id: crypto.randomUUID(),
+              role: "assistant",
+              parts: [{ type: "text", text: OFF_TOPIC_REPLY }],
+            };
+            await persistAssistantTurn(body.threadId, refusal);
+            return replayAssistant(origin, refusal);
+          }
 
           const raw = await loadRawThreadMessages(body.threadId);
           const existing = findAssistantAfter(raw, body.client_message_id);

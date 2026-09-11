@@ -31,7 +31,10 @@ import type { PotNode } from "@/lib/jar-types";
 import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
 import type { BrainFeedbackVote } from "@/brain/types";
 import { AllocateProposalCard, ChangeProposalCard, EntryProposalCard } from "./ProposalCard";
+import { formatChatWhen } from "@/lib/chat-time";
 import { formatChangeLines, type FactOverlay, type StagedFact } from "./proposal";
+
+type ChatMessage = UIMessage<{ createdAt?: string }>;
 
 const QUERY_TOOLS = new Set([
   "query_ledger",
@@ -130,6 +133,12 @@ function toToolPart(part: MessagePart): ToolPart | null {
   if (part.toolCallId) mapped.toolCallId = part.toolCallId;
   if ("errorText" in part && part.errorText) mapped.errorText = part.errorText;
   return mapped;
+}
+
+function messageStamp(message: ChatMessage): string | null {
+  const iso = message.metadata?.createdAt;
+  if (!iso) return "Just now";
+  return formatChatWhen(iso);
 }
 
 function messageText(message: UIMessage): string {
@@ -355,7 +364,7 @@ export function BrainMessageList({
   onSuggest,
   onStop,
 }: {
-  messages: UIMessage[];
+  messages: ChatMessage[];
   sending: boolean;
   people: Person[];
   jars: PotNode[];
@@ -459,9 +468,14 @@ export function BrainMessageList({
             return (
               <Message key={message.id} className="flex-row-reverse items-end">
                 <MessageAvatar src="" alt="You" fallback="You" />
-                <MessageContent className="bg-primary/10 not-prose max-w-[85%] rounded-2xl px-3 py-2">
-                  {text}
-                </MessageContent>
+                <div className="max-w-[85%] space-y-1">
+                  <MessageContent className="bg-primary/10 not-prose rounded-2xl px-3 py-2">
+                    {text}
+                  </MessageContent>
+                  <div className="text-muted-foreground text-right text-[11px]">
+                    {messageStamp(message)}
+                  </div>
+                </div>
               </Message>
             );
           }
@@ -475,6 +489,7 @@ export function BrainMessageList({
                 className="bg-primary/15 text-primary"
               />
               <div className="min-w-0 flex-1 space-y-2">
+                <div className="text-muted-foreground text-[11px]">{messageStamp(message)}</div>
                 {reasoningText ? (
                   <Reasoning isStreaming={reasoningLive}>
                     <ReasoningTrigger className="text-muted-foreground text-xs">
