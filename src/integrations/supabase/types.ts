@@ -161,6 +161,38 @@ export type Database = {
           },
         ]
       }
+      brain_message_feedback: {
+        Row: {
+          created_at: string
+          id: string
+          message_id: string
+          user_id: string
+          vote: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message_id: string
+          user_id: string
+          vote: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message_id?: string
+          user_id?: string
+          vote?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brain_message_feedback_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "brain_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brain_messages: {
         Row: {
           client_message_id: string | null
@@ -195,6 +227,47 @@ export type Database = {
             columns: ["thread_id"]
             isOneToOne: false
             referencedRelation: "brain_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brain_proposal_resolutions: {
+        Row: {
+          brain_id: string
+          created_at: string
+          kind: string
+          outcome: string
+          payload: Json
+          proposal_id: string
+          summary: string
+          user_id: string | null
+        }
+        Insert: {
+          brain_id: string
+          created_at?: string
+          kind: string
+          outcome: string
+          payload?: Json
+          proposal_id: string
+          summary: string
+          user_id?: string | null
+        }
+        Update: {
+          brain_id?: string
+          created_at?: string
+          kind?: string
+          outcome?: string
+          payload?: Json
+          proposal_id?: string
+          summary?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brain_proposal_resolutions_brain_id_fkey"
+            columns: ["brain_id"]
+            isOneToOne: false
+            referencedRelation: "jar_brains"
             referencedColumns: ["id"]
           },
         ]
@@ -303,6 +376,7 @@ export type Database = {
           created_by: string
           id: string
           title: string | null
+          title_stub: boolean
           updated_at: string
         }
         Insert: {
@@ -311,6 +385,7 @@ export type Database = {
           created_by: string
           id?: string
           title?: string | null
+          title_stub?: boolean
           updated_at?: string
         }
         Update: {
@@ -319,6 +394,7 @@ export type Database = {
           created_by?: string
           id?: string
           title?: string | null
+          title_stub?: boolean
           updated_at?: string
         }
         Relationships: [
