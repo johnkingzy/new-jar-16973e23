@@ -1,6 +1,7 @@
 import { todayISO } from "@/lib/jar-format";
 import type { BrainContext } from "./access.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { brainVoice } from "./prompt";
 
 export async function buildSystemPrompt(ctx: BrainContext): Promise<string> {
   const parent = ctx.tree.find((p) => p.id === ctx.scope.parent_pot_id);
@@ -29,7 +30,7 @@ export async function buildSystemPrompt(ctx: BrainContext): Promise<string> {
   const descendantLines = descendants.map((p) => `- ${p.name} (${p.id})`).join("\n");
 
   return [
-    `You are the jar's brain. Speak like the overview whisper: short, named amounts, no helpdesk.`,
+    ...brainVoice(ctx.scope.currency_symbol),
     `Open jar: ${ctx.scope.name} (${ctx.scope.id}). Currency ${ctx.scope.currency} ${ctx.scope.currency_symbol}.`,
     parent ? `Parent jar: ${parent.name}.` : "",
     `Today (UTC): ${todayISO()}.`,

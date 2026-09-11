@@ -100,13 +100,16 @@ export const confirmChangeInput = tokenPotInput.extend({
   summary: z.string().max(240).optional(),
 });
 
+/** Live AI SDK ids, DB uuids, and hydrated assistant persist ids (`a:{id}` / `a:{id}:{suffix}`). */
+export const brainMessageId = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[\w.:-]+$/);
+
 export const setFeedbackInput = tokenPotInput.extend({
   threadId: z.string().uuid(),
-  messageId: z
-    .string()
-    .min(1)
-    .max(128)
-    .regex(/^[\w-]+$/),
+  messageId: brainMessageId,
   vote: z.enum(["helpful", "not_helpful"]),
 });
 
