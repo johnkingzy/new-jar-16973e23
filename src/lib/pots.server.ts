@@ -1108,6 +1108,70 @@ export async function setRecurringPaused(token: string, ruleId: string, paused: 
 }
 
 /**
+ * Changes the live rule. Booked rows stay as they were; the next occurrence
+ * uses whatever this writes. Pass `paused` without `nextDate` to skip missed
+ * dates on resume, same as setRecurringPaused.
+ */
+export async function updateRecurring(
+  token: string,
+  ruleId: string,
+  input: {
+    amount?: number | undefined;
+    nextDate?: string | undefined;
+    frequency?: RecurrenceFrequency | undefined;
+    paused?: boolean | undefined;
+    personId?: string | undefined;
+    note?: string | null | undefined;
+    endDate?: string | null | undefined;
+  },
+) {
+  const { rule, role } = await resolveRule(token, ruleId);
+  if (role === "viewer") throw new Error("Not allowed to change repeats");
+
+  const { resolved } = await resolveScope(token, undefined);
+  if (
+    resolved.link.role === "scoped_editor" &&
+    input.personId &&
+    !resolved.link.allowed_person_ids.includes(input.personId)
+  ) {
+    throw new Error("Not allowed to change repeats for this person");
+  }
+
+  const supabase = getAdminClient();
+  const today = todayISO();
+  const frequency = input.frequency ?? rule.frequency;
+  const paused = input.paused ?? rule.paused;
+  let nextDate = input.nextDate ?? rule.next_date;
+  if (input.paused === false && input.nextDate === undefined) {
+    nextDate = nextOccurrenceFrom(rule.next_date, frequency, today);
+  }
+  const endDate = input.endDate === undefined ? rule.end_date : input.endDate;
+  if (endDate && nextDate > endDate) {
+    throw new Error("This repeat has already reached its end date");
+  }
+  if (input.amount !== undefined && input.amount <= 0) {
+    throw new Error("Amount must be greater than zero");
+  }
+
+  const { error } = await supabase
+    .from("recurring_entries")
+    .update({
+      amount: input.amount ?? rule.amount,
+      next_date: nextDate,
+      frequency,
+      paused,
+      person_id: input.personId ?? rule.person_id,
+      note: input.note === undefined ? rule.note : input.note,
+      end_date: endDate,
+    })
+    .eq("id", ruleId);
+  if (error) throw new Error("Failed to update the repeat");
+
+  if (!paused) await applyDueRecurring([rule.pot_id]);
+  return { ok: true };
+}
+
+/**
  * Stops a repeat for good. Entries it already booked stay: they are payments that
  * really happened, and deleting them would rewrite the jar's history.
  */

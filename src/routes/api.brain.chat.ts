@@ -22,6 +22,7 @@ import { buildSystemPrompt } from "@/brain/prompt.server";
 import { assertRateLimit } from "@/brain/rate-limit.server";
 import { chatBodySchema } from "@/brain/schema";
 import { assertThread } from "@/brain/threads.server";
+import { maybeTitleThread } from "@/brain/titles.server";
 import { buildJarTools } from "@/brain/tools.server";
 import { logBrainFailure, recordUsage, toolNamesFromSteps } from "@/brain/usage.server";
 
@@ -146,6 +147,14 @@ export const Route = createFileRoute("/api/brain/chat")({
                 return;
               }
               await persistAssistantTurn(body.threadId, responseMessage);
+              const assistantText = responseMessage.parts
+                .filter((part) => part.type === "text")
+                .map((part) => (part.type === "text" ? part.text : ""))
+                .join("\n")
+                .trim();
+              void maybeTitleThread(body.threadId, body.text.trim(), assistantText).catch(
+                () => undefined,
+              );
             },
           });
 

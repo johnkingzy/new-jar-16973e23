@@ -28,8 +28,10 @@ import { Tool, type ToolPart } from "@/components/prompt-kit/tool";
 import { Button } from "@/components/ui/button";
 import type { Person } from "@/lib/pots.server";
 import type { PotNode } from "@/lib/jar-types";
-import { AllocateProposalCard, EntryProposalCard } from "./ProposalCard";
-import type { FactOverlay, StagedFact } from "./proposal";
+import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
+import type { BrainFeedbackVote } from "@/brain/types";
+import { AllocateProposalCard, ChangeProposalCard, EntryProposalCard } from "./ProposalCard";
+import { formatChangeLines, type FactOverlay, type StagedFact } from "./proposal";
 
 const QUERY_TOOLS = new Set([
   "query_ledger",
@@ -49,9 +51,40 @@ const TOOL_LABELS: Record<string, string> = {
 
 const BRAIN_SUGGESTIONS = [
   "What's in the jar?",
-  "45 out to Sam Friday",
   "What did we spend last week?",
+  "What's coming up?",
 ];
+
+const CHANGE_TOOLS = new Set([
+  "propose_edit_entry",
+  "propose_delete_entry",
+  "propose_edit_repeat",
+  "propose_create_repeat",
+  "propose_cancel_repeat",
+]);
+
+const CHANGE_TITLES: Record<string, { title: string; confirm: string; kind: ProposalKind }> = {
+  propose_edit_entry: { title: "Replace booked row", confirm: "Confirm edit", kind: "edit_entry" },
+  propose_delete_entry: {
+    title: "Remove booked row",
+    confirm: "Confirm delete",
+    kind: "delete_entry",
+  },
+  propose_edit_repeat: { title: "Update repeat", confirm: "Confirm update", kind: "edit_repeat" },
+  propose_create_repeat: { title: "New repeat", confirm: "Confirm repeat", kind: "create_repeat" },
+  propose_cancel_repeat: { title: "Stop repeat", confirm: "Confirm stop", kind: "cancel_repeat" },
+};
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function proposalIdOf(output: Record<string, unknown> | null, toolCallId?: string): string {
+  const id = output?.["proposalId"];
+  if (typeof id === "string" && isUuid(id)) return id;
+  if (toolCallId && isUuid(toolCallId)) return toolCallId;
+  return "";
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -187,9 +220,13 @@ function ProposalParts({
   canEdit,
   canAllocate,
   confirming,
+  resolutions,
   onConfirmFacts,
   onSkipFacts,
   onConfirmAllocation,
+  onSkipAllocation,
+  onConfirmChange,
+  onSkipChange,
 }: {
   parts: MessagePart[];
   people: Person[];
@@ -198,14 +235,25 @@ function ProposalParts({
   canEdit: boolean;
   canAllocate: boolean;
   confirming: boolean;
-  onConfirmFacts: (factIds: string[], overlays: Record<string, FactOverlay>) => void;
-  onSkipFacts: (factIds: string[]) => void;
-  onConfirmAllocation: (payload: {
-    toPotId: string;
-    amountMajor: number;
-    entryDate: string;
-    note?: string | undefined;
-  }) => void;
+  resolutions: Record<string, BrainProposalResolution>;
+  onConfirmFacts: (
+    proposalId: string,
+    factIds: string[],
+    overlays: Record<string, FactOverlay>,
+  ) => void;
+  onSkipFacts: (proposalId: string, factIds: string[]) => void;
+  onConfirmAllocation: (
+    proposalId: string,
+    payload: {
+      toPotId: string;
+      amountMajor: number;
+      entryDate: string;
+      note?: string | undefined;
+    },
+  ) => void;
+  onSkipAllocation: (proposalId: string) => void;
+  onConfirmChange: (proposalId: string, name: string, output: Record<string, unknown>) => void;
+  onSkipChange: (proposalId: string, kind: ProposalKind, summary: string) => void;
 }) {
   return (
     <>
@@ -214,10 +262,13 @@ function ProposalParts({
         const mapped = toToolPart(part);
         if (!name || !mapped || mapped.state !== "output-available") return null;
         const output = mapped.output ?? null;
+        const proposalId = proposalIdOf(output, mapped.toolCallId);
+        const resolution = proposalId ? resolutions[proposalId] : undefined;
         if (name === "propose_entries" && output && Array.isArray(output["facts"])) {
           return (
             <EntryProposalCard
               key={`propose-${i}`}
+              proposalId={proposalId || `legacy-entries-${i}`}
               facts={output["facts"] as StagedFact[]}
               overlays={(output["overlays"] as Record<string, FactOverlay>) ?? {}}
               people={people}
@@ -225,6 +276,7 @@ function ProposalParts({
               currencySymbol={currencySymbol}
               canEdit={canEdit}
               confirming={confirming}
+              resolution={resolution}
               onConfirm={onConfirmFacts}
               onSkip={onSkipFacts}
             />
@@ -234,6 +286,7 @@ function ProposalParts({
           return (
             <AllocateProposalCard
               key={`alloc-${i}`}
+              proposalId={proposalId || `legacy-alloc-${i}`}
               toPotId={output["to_pot_id"] as string}
               toPotName={String(output["to_pot_name"] ?? "")}
               amountMajor={Number(output["amount_major"] ?? 0)}
@@ -242,14 +295,36 @@ function ProposalParts({
               currencySymbol={currencySymbol}
               canAllocate={canAllocate}
               confirming={confirming}
+              resolution={resolution}
               onConfirm={() =>
-                onConfirmAllocation({
+                onConfirmAllocation(proposalId, {
                   toPotId: output["to_pot_id"] as string,
                   amountMajor: Number(output["amount_major"] ?? 0),
                   entryDate: String(output["entry_date"] ?? ""),
                   note: typeof output["note"] === "string" ? output["note"] : undefined,
                 })
               }
+              onSkip={() => onSkipAllocation(proposalId)}
+            />
+          );
+        }
+        if (CHANGE_TOOLS.has(name) && output) {
+          const meta = CHANGE_TITLES[name];
+          if (!meta) return null;
+          const needsPerson = Boolean(output["needs_person"]) && !output["person_id"];
+          const lines = formatChangeLines(meta.kind, output, currencySymbol, people);
+          if (needsPerson) lines.push("Name the person and ask again.");
+          return (
+            <ChangeProposalCard
+              key={`change-${i}`}
+              title={meta.title}
+              lines={lines}
+              canWrite={canEdit && !needsPerson}
+              confirming={confirming}
+              resolution={resolution}
+              confirmLabel={meta.confirm}
+              onConfirm={() => onConfirmChange(proposalId, name, output)}
+              onSkip={() => onSkipChange(proposalId, meta.kind, "Skipped.")}
             />
           );
         }
@@ -268,9 +343,15 @@ export function BrainMessageList({
   canEdit,
   canAllocate,
   confirming,
+  resolutions,
+  votedMessageIds,
   onConfirmFacts,
   onSkipFacts,
   onConfirmAllocation,
+  onSkipAllocation,
+  onConfirmChange,
+  onSkipChange,
+  onFeedback,
   onSuggest,
   onStop,
 }: {
@@ -282,18 +363,31 @@ export function BrainMessageList({
   canEdit: boolean;
   canAllocate: boolean;
   confirming: boolean;
-  onConfirmFacts: (factIds: string[], overlays: Record<string, FactOverlay>) => void;
-  onSkipFacts: (factIds: string[]) => void;
-  onConfirmAllocation: (payload: {
-    toPotId: string;
-    amountMajor: number;
-    entryDate: string;
-    note?: string | undefined;
-  }) => void;
+  resolutions: Record<string, BrainProposalResolution>;
+  votedMessageIds: Set<string>;
+  onConfirmFacts: (
+    proposalId: string,
+    factIds: string[],
+    overlays: Record<string, FactOverlay>,
+  ) => void;
+  onSkipFacts: (proposalId: string, factIds: string[]) => void;
+  onConfirmAllocation: (
+    proposalId: string,
+    payload: {
+      toPotId: string;
+      amountMajor: number;
+      entryDate: string;
+      note?: string | undefined;
+    },
+  ) => void;
+  onSkipAllocation: (proposalId: string) => void;
+  onConfirmChange: (proposalId: string, name: string, output: Record<string, unknown>) => void;
+  onSkipChange: (proposalId: string, kind: ProposalKind, summary: string) => void;
+  onFeedback: (messageId: string, vote: BrainFeedbackVote) => void;
   onSuggest: (text: string) => void;
   onStop: () => void;
 }) {
-  const [feedbackHidden, setFeedbackHidden] = useState<string | null>(null);
+  const [dismissedFeedback, setDismissedFeedback] = useState<string | null>(null);
   const pending = waitingOnReply(messages, sending);
   const lastAssistant = [...messages].reverse().find((row) => row.role === "assistant");
 
@@ -357,7 +451,8 @@ export function BrainMessageList({
             message.role === "assistant" &&
             lastAssistant?.id === message.id &&
             !sending &&
-            feedbackHidden !== message.id &&
+            !votedMessageIds.has(message.id) &&
+            dismissedFeedback !== message.id &&
             Boolean(text);
 
           if (message.role === "user") {
@@ -401,9 +496,13 @@ export function BrainMessageList({
                   canEdit={canEdit}
                   canAllocate={canAllocate}
                   confirming={confirming}
+                  resolutions={resolutions}
                   onConfirmFacts={onConfirmFacts}
                   onSkipFacts={onSkipFacts}
                   onConfirmAllocation={onConfirmAllocation}
+                  onSkipAllocation={onSkipAllocation}
+                  onConfirmChange={onConfirmChange}
+                  onSkipChange={onSkipChange}
                 />
 
                 {text ? (
@@ -431,9 +530,9 @@ export function BrainMessageList({
                   <FeedbackBar
                     className="w-full"
                     title="Was this useful?"
-                    onHelpful={() => setFeedbackHidden(message.id)}
-                    onNotHelpful={() => setFeedbackHidden(message.id)}
-                    onClose={() => setFeedbackHidden(message.id)}
+                    onHelpful={() => onFeedback(message.id, "helpful")}
+                    onNotHelpful={() => onFeedback(message.id, "not_helpful")}
+                    onClose={() => setDismissedFeedback(message.id)}
                   />
                 ) : null}
               </div>

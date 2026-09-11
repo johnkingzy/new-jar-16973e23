@@ -1,16 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import type { BrainFeedbackVote } from "@/brain/types";
+import type { ProposalKind } from "@/brain/proposal-kinds";
 import {
   brainStatus,
   confirmAllocation,
+  confirmBrainChange,
   confirmFacts,
   createBrainThread,
   deleteBrainSource,
   dismissFacts,
+  listBrainFeedback,
   listBrainMessages,
+  listBrainProposalResolutions,
   listBrainSources,
   listBrainThreads,
   patchFact,
+  setBrainFeedback,
+  skipBrainProposal,
 } from "@/brain/brain.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { useNotify } from "@/hooks/use-notify";
@@ -57,6 +64,32 @@ export function useBrainSources(token: string, potId: string | undefined, enable
   });
 }
 
+export function useBrainResolutions(token: string, potId: string | undefined, enabled: boolean) {
+  const listFn = useServerFn(listBrainProposalResolutions);
+  return useQuery({
+    queryKey: ["brain", "resolutions", token, potId ?? "root"],
+    queryFn: () => listFn({ data: potArgs(token, potId) }),
+    enabled,
+  });
+}
+
+export function useBrainFeedback(
+  token: string,
+  potId: string | undefined,
+  threadId: string | null,
+  enabled: boolean,
+) {
+  const listFn = useServerFn(listBrainFeedback);
+  return useQuery({
+    queryKey: ["brain", "feedback", token, potId ?? "root", threadId],
+    queryFn: () =>
+      listFn({
+        data: { ...potArgs(token, potId), threadId: threadId! },
+      }),
+    enabled: enabled && Boolean(threadId),
+  });
+}
+
 export function useBrainMessages(
   token: string,
   potId: string | undefined,
@@ -83,6 +116,9 @@ export function useBrainMutations(token: string, potId: string | undefined) {
   const dismissFn = useServerFn(dismissFacts);
   const patchFn = useServerFn(patchFact);
   const allocateFn = useServerFn(confirmAllocation);
+  const changeFn = useServerFn(confirmBrainChange);
+  const skipFn = useServerFn(skipBrainProposal);
+  const feedbackFn = useServerFn(setBrainFeedback);
   const deleteSourceFn = useServerFn(deleteBrainSource);
 
   const invalidateBrain = () => {
@@ -98,6 +134,7 @@ export function useBrainMutations(token: string, potId: string | undefined) {
     }),
     confirmFacts: useMutation({
       mutationFn: (input: {
+        proposalId?: string | undefined;
         factIds: string[];
         overlays?:
           | Record<string, { personId?: string | undefined; targetPotId?: string | undefined }>
@@ -106,15 +143,16 @@ export function useBrainMutations(token: string, potId: string | undefined) {
       }) => confirmFn({ data: { ...args, ...input } }),
       onSuccess: (result) => {
         invalidateBrain();
-        notify.ok(result.booked === 1 ? "Booked" : `Booked ${result.booked}`);
+        notify.ok(result.summary);
       },
       onError: (err: Error) => notify.fail(err.message),
     }),
     dismissFacts: useMutation({
-      mutationFn: (factIds: string[]) => dismissFn({ data: { ...args, factIds } }),
-      onSuccess: () => {
+      mutationFn: (input: { factIds: string[]; proposalId?: string | undefined }) =>
+        dismissFn({ data: { ...args, ...input } }),
+      onSuccess: (result) => {
         invalidateBrain();
-        notify.ok("Skipped");
+        notify.ok(result.summary);
       },
       onError: (err: Error) => notify.fail(err.message),
     }),
@@ -128,14 +166,60 @@ export function useBrainMutations(token: string, potId: string | undefined) {
     }),
     confirmAllocation: useMutation({
       mutationFn: (input: {
+        proposalId?: string | undefined;
         toPotId: string;
         amountMajor: number;
         entryDate: string;
         note?: string | undefined;
       }) => allocateFn({ data: { ...args, ...input } }),
-      onSuccess: () => {
+      onSuccess: (result) => {
         invalidateBrain();
-        notify.ok("Moved");
+        notify.ok(result.summary);
+      },
+      onError: (err: Error) => notify.fail(err.message),
+    }),
+    confirmChange: useMutation({
+      mutationFn: (input: {
+        proposalId: string;
+        kind: Exclude<ProposalKind, "entries" | "allocate">;
+        entryId?: string | undefined;
+        ruleId?: string | undefined;
+        potIdForWrite?: string | undefined;
+        direction?: "in" | "out" | undefined;
+        amountMajor?: number | undefined;
+        entryDate?: string | undefined;
+        nextDate?: string | undefined;
+        note?: string | null | undefined;
+        personId?: string | undefined;
+        frequency?: string | undefined;
+        paused?: boolean | undefined;
+        endDate?: string | null | undefined;
+        summary?: string | undefined;
+      }) => changeFn({ data: { ...args, ...input } }),
+      onSuccess: (result) => {
+        invalidateBrain();
+        notify.ok(result.summary);
+      },
+      onError: (err: Error) => notify.fail(err.message),
+    }),
+    skipProposal: useMutation({
+      mutationFn: (input: {
+        proposalId: string;
+        kind: ProposalKind;
+        factIds?: string[] | undefined;
+        summary?: string | undefined;
+      }) => skipFn({ data: { ...args, ...input } }),
+      onSuccess: (result) => {
+        invalidateBrain();
+        notify.ok(result.summary);
+      },
+      onError: (err: Error) => notify.fail(err.message),
+    }),
+    setFeedback: useMutation({
+      mutationFn: (input: { threadId: string; messageId: string; vote: BrainFeedbackVote }) =>
+        feedbackFn({ data: { ...args, ...input } }),
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ["brain", "feedback"] });
       },
       onError: (err: Error) => notify.fail(err.message),
     }),

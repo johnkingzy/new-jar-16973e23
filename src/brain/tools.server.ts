@@ -118,6 +118,8 @@ export function buildJarTools(ctx: BrainContext) {
           entry_date: e.entry_date,
           person_id: e.person_id,
           note: e.note,
+          recurring_entry_id: e.recurring_entry_id,
+          is_transfer: Boolean(e.transfer_group),
         })),
         sql_sum_in,
         sql_sum_out,
@@ -499,6 +501,243 @@ export function buildJarTools(ctx: BrainContext) {
         },
       });
 
+  async function loadScopedEntry(entryId: string) {
+    const { data, error } = await supabaseAdmin
+      .from("entries")
+      .select("*")
+      .eq("id", entryId)
+      .maybeSingle();
+    if (error) throw new Error("Couldn't load that row.");
+    if (!data || !ctx.subtreeIds.has(data.pot_id)) {
+      throw new Error("That row isn't in this jar.");
+    }
+    return data as Entry;
+  }
+
+  async function loadScopedRule(ruleId: string) {
+    const { data, error } = await supabaseAdmin
+      .from("recurring_entries")
+      .select("*")
+      .eq("id", ruleId)
+      .maybeSingle();
+    if (error) throw new Error("Couldn't load that repeat.");
+    if (!data || !ctx.subtreeIds.has(data.pot_id)) {
+      throw new Error("That repeat isn't in this jar.");
+    }
+    return data;
+  }
+
+  const propose_edit_entry = viewer
+    ? null
+    : tool({
+        description:
+          "Stage an edit of an already booked Activity row. Replaces that row. Does not insert a second line. User taps Confirm.",
+        inputSchema: z.object({
+          entry_id: z.string().uuid(),
+          amount: z.number().gt(0).optional(),
+          entry_date: isoDate.optional(),
+          relative: relative.optional(),
+          note: z.string().max(200).nullable().optional(),
+          person_id: z.string().uuid().optional(),
+          person_name: z.string().max(100).optional(),
+        }),
+        execute: async (input) => {
+          const entry = await loadScopedEntry(input.entry_id);
+          if (entry.transfer_group) {
+            throw new Error(
+              "Money moved between jars can't be edited here. Remove it and move it again.",
+            );
+          }
+          let personId = input.person_id ?? null;
+          if (!personId && input.person_name) {
+            const people = await listPeopleRows(ctx);
+            const needle = input.person_name.trim().toLowerCase();
+            const hits = people.filter((p) => p.name.toLowerCase() === needle);
+            if (hits.length === 1) personId = hits[0]!.id;
+          }
+          const entryDate =
+            input.relative || input.entry_date
+              ? resolveDate({ entry_date: input.entry_date, relative: input.relative })
+              : undefined;
+          const amountMinor = input.amount !== undefined ? toMinorUnits(input.amount) : undefined;
+          return {
+            proposalId: crypto.randomUUID(),
+            kind: "edit_entry" as const,
+            entry_id: entry.id,
+            pot_id: entry.pot_id,
+            before: {
+              amount: entry.amount,
+              entry_date: entry.entry_date,
+              note: entry.note,
+              person_id: entry.person_id,
+              direction: entry.direction,
+            },
+            after: {
+              amount: amountMinor ?? entry.amount,
+              amount_major: amountMinor !== undefined ? input.amount : entry.amount / 100,
+              entry_date: entryDate ?? entry.entry_date,
+              note: input.note === undefined ? entry.note : input.note,
+              person_id: personId ?? entry.person_id,
+              direction: entry.direction,
+            },
+            summary: "Replace the booked row. One write, not a second line.",
+          };
+        },
+      });
+
+  const propose_delete_entry = viewer
+    ? null
+    : tool({
+        description:
+          "Stage deleting an already booked Activity row (duplicate or catch-up). User taps Confirm.",
+        inputSchema: z.object({
+          entry_id: z.string().uuid(),
+        }),
+        execute: async (input) => {
+          const entry = await loadScopedEntry(input.entry_id);
+          return {
+            proposalId: crypto.randomUUID(),
+            kind: "delete_entry" as const,
+            entry_id: entry.id,
+            pot_id: entry.pot_id,
+            before: {
+              amount: entry.amount,
+              entry_date: entry.entry_date,
+              note: entry.note,
+              person_id: entry.person_id,
+              direction: entry.direction,
+              is_transfer: Boolean(entry.transfer_group),
+            },
+            summary: "Remove this booked row.",
+          };
+        },
+      });
+
+  const propose_edit_repeat = viewer
+    ? null
+    : tool({
+        description:
+          "Stage an edit of a live repeat: amount, next date, frequency, pause, person, note. Does not rewrite booked history. User taps Confirm.",
+        inputSchema: z.object({
+          rule_id: z.string().uuid(),
+          amount: z.number().gt(0).optional(),
+          next_date: isoDate.optional(),
+          relative: relative.optional(),
+          frequency: z.enum(["weekly", "fortnightly", "monthly", "quarterly", "yearly"]).optional(),
+          paused: z.boolean().optional(),
+          person_id: z.string().uuid().optional(),
+          note: z.string().max(200).nullable().optional(),
+        }),
+        execute: async (input) => {
+          const rule = await loadScopedRule(input.rule_id);
+          const nextDate =
+            input.relative || input.next_date
+              ? resolveDate({ entry_date: input.next_date, relative: input.relative })
+              : undefined;
+          const amountMinor = input.amount !== undefined ? toMinorUnits(input.amount) : undefined;
+          return {
+            proposalId: crypto.randomUUID(),
+            kind: "edit_repeat" as const,
+            rule_id: rule.id,
+            pot_id: rule.pot_id,
+            before: {
+              amount: rule.amount,
+              next_date: rule.next_date,
+              frequency: rule.frequency,
+              paused: rule.paused,
+              person_id: rule.person_id,
+              note: rule.note,
+              direction: rule.direction,
+            },
+            after: {
+              amount: amountMinor ?? rule.amount,
+              amount_major: amountMinor !== undefined ? input.amount : rule.amount / 100,
+              next_date: nextDate ?? rule.next_date,
+              frequency: input.frequency ?? rule.frequency,
+              paused: input.paused ?? rule.paused,
+              person_id: input.person_id ?? rule.person_id,
+              note: input.note === undefined ? rule.note : input.note,
+              direction: rule.direction,
+            },
+            summary: "Update the live repeat. Booked rows stay as they were.",
+          };
+        },
+      });
+
+  const propose_create_repeat = viewer
+    ? null
+    : tool({
+        description: "Stage a new weekly/fortnightly/monthly repeat. Does not write until Confirm.",
+        inputSchema: z.object({
+          direction: z.enum(["in", "out"]),
+          amount: z.number().gt(0),
+          entry_date: isoDate.optional(),
+          relative: relative.optional(),
+          frequency: z.enum(["weekly", "fortnightly", "monthly", "quarterly", "yearly"]),
+          person_id: z.string().uuid().optional(),
+          person_name: z.string().max(100).optional(),
+          note: z.string().max(200).optional(),
+          end_date: isoDate.optional(),
+          target_pot_id: z.string().uuid().optional(),
+        }),
+        execute: async (input) => {
+          const entryDate = resolveDate({
+            entry_date: input.entry_date,
+            relative: input.relative,
+          });
+          let personId = input.person_id ?? null;
+          if (!personId && input.person_name) {
+            const people = await listPeopleRows(ctx);
+            const needle = input.person_name.trim().toLowerCase();
+            const hits = people.filter((p) => p.name.toLowerCase() === needle);
+            if (hits.length === 1) personId = hits[0]!.id;
+          }
+          const potId = input.target_pot_id ?? ctx.scope.id;
+          if (!ctx.subtreeIds.has(potId)) throw new Error("That jar isn't in scope.");
+          return {
+            proposalId: crypto.randomUUID(),
+            kind: "create_repeat" as const,
+            pot_id: potId,
+            direction: input.direction,
+            amount_major: input.amount,
+            amount_minor: toMinorUnits(input.amount),
+            entry_date: entryDate,
+            frequency: input.frequency,
+            person_id: personId,
+            note: input.note ?? null,
+            end_date: input.end_date ?? null,
+            needs_person: !personId,
+            summary: "Set up a new repeat.",
+          };
+        },
+      });
+
+  const propose_cancel_repeat = viewer
+    ? null
+    : tool({
+        description: "Stage cancelling a live repeat. Booked history stays. User taps Confirm.",
+        inputSchema: z.object({
+          rule_id: z.string().uuid(),
+        }),
+        execute: async (input) => {
+          const rule = await loadScopedRule(input.rule_id);
+          return {
+            proposalId: crypto.randomUUID(),
+            kind: "cancel_repeat" as const,
+            rule_id: rule.id,
+            pot_id: rule.pot_id,
+            before: {
+              amount: rule.amount,
+              next_date: rule.next_date,
+              frequency: rule.frequency,
+              note: rule.note,
+              direction: rule.direction,
+            },
+            summary: "Stop this repeat. Booked rows stay.",
+          };
+        },
+      });
+
   const propose_allocation = canAllocate
     ? tool({
         description:
@@ -551,5 +790,10 @@ export function buildJarTools(ctx: BrainContext) {
     get_source_status,
     ...(propose_entries ? { propose_entries } : {}),
     ...(propose_allocation ? { propose_allocation } : {}),
+    ...(propose_edit_entry ? { propose_edit_entry } : {}),
+    ...(propose_delete_entry ? { propose_delete_entry } : {}),
+    ...(propose_edit_repeat ? { propose_edit_repeat } : {}),
+    ...(propose_create_repeat ? { propose_create_repeat } : {}),
+    ...(propose_cancel_repeat ? { propose_cancel_repeat } : {}),
   };
 }

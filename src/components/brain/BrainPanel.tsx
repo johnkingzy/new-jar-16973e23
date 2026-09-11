@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Drawer, Grid, Select, Space, Typography } from "antd";
+import { Button, Drawer, Grid } from "antd";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { motion, useReducedMotion } from "framer-motion";
+import { Menu, Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
 import { SHARED_BRAIN_COPY, type BrainStatus } from "@/brain/types";
 import { FileUpload, FileUploadContent } from "@/components/prompt-kit/file-upload";
 import { SystemMessage } from "@/components/prompt-kit/system-message";
@@ -11,8 +13,10 @@ import {
   authHeaders,
   kickIngest,
   uploadBrainFile,
+  useBrainFeedback,
   useBrainMessages,
   useBrainMutations,
+  useBrainResolutions,
   useBrainSources,
   useBrainThreads,
 } from "@/hooks/use-brain";
@@ -38,6 +42,24 @@ function toUiMessages(
       ? (row.parts as UIMessage["parts"])
       : [{ type: "text", text: "" }],
   }));
+}
+
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function asBool(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function asUuid(value: string): string | undefined {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+    ? value
+    : undefined;
 }
 
 function lastUserText(messages: UIMessage[]): { id: string; text: string } | null {
@@ -80,11 +102,17 @@ export function BrainPanel({
   const queryClient = useQueryClient();
   const [threadId, setThreadId] = useState<string | null>(null);
   const [showCopy, setShowCopy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [localResolutions, setLocalResolutions] = useState<Record<string, BrainProposalResolution>>(
+    {},
+  );
   const creatingRef = useRef(false);
   const hydratedThread = useRef<string | null>(null);
   const threads = useBrainThreads(token, potId, open);
   const sources = useBrainSources(token, potId, open);
   const history = useBrainMessages(token, potId, threadId, open);
+  const serverResolutions = useBrainResolutions(token, potId, open);
+  const feedback = useBrainFeedback(token, potId, threadId, open);
   const mutations = useBrainMutations(token, potId);
   const createThread = mutations.createThread.mutate;
   const jars: PotNode[] = useMemo(
@@ -209,7 +237,43 @@ export function BrainPanel({
   }, [open, sourceRows, refetchSources, token, potId]);
 
   const sending = chatStatus === "streaming" || chatStatus === "submitted";
-  const confirming = mutations.confirmFacts.isPending || mutations.confirmAllocation.isPending;
+  const confirming =
+    mutations.confirmFacts.isPending ||
+    mutations.confirmAllocation.isPending ||
+    mutations.confirmChange.isPending ||
+    mutations.skipProposal.isPending ||
+    mutations.dismissFacts.isPending;
+
+  const resolutions = useMemo(() => {
+    const next: Record<string, BrainProposalResolution> = { ...localResolutions };
+    for (const row of serverResolutions.data ?? []) next[row.proposalId] = row;
+    return next;
+  }, [localResolutions, serverResolutions.data]);
+
+  const votedMessageIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const row of feedback.data ?? []) {
+      ids.add(row.messageId);
+      if (row.clientMessageId) ids.add(row.clientMessageId);
+    }
+    return ids;
+  }, [feedback.data]);
+
+  const currentThread = (threads.data ?? []).find((row) => row.id === threadId);
+  const threadTitle = currentThread?.title?.trim() || "New chat";
+
+  const rememberResolution = (row: BrainProposalResolution) => {
+    setLocalResolutions((prev) => ({ ...prev, [row.proposalId]: row }));
+  };
+
+  const startNewChat = () => {
+    createThread(undefined, {
+      onSuccess: (thread) => {
+        setThreadId(thread.id);
+        setHistoryOpen(false);
+      },
+    });
+  };
 
   const kickFile = async (file: File) => {
     try {
@@ -262,37 +326,26 @@ export function BrainPanel({
       destroyOnHidden
       {...(desktop ? { width: 420 } : { height: "min(92dvh, 720px)" })}
       title={
-        <div className="min-w-0">
-          <div className="truncate font-display text-base font-bold">{jarName}</div>
-          <Typography.Text type="secondary" className="text-xs">
-            Ask the jar
-          </Typography.Text>
-        </div>
-      }
-      extra={
-        <Space>
-          <Select
-            size="small"
-            className="min-w-28"
-            value={threadId ?? undefined}
-            onChange={(value) => setThreadId(value ?? null)}
-            options={(threads.data ?? []).map((row, i) => ({
-              value: row.id,
-              label: row.title || (i === 0 ? "Latest" : "Earlier"),
-            }))}
-          />
+        <div className="brain-drawer-title">
           <Button
-            size="small"
+            type="text"
+            aria-label="Chats"
+            className="shrink-0"
+            onClick={() => setHistoryOpen(true)}
+            icon={<Menu size={18} />}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-display text-base font-bold">{threadTitle}</div>
+            <div className="text-muted-foreground truncate text-xs">{jarName}</div>
+          </div>
+          <Button
+            type="text"
             aria-label="New conversation"
-            onClick={() =>
-              createThread(undefined, {
-                onSuccess: (thread) => setThreadId(thread.id),
-              })
-            }
-          >
-            New conversation
-          </Button>
-        </Space>
+            className="shrink-0"
+            onClick={startNewChat}
+            icon={<Plus size={18} />}
+          />
+        </div>
       }
     >
       <motion.div
@@ -301,6 +354,34 @@ export function BrainPanel({
         animate={{ y: 0, opacity: 1 }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
       >
+        <Drawer
+          className="brain-history-drawer"
+          rootClassName="brain-history-drawer"
+          title="Chats"
+          placement="left"
+          width={280}
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          getContainer={false}
+        >
+          <div className="flex flex-col gap-1">
+            {(threads.data ?? []).map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                className={`rounded-lg px-3 py-2 text-left text-sm ${
+                  row.id === threadId ? "bg-primary/10 font-medium" : "hover:bg-muted"
+                }`}
+                onClick={() => {
+                  setThreadId(row.id);
+                  setHistoryOpen(false);
+                }}
+              >
+                <div className="truncate">{row.title?.trim() || "New chat"}</div>
+              </button>
+            ))}
+          </div>
+        </Drawer>
         <FileUpload
           accept={BRAIN_UPLOAD_ACCEPT}
           multiple={false}
@@ -342,11 +423,154 @@ export function BrainPanel({
             canEdit={canEdit}
             canAllocate={canAllocate}
             confirming={confirming}
-            onConfirmFacts={(factIds, overlays) =>
-              mutations.confirmFacts.mutate({ factIds, overlays })
+            resolutions={resolutions}
+            votedMessageIds={votedMessageIds}
+            onConfirmFacts={(proposalId, factIds, overlays) =>
+              mutations.confirmFacts.mutate(
+                { ...(asUuid(proposalId) ? { proposalId } : {}), factIds, overlays },
+                {
+                  onSuccess: (result) =>
+                    rememberResolution({
+                      proposalId,
+                      kind: "entries",
+                      outcome: "confirmed",
+                      summary: result.summary,
+                    }),
+                },
+              )
             }
-            onSkipFacts={(factIds) => mutations.dismissFacts.mutate(factIds)}
-            onConfirmAllocation={(payload) => mutations.confirmAllocation.mutate(payload)}
+            onSkipFacts={(proposalId, factIds) =>
+              mutations.dismissFacts.mutate(
+                { ...(asUuid(proposalId) ? { proposalId } : {}), factIds },
+                {
+                  onSuccess: (result) =>
+                    rememberResolution({
+                      proposalId,
+                      kind: "entries",
+                      outcome: "skipped",
+                      summary: result.summary,
+                    }),
+                },
+              )
+            }
+            onConfirmAllocation={(proposalId, payload) =>
+              mutations.confirmAllocation.mutate(
+                { ...(asUuid(proposalId) ? { proposalId } : {}), ...payload },
+                {
+                  onSuccess: (result) =>
+                    rememberResolution({
+                      proposalId,
+                      kind: "allocate",
+                      outcome: "confirmed",
+                      summary: result.summary,
+                    }),
+                },
+              )
+            }
+            onSkipAllocation={(proposalId) => {
+              const id = asUuid(proposalId);
+              if (!id) {
+                rememberResolution({
+                  proposalId,
+                  kind: "allocate",
+                  outcome: "skipped",
+                  summary: "Skipped the move.",
+                });
+                return;
+              }
+              mutations.skipProposal.mutate(
+                { proposalId: id, kind: "allocate", summary: "Skipped the move." },
+                {
+                  onSuccess: (result) =>
+                    rememberResolution({
+                      proposalId: id,
+                      kind: "allocate",
+                      outcome: "skipped",
+                      summary: result.summary,
+                    }),
+                },
+              );
+            }}
+            onConfirmChange={(proposalId, name, output) => {
+              const after = output["after"];
+              const afterRec =
+                after && typeof after === "object" && !Array.isArray(after)
+                  ? (after as Record<string, unknown>)
+                  : {};
+              const kindMap: Record<string, Exclude<ProposalKind, "entries" | "allocate">> = {
+                propose_edit_entry: "edit_entry",
+                propose_delete_entry: "delete_entry",
+                propose_edit_repeat: "edit_repeat",
+                propose_create_repeat: "create_repeat",
+                propose_cancel_repeat: "cancel_repeat",
+              };
+              const kind = kindMap[name];
+              const id = asUuid(proposalId);
+              if (!kind || !id) return;
+              const amountMajor =
+                asNumber(afterRec["amount_major"]) ?? asNumber(output["amount_major"]);
+              mutations.confirmChange.mutate(
+                {
+                  proposalId: id,
+                  kind,
+                  entryId: asString(output["entry_id"]),
+                  ruleId: asString(output["rule_id"]),
+                  potIdForWrite: asString(output["pot_id"]),
+                  direction:
+                    asString(output["direction"]) === "in" ||
+                    asString(afterRec["direction"]) === "in"
+                      ? "in"
+                      : asString(output["direction"]) === "out" ||
+                          asString(afterRec["direction"]) === "out"
+                        ? "out"
+                        : undefined,
+                  ...(amountMajor !== undefined ? { amountMajor } : {}),
+                  entryDate: asString(afterRec["entry_date"]) ?? asString(output["entry_date"]),
+                  nextDate: asString(afterRec["next_date"]),
+                  note:
+                    afterRec["note"] === null
+                      ? null
+                      : (asString(afterRec["note"]) ?? asString(output["note"])),
+                  personId: asString(afterRec["person_id"]) ?? asString(output["person_id"]),
+                  frequency: asString(afterRec["frequency"]) ?? asString(output["frequency"]),
+                  paused: asBool(afterRec["paused"]),
+                  endDate: output["end_date"] === null ? null : asString(output["end_date"]),
+                  summary: asString(output["summary"]),
+                },
+                {
+                  onSuccess: (result) =>
+                    rememberResolution({
+                      proposalId,
+                      kind,
+                      outcome: "confirmed",
+                      summary: result.summary,
+                    }),
+                },
+              );
+            }}
+            onSkipChange={(proposalId, kind, summary) => {
+              const id = asUuid(proposalId);
+              if (!id) {
+                rememberResolution({ proposalId, kind, outcome: "skipped", summary });
+                return;
+              }
+              mutations.skipProposal.mutate(
+                { proposalId: id, kind, summary },
+                {
+                  onSuccess: (result) =>
+                    rememberResolution({
+                      proposalId,
+                      kind,
+                      outcome: "skipped",
+                      summary: result.summary,
+                    }),
+                },
+              );
+            }}
+            onFeedback={(messageId, vote) => {
+              if (!threadId) return;
+              mutations.setFeedback.mutate({ threadId, messageId, vote });
+            }}
             onSuggest={(text) => void sendMessage({ text })}
             onStop={() => void stop()}
           />

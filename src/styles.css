@@ -1459,10 +1459,33 @@ body:has(.ant-drawer-open) .brain-pet {
   overflow: hidden;
 }
 .brain-panel {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
   flex-direction: column;
+}
+.brain-drawer-title {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+}
+.brain-drawer .ant-drawer-header-title {
+  min-width: 0;
+  flex: 1;
+}
+.brain-drawer .ant-drawer-title {
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+}
+.brain-history-drawer.ant-drawer {
+  position: absolute;
+}
+.brain-history-drawer .ant-drawer-body {
+  padding: 0.75rem;
 }
 .brain-messages {
   min-height: 0;

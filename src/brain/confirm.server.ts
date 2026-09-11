@@ -1,8 +1,18 @@
 import type { Json } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { allocateToSubJar, createEntry } from "@/lib/pots.server";
+import {
+  allocateToSubJar,
+  cancelRecurring,
+  createEntry,
+  deleteEntry,
+  updateEntry,
+  updateRecurring,
+} from "@/lib/pots.server";
 import { toMinorUnits } from "@/lib/jar-totals";
+import { isRecurrenceFrequency } from "@/lib/recurrence";
 import type { BrainContext } from "./access.server";
+import { getProposalResolution, recordProposalResolution } from "./proposals.server";
+import type { ProposalKind } from "./proposal-kinds";
 import { logBrainEvent } from "./usage.server";
 
 const STALE_BOOKING_MS = 5 * 60 * 1000;
@@ -43,13 +53,14 @@ function mergeRaw(raw: Json, extra: Record<string, unknown>): Json {
 export async function confirmFacts(
   ctx: BrainContext,
   input: {
+    proposalId?: string | undefined;
     factIds: string[];
     overlays?:
       | Record<string, { personId?: string | undefined; targetPotId?: string | undefined }>
       | undefined;
     treatMatchedAsSame?: string[] | undefined;
   },
-): Promise<{ booked: number }> {
+): Promise<{ booked: number; summary: string }> {
   if (!canWriteEntries(ctx)) throw new Error("Not allowed to add entries");
   await reapStaleBookings(ctx.brain.id);
 
@@ -164,13 +175,23 @@ export async function confirmFacts(
     booked,
     kind: "entries",
   });
-  return { booked };
+  const summary = booked === 1 ? "Booked 1 row." : `Booked ${booked} rows.`;
+  if (input.proposalId) {
+    await recordProposalResolution(ctx, {
+      proposalId: input.proposalId,
+      kind: "entries",
+      outcome: "confirmed",
+      summary,
+    });
+  }
+  return { booked, summary };
 }
 
 export async function dismissFacts(
   ctx: BrainContext,
   factIds: string[],
-): Promise<{ dismissed: number }> {
+  proposalId?: string | undefined,
+): Promise<{ dismissed: number; summary: string }> {
   if (!canWriteEntries(ctx)) throw new Error("Not allowed to add entries");
   await reapStaleBookings(ctx.brain.id);
 
@@ -183,7 +204,17 @@ export async function dismissFacts(
     .select("id");
 
   if (error) throw new Error("Couldn't skip those rows.");
-  return { dismissed: data?.length ?? 0 };
+  const dismissed = data?.length ?? 0;
+  const summary = dismissed === 1 ? "Skipped 1 row." : `Skipped ${dismissed} rows.`;
+  if (proposalId) {
+    await recordProposalResolution(ctx, {
+      proposalId,
+      kind: "entries",
+      outcome: "skipped",
+      summary,
+    });
+  }
+  return { dismissed, summary };
 }
 
 export async function patchFact(
@@ -245,8 +276,14 @@ export async function patchFact(
 
 export async function confirmAllocation(
   ctx: BrainContext,
-  input: { toPotId: string; amountMajor: number; entryDate: string; note?: string | undefined },
-): Promise<{ transferGroup: string; outEntryId: string; inEntryId: string }> {
+  input: {
+    proposalId?: string | undefined;
+    toPotId: string;
+    amountMajor: number;
+    entryDate: string;
+    note?: string | undefined;
+  },
+): Promise<{ transferGroup: string; outEntryId: string; inEntryId: string; summary: string }> {
   const role = ctx.resolved.link.role;
   if (role !== "owner" && role !== "editor") {
     throw new Error("Not allowed to move money between jars");
@@ -268,5 +305,164 @@ export async function confirmAllocation(
     pot_id: ctx.scope.id,
     kind: "allocate",
   });
-  return moved;
+  const summary = "Moved money into the sub-jar.";
+  if (input.proposalId) {
+    await recordProposalResolution(ctx, {
+      proposalId: input.proposalId,
+      kind: "allocate",
+      outcome: "confirmed",
+      summary,
+    });
+  }
+  return { ...moved, summary };
+}
+
+export async function skipProposal(
+  ctx: BrainContext,
+  input: {
+    proposalId: string;
+    kind: ProposalKind;
+    factIds?: string[] | undefined;
+    summary?: string | undefined;
+  },
+): Promise<{ summary: string }> {
+  if (input.kind === "entries" && input.factIds?.length) {
+    const skipped = await dismissFacts(ctx, input.factIds, input.proposalId);
+    return { summary: skipped.summary };
+  }
+  const summary = input.summary?.trim() || "Skipped.";
+  const recorded = await recordProposalResolution(ctx, {
+    proposalId: input.proposalId,
+    kind: input.kind,
+    outcome: "skipped",
+    summary,
+  });
+  return { summary: recorded.summary };
+}
+
+export async function confirmChange(
+  ctx: BrainContext,
+  input: {
+    proposalId: string;
+    kind: Exclude<ProposalKind, "entries" | "allocate">;
+    entryId?: string | undefined;
+    ruleId?: string | undefined;
+    potIdForWrite?: string | undefined;
+    direction?: "in" | "out" | undefined;
+    amountMajor?: number | undefined;
+    entryDate?: string | undefined;
+    nextDate?: string | undefined;
+    note?: string | null | undefined;
+    personId?: string | undefined;
+    frequency?: string | undefined;
+    paused?: boolean | undefined;
+    endDate?: string | null | undefined;
+    summary?: string | undefined;
+  },
+): Promise<{ summary: string }> {
+  if (!canWriteEntries(ctx)) throw new Error("Not allowed to change the jar");
+  const existing = await getProposalResolution(ctx, input.proposalId);
+  if (existing) return { summary: existing.summary };
+
+  const summary = await applyChange(ctx, input);
+  const recorded = await recordProposalResolution(ctx, {
+    proposalId: input.proposalId,
+    kind: input.kind,
+    outcome: "confirmed",
+    summary,
+  });
+  logBrainEvent("brain.confirm", {
+    brain_id: ctx.brain.id,
+    user_id: ctx.userId,
+    pot_id: ctx.scope.id,
+    kind: input.kind,
+  });
+  return { summary: recorded.summary };
+}
+
+async function applyChange(
+  ctx: BrainContext,
+  input: {
+    kind: Exclude<ProposalKind, "entries" | "allocate">;
+    entryId?: string | undefined;
+    ruleId?: string | undefined;
+    potIdForWrite?: string | undefined;
+    direction?: "in" | "out" | undefined;
+    amountMajor?: number | undefined;
+    entryDate?: string | undefined;
+    nextDate?: string | undefined;
+    note?: string | null | undefined;
+    personId?: string | undefined;
+    frequency?: string | undefined;
+    paused?: boolean | undefined;
+    endDate?: string | null | undefined;
+    summary?: string | undefined;
+  },
+): Promise<string> {
+  switch (input.kind) {
+    case "edit_entry": {
+      if (!input.entryId) throw new Error("Need the booked row to edit.");
+      const amount = input.amountMajor !== undefined ? toMinorUnits(input.amountMajor) : undefined;
+      await updateEntry(ctx.token, input.entryId, {
+        potId: input.potIdForWrite ?? ctx.scope.id,
+        ...(amount !== undefined ? { amount } : {}),
+        ...(input.entryDate ? { entryDate: input.entryDate } : {}),
+        ...(input.note !== undefined ? { note: input.note ?? undefined } : {}),
+        ...(input.personId ? { personId: input.personId } : {}),
+        ...(input.direction ? { direction: input.direction } : {}),
+      });
+      return input.summary?.trim() || "Updated the booked row.";
+    }
+    case "delete_entry": {
+      if (!input.entryId) throw new Error("Need the booked row to delete.");
+      await deleteEntry(ctx.token, input.entryId, input.potIdForWrite ?? ctx.scope.id);
+      return input.summary?.trim() || "Removed the booked row.";
+    }
+    case "edit_repeat": {
+      if (!input.ruleId) throw new Error("Need the repeat to edit.");
+      const amount = input.amountMajor !== undefined ? toMinorUnits(input.amountMajor) : undefined;
+      const frequency =
+        input.frequency && isRecurrenceFrequency(input.frequency) ? input.frequency : undefined;
+      await updateRecurring(ctx.token, input.ruleId, {
+        ...(amount !== undefined ? { amount } : {}),
+        ...(input.nextDate ? { nextDate: input.nextDate } : {}),
+        ...(frequency ? { frequency } : {}),
+        ...(input.paused !== undefined ? { paused: input.paused } : {}),
+        ...(input.personId ? { personId: input.personId } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+        ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+      });
+      return input.summary?.trim() || "Updated the repeat.";
+    }
+    case "create_repeat": {
+      if (
+        !input.direction ||
+        input.amountMajor === undefined ||
+        !input.entryDate ||
+        !input.personId
+      ) {
+        throw new Error("A new repeat needs a direction, amount, date, and person.");
+      }
+      const frequency =
+        input.frequency && isRecurrenceFrequency(input.frequency) ? input.frequency : "monthly";
+      await createEntry(ctx.token, {
+        potId: input.potIdForWrite ?? ctx.scope.id,
+        direction: input.direction,
+        amount: toMinorUnits(input.amountMajor),
+        personId: input.personId,
+        entryDate: input.entryDate,
+        note: input.note ?? undefined,
+        recurrence: {
+          frequency,
+          ...(input.endDate ? { endDate: input.endDate } : {}),
+        },
+      });
+      return input.summary?.trim() || "Set up the repeat.";
+    }
+    case "cancel_repeat": {
+      if (!input.ruleId) throw new Error("Need the repeat to cancel.");
+      await cancelRecurring(ctx.token, input.ruleId);
+      return input.summary?.trim() || "Stopped the repeat.";
+    }
+  }
 }

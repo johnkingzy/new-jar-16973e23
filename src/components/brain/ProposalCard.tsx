@@ -3,9 +3,27 @@ import { Button, Card, Select, Space, Tag, Typography } from "antd";
 import { formatCurrency } from "@/lib/jar-format";
 import type { Person } from "@/lib/pots.server";
 import type { PotNode } from "@/lib/jar-types";
+import type { BrainProposalResolution } from "@/brain/proposal-kinds";
 import { everyFactHasPerson, type FactOverlay, type StagedFact } from "./proposal";
 
+function ResolvedSummary({ resolution }: { resolution: BrainProposalResolution }) {
+  return (
+    <Card size="small" className="mb-3">
+      <Typography.Text>
+        {resolution.outcome === "skipped" ? "Skipped. " : "Done. "}
+        {resolution.summary}
+      </Typography.Text>
+    </Card>
+  );
+}
+
+function money(symbol: string, amountMinor: number, direction?: "in" | "out") {
+  const sign = direction === "in" ? "+" : direction === "out" ? "−" : "";
+  return `${sign}${formatCurrency(symbol, amountMinor)}`;
+}
+
 export function EntryProposalCard({
+  proposalId,
   facts,
   overlays,
   people,
@@ -13,9 +31,11 @@ export function EntryProposalCard({
   currencySymbol,
   canEdit,
   confirming,
+  resolution,
   onConfirm,
   onSkip,
 }: {
+  proposalId: string;
   facts: StagedFact[];
   overlays: Record<string, FactOverlay>;
   people: Person[];
@@ -23,12 +43,19 @@ export function EntryProposalCard({
   currencySymbol: string;
   canEdit: boolean;
   confirming: boolean;
-  onConfirm: (factIds: string[], nextOverlays: Record<string, FactOverlay>) => void;
-  onSkip: (factIds: string[]) => void;
+  resolution?: BrainProposalResolution | undefined;
+  onConfirm: (
+    proposalId: string,
+    factIds: string[],
+    nextOverlays: Record<string, FactOverlay>,
+  ) => void;
+  onSkip: (proposalId: string, factIds: string[]) => void;
 }) {
   const [local, setLocal] = useState(overlays);
   const active = people.filter((p) => !p.archived);
   const ready = useMemo(() => everyFactHasPerson(facts, local), [facts, local]);
+
+  if (resolution) return <ResolvedSummary resolution={resolution} />;
 
   return (
     <Card size="small" className="mb-3" title="Proposed entries">
@@ -40,8 +67,7 @@ export function EntryProposalCard({
             <div key={fact.id} className="rounded-lg border border-border px-2 py-2">
               <div className="flex items-baseline justify-between gap-2">
                 <Typography.Text strong>
-                  {fact.direction === "in" ? "+" : "−"}
-                  {formatCurrency(currencySymbol, fact.amount)}
+                  {money(currencySymbol, fact.amount, fact.direction)}
                 </Typography.Text>
                 <Typography.Text type="secondary">{fact.entry_date}</Typography.Text>
               </div>
@@ -87,6 +113,7 @@ export function EntryProposalCard({
               loading={confirming}
               onClick={() =>
                 onConfirm(
+                  proposalId,
                   facts.map((f) => f.id),
                   local,
                 )
@@ -94,7 +121,17 @@ export function EntryProposalCard({
             >
               Confirm
             </Button>
-            <Button onClick={() => onSkip(facts.map((f) => f.id))}>Skip</Button>
+            <Button
+              loading={confirming}
+              onClick={() =>
+                onSkip(
+                  proposalId,
+                  facts.map((f) => f.id),
+                )
+              }
+            >
+              Skip
+            </Button>
           </Space>
         )}
         {!ready && canEdit && (
@@ -106,6 +143,7 @@ export function EntryProposalCard({
 }
 
 export function AllocateProposalCard({
+  proposalId,
   toPotId,
   toPotName,
   amountMajor,
@@ -114,8 +152,11 @@ export function AllocateProposalCard({
   currencySymbol,
   canAllocate,
   confirming,
+  resolution,
   onConfirm,
+  onSkip,
 }: {
+  proposalId: string;
   toPotId: string;
   toPotName: string;
   amountMajor: number;
@@ -124,8 +165,12 @@ export function AllocateProposalCard({
   currencySymbol: string;
   canAllocate: boolean;
   confirming: boolean;
-  onConfirm: () => void;
+  resolution?: BrainProposalResolution | undefined;
+  onConfirm: (proposalId: string) => void;
+  onSkip: (proposalId: string) => void;
 }) {
+  if (resolution) return <ResolvedSummary resolution={resolution} />;
+
   return (
     <Card size="small" className="mb-3" title="Move money">
       <Space direction="vertical" size="small">
@@ -141,13 +186,60 @@ export function AllocateProposalCard({
         </div>
         {note && <Typography.Text type="secondary">{note}</Typography.Text>}
         {canAllocate && (
-          <Button type="primary" loading={confirming} onClick={onConfirm}>
-            Confirm move
-          </Button>
+          <Space>
+            <Button type="primary" loading={confirming} onClick={() => onConfirm(proposalId)}>
+              Confirm move
+            </Button>
+            <Button loading={confirming} onClick={() => onSkip(proposalId)}>
+              Skip
+            </Button>
+          </Space>
         )}
         <Typography.Text type="secondary" className="text-xs">
           This files money from this jar into {toPotName}. It is not a spend that lives there.
         </Typography.Text>
+      </Space>
+    </Card>
+  );
+}
+
+export function ChangeProposalCard({
+  title,
+  lines,
+  canWrite,
+  confirming,
+  resolution,
+  confirmLabel,
+  onConfirm,
+  onSkip,
+}: {
+  title: string;
+  lines: string[];
+  canWrite: boolean;
+  confirming: boolean;
+  resolution?: BrainProposalResolution | undefined;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onSkip: () => void;
+}) {
+  if (resolution) return <ResolvedSummary resolution={resolution} />;
+
+  return (
+    <Card size="small" className="mb-3" title={title}>
+      <Space direction="vertical" className="w-full" size="small">
+        {lines.map((line) => (
+          <Typography.Text key={line}>{line}</Typography.Text>
+        ))}
+        {canWrite && (
+          <Space>
+            <Button type="primary" loading={confirming} onClick={onConfirm}>
+              {confirmLabel}
+            </Button>
+            <Button loading={confirming} onClick={onSkip}>
+              Skip
+            </Button>
+          </Space>
+        )}
       </Space>
     </Card>
   );

@@ -29,6 +29,14 @@ export type BrainThreadSummary = {
   updatedAt: string;
 };
 
+export type BrainFeedbackVote = "helpful" | "not_helpful";
+
+export type BrainMessageFeedback = {
+  messageId: string;
+  clientMessageId: string | null;
+  vote: BrainFeedbackVote;
+};
+
 export type BrainMessageRow = {
   id: string;
   threadId: string;

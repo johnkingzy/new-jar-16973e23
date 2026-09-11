@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import type { BrainMessageRow } from "./types";
+import { stubThreadTitle } from "./titles.server";
 
 function asUiMessage(row: {
   id: string;
@@ -36,17 +37,18 @@ export async function persistUserMessage(input: {
     .from("brain_threads")
     .update({ updated_at: new Date().toISOString() })
     .eq("id", input.threadId);
+  await stubThreadTitle(input.threadId, input.text);
 }
 
 export async function persistAssistantTurn(threadId: string, message: UIMessage): Promise<void> {
   const { error } = await supabaseAdmin.from("brain_messages").insert({
     thread_id: threadId,
     user_id: null,
-    client_message_id: null,
+    client_message_id: message.id,
     role: "assistant",
     parts: message.parts as Json,
   });
-  if (error) throw new Error("Couldn't save the reply.");
+  if (error && error.code !== "23505") throw new Error("Couldn't save the reply.");
   await supabaseAdmin
     .from("brain_threads")
     .update({ updated_at: new Date().toISOString() })
