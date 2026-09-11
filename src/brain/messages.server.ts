@@ -2,7 +2,7 @@ import type { UIMessage } from "ai";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 import type { BrainMessageRow } from "./types";
-import { assistantClientMessageId } from "./hydrate";
+import { planAssistantPersist } from "./hydrate";
 import { stubThreadTitle } from "./titles.server";
 
 function asUiMessage(row: {
@@ -41,23 +41,57 @@ export async function persistUserMessage(input: {
   await stubThreadTitle(input.threadId, input.text);
 }
 
-export async function persistAssistantTurn(threadId: string, message: UIMessage): Promise<void> {
-  const clientMessageId = assistantClientMessageId(message.id);
-  const parts = message.parts as Json;
-  const { error } = await supabaseAdmin.from("brain_messages").insert({
+async function lastThreadMessage(threadId: string) {
+  const { data } = await supabaseAdmin
+    .from("brain_messages")
+    .select("role, client_message_id")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  return { role: data.role, clientMessageId: data.client_message_id };
+}
+
+async function insertAssistant(threadId: string, clientMessageId: string, parts: Json) {
+  return supabaseAdmin.from("brain_messages").insert({
     thread_id: threadId,
     user_id: null,
     client_message_id: clientMessageId,
     role: "assistant",
     parts,
   });
+}
+
+export async function persistAssistantTurn(threadId: string, message: UIMessage): Promise<void> {
+  const parts = message.parts as Json;
+  const last = await lastThreadMessage(threadId);
+  const first = planAssistantPersist({
+    messageId: message.id,
+    conflict: false,
+    last,
+    uniqueSuffix: crypto.randomUUID(),
+  });
+  const { error } = await insertAssistant(threadId, first.clientMessageId, parts);
   if (error?.code === "23505") {
-    const { error: updateError } = await supabaseAdmin
-      .from("brain_messages")
-      .update({ parts })
-      .eq("thread_id", threadId)
-      .eq("client_message_id", clientMessageId);
-    if (updateError) throw new Error("Couldn't save the reply.");
+    const plan = planAssistantPersist({
+      messageId: message.id,
+      conflict: true,
+      last: await lastThreadMessage(threadId),
+      uniqueSuffix: crypto.randomUUID(),
+    });
+    if (plan.action === "update") {
+      const { error: updateError } = await supabaseAdmin
+        .from("brain_messages")
+        .update({ parts })
+        .eq("thread_id", threadId)
+        .eq("client_message_id", plan.clientMessageId);
+      if (updateError) throw new Error("Couldn't save the reply.");
+    } else {
+      const retry = await insertAssistant(threadId, plan.clientMessageId, parts);
+      if (retry.error) throw new Error("Couldn't save the reply.");
+    }
   } else if (error) {
     throw new Error("Couldn't save the reply.");
   }
@@ -72,7 +106,8 @@ export async function loadThreadUiMessages(threadId: string, limit = 40): Promis
     .from("brain_messages")
     .select("id, role, parts, client_message_id, created_at")
     .eq("thread_id", threadId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) throw new Error("Couldn't load messages.");
   const rows = data ?? [];
@@ -94,7 +129,8 @@ export async function loadRawThreadMessages(threadId: string) {
     .from("brain_messages")
     .select("id, role, parts, client_message_id, created_at")
     .eq("thread_id", threadId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
   if (error) throw new Error("Couldn't load messages.");
   return data ?? [];
 }

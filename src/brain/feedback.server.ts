@@ -43,27 +43,23 @@ export async function setMessageFeedback(
   input: { threadId: string; messageId: string; vote: BrainFeedbackVote },
 ): Promise<{ vote: BrainFeedbackVote }> {
   await assertThread(ctx, input.threadId);
-  const aliases = [input.messageId, assistantClientMessageId(input.messageId)];
-  const { data: byClient, error: clientError } = await supabaseAdmin
+  const prefix = assistantClientMessageId(input.messageId);
+  const { data: assistants, error: findError } = await supabaseAdmin
     .from("brain_messages")
-    .select("id")
+    .select("id, client_message_id")
     .eq("thread_id", input.threadId)
     .eq("role", "assistant")
-    .in("client_message_id", aliases)
-    .maybeSingle();
-  if (clientError) throw new Error("Couldn't save that feedback.");
-  let message = byClient;
-  if (!message) {
-    const { data: byId, error: idError } = await supabaseAdmin
-      .from("brain_messages")
-      .select("id")
-      .eq("thread_id", input.threadId)
-      .eq("role", "assistant")
-      .eq("id", input.messageId)
-      .maybeSingle();
-    if (idError) throw new Error("Couldn't save that feedback.");
-    message = byId;
-  }
+    .order("created_at", { ascending: false });
+  if (findError) throw new Error("Couldn't save that feedback.");
+  const message = (assistants ?? []).find((row) => {
+    const stored = row.client_message_id;
+    return (
+      row.id === input.messageId ||
+      stored === input.messageId ||
+      stored === prefix ||
+      (stored != null && stored.startsWith(`${prefix}:`))
+    );
+  });
   if (!message) throw new Error("That reply isn't on this chat.");
 
   const { error } = await supabaseAdmin.from("brain_message_feedback").upsert(

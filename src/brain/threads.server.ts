@@ -64,7 +64,8 @@ export async function listBrainMessages(
     .from("brain_messages")
     .select("id, thread_id, user_id, client_message_id, role, parts, created_at")
     .eq("thread_id", threadId)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) throw new Error("Couldn't load messages.");
 
