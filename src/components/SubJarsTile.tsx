@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Card, Empty, Space, Tooltip, Typography } from "antd";
-import { ChevronRight, Layers, Plus, Trash2, Unlink } from "lucide-react";
+import { ChevronRight, Plus, Trash2, Unlink } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SubJarDialog, type SubJarCreateValues } from "@/components/SubJarDialog";
 import { formatCurrency } from "@/lib/jar-format";
@@ -13,9 +13,6 @@ interface SubJarsTileProps {
   currency: string;
   /** Name of the jar these sub-jars live in. */
   parentName: string;
-  /** Money in this jar that hasn't been set aside into a sub-jar yet. */
-  unallocated: number;
-  canEdit: boolean;
   isOwner: boolean;
   creating: boolean;
   linking: boolean;
@@ -27,7 +24,6 @@ interface SubJarsTileProps {
   onLink: (potId: string) => void;
   onUnlink: (potId: string) => void;
   onDelete: (potId: string) => void;
-  onMoveMoney: (potId: string) => void;
 }
 
 type PendingAction = { kind: "unlink" | "delete"; jar: PotNode };
@@ -37,8 +33,6 @@ export function SubJarsTile({
   currencySymbol,
   currency,
   parentName,
-  unallocated,
-  canEdit,
   isOwner,
   creating,
   linking,
@@ -50,7 +44,6 @@ export function SubJarsTile({
   onLink,
   onUnlink,
   onDelete,
-  onMoveMoney,
 }: SubJarsTileProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -84,13 +77,10 @@ export function SubJarsTile({
       {children.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="Split this jar into smaller ones — Rent, Car insurance, Savings — and move money into each. Whatever is in them still counts towards this jar."
+          description="Start a jar inside this one for Rent, a trip, anything with its own in and out. Drop in and take out from here, or open it."
         />
       ) : (
         <div className="space-y-2">
-          <Typography.Text type="secondary" className="number-tabular mb-1 block text-xs font-bold">
-            {formatCurrency(currencySymbol, unallocated)} loose here
-          </Typography.Text>
           {children.map((child) => (
             <div key={child.id} className="jar-row">
               <button
@@ -117,18 +107,6 @@ export function SubJarsTile({
                   {formatCurrency(currencySymbol, child.rollup)}
                 </span>
                 <Space size={0}>
-                  {canEdit && (
-                    <Tooltip title={`Move money into ${child.name}`}>
-                      <Button
-                        type="text"
-                        shape="circle"
-                        size="small"
-                        aria-label={`Move money into ${child.name}`}
-                        onClick={() => onMoveMoney(child.id)}
-                        icon={<Layers size={15} />}
-                      />
-                    </Tooltip>
-                  )}
                   {isOwner && (
                     <>
                       <Tooltip title="Take it out — the jar keeps working on its own">

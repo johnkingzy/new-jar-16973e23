@@ -2,17 +2,16 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
+import { SubJarRow } from "@/components/SubJarRow";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { JarVisualization } from "@/components/JarVisualization";
 import { JarUpcomingTile } from "@/components/JarUpcomingTile";
-import { MiniJar } from "@/components/MiniJar";
 import { MoneyPills } from "@/components/JarDock";
 import { useMoneyActions } from "@/lib/jar-actions";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
 import {
   computeStatus,
-  formatCurrency,
   formatDay,
   settledEntries,
   summariseUpcoming,
@@ -24,7 +23,7 @@ export const Route = createFileRoute("/p/$token/")({
 });
 
 function OverviewPage() {
-  const { data, token, scopeId, canEdit } = useJarSection();
+  const { data, token, scopeId, canEdit, openJar } = useJarSection();
   const money = useMoneyActions();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
@@ -37,21 +36,13 @@ function OverviewPage() {
 
   if (!data) return null;
 
-  const { pot, people, entries, upcoming, totals, own, children } = data;
+  const { pot, people, entries, upcoming, totals, children } = data;
   const commitments = summariseUpcoming(totals.balance, upcoming);
   const status = computeStatus(totals.balance, commitments);
   const settled = settledEntries(entries);
   const preview = settled.slice(0, 4);
   const next = commitments.next;
   const person = next ? people.find((p) => p.id === next.personId) : undefined;
-  const fillOf = (balance: number) =>
-    Math.min(
-      100,
-      Math.max(
-        8,
-        totals.balance > 0 ? (Math.max(0, balance) / Math.max(totals.balance, 1)) * 100 : 8,
-      ),
-    );
 
   const whisper =
     status === "owe"
@@ -76,35 +67,31 @@ function OverviewPage() {
         {canEdit && <MoneyPills hands onIn={money.openIn} onOut={money.openOut} />}
       </div>
 
-      {children.length > 0 && (
-        <div className="jar-shelf" aria-label="Jars inside">
-          {children.map((child) => (
-            <Link
-              key={child.id}
-              to="/p/$token"
-              params={{ token }}
-              search={(s) => ({ ...s, j: child.id })}
-              className="mini-jar-link"
-            >
-              <MiniJar
-                name={child.name}
-                amount={formatCurrency(pot.currency_symbol, child.rollup)}
-                fill={fillOf(child.rollup)}
-              />
-            </Link>
-          ))}
-          <div className="mini-jar-link" aria-hidden>
-            <MiniJar
-              name="Loose"
-              amount={formatCurrency(pot.currency_symbol, own.balance)}
-              fill={fillOf(own.balance)}
-              muted
-            />
-          </div>
-        </div>
-      )}
-
       <div className="jar-tape">
+        {children.length > 0 && (
+          <section>
+            <div className="tape-label">
+              <span>Inside</span>
+              <Link to="/p/$token/jars" params={{ token }} search={(s) => s}>
+                All
+              </Link>
+            </div>
+            <div className="space-y-2">
+              {children.map((child) => (
+                <SubJarRow
+                  key={child.id}
+                  jar={child}
+                  currencySymbol={pot.currency_symbol}
+                  canEdit={canEdit}
+                  onOpen={() => openJar(child.id)}
+                  onIn={() => money.openIn(child.id)}
+                  onOut={() => money.openOut(child.id)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
         {upcoming.length > 0 && (
           <section>
             <div className="tape-label">
@@ -131,18 +118,14 @@ function OverviewPage() {
           </section>
         )}
 
-        <section>
-          {preview.length > 0 && (
+        {preview.length > 0 && (
+          <section>
             <div className="tape-label">
               <span>Already in</span>
               <Link to="/p/$token/activity" params={{ token }} search={(s) => s}>
                 All
               </Link>
             </div>
-          )}
-          {preview.length === 0 && upcoming.length === 0 ? (
-            <p className="jar-empty">The jar is empty. Drop something in, or take something out.</p>
-          ) : (
             <div className="space-y-2">
               {preview.map((entry) => (
                 <EntryRow
@@ -156,8 +139,11 @@ function OverviewPage() {
                 />
               ))}
             </div>
-          )}
-        </section>
+          </section>
+        )}
+        {preview.length === 0 && upcoming.length === 0 && children.length === 0 && (
+          <p className="jar-empty">The jar is empty. Drop something in, or take something out.</p>
+        )}
       </div>
 
       <EntryEditModal

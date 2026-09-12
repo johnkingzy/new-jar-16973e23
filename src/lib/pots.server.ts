@@ -429,10 +429,9 @@ export async function getPotData(token: string, potId?: string | undefined) {
   const nameById = new Map(tree.map((node) => [node.id, node.name]));
   const scopeIds = collectSubtreeIds(tree, scope.id);
 
-  // Two views of the same money. `own` is what sits in this jar directly, which
-  // is what you can still move into a sub-jar. `totals` is the whole jar
-  // including everything nested, which is what the jar is actually worth --
-  // money in a sub-jar hasn't left, it's just filed away.
+  // Two views of the same money. `own` is entries that live on this jar.
+  // `totals` is the whole jar including everything nested. Money that lives
+  // on a sub-jar still counts here; it was never a split of this jar's pile.
   //
   // Transfers whose other half is inside the same subtree are internal, so they
   // are left out of the rolled-up In/Out. Counting them would make a jar look
@@ -1000,8 +999,10 @@ export async function createEntry(
     entryDate: string;
     note?: string | undefined;
     recurrence?: { frequency: RecurrenceFrequency; endDate?: string | undefined } | undefined;
+    /** Start a direct child of `potId` and book this entry on it. */
+    newSubJarName?: string | undefined;
   },
-): Promise<{ ok: true; recurring: boolean; entryId: string | null }> {
+): Promise<{ ok: true; recurring: boolean; entryId: string | null; jarName: string | null }> {
   const { resolved, scope } = await resolveScope(token, input.potId);
 
   const role = resolved.link.role;
@@ -1011,49 +1012,69 @@ export async function createEntry(
   }
 
   const supabase = getAdminClient();
+  let writePotId = scope.id;
+  let jarName: string | null = null;
+  let createdId: string | undefined;
 
-  if (input.recurrence) {
-    if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {
-      throw new Error("The end date is before the first payment");
-    }
-
-    // Recorded as a rule only. Booking the whole series up front would mean
-    // deleting rows to pause or cancel it, and the point of a repeat is that
-    // stopping it leaves what already happened alone.
-    const { error: ruleError } = await supabase.from("recurring_entries").insert({
-      pot_id: scope.id,
-      direction: input.direction,
-      amount: input.amount,
-      person_id: input.personId,
-      note: input.note ?? null,
-      frequency: input.recurrence.frequency,
-      next_date: input.entryDate,
-      end_date: input.recurrence.endDate ?? null,
+  if (input.newSubJarName) {
+    const child = await createSubJar(token, {
+      parentPotId: scope.id,
+      name: input.newSubJarName,
     });
-
-    if (ruleError) throw new Error("Failed to set up the repeat");
-
-    // A repeat starting today (or backdated) books straight away instead of
-    // waiting for the next read.
-    await applyDueRecurring([scope.id]);
-    return { ok: true, recurring: true, entryId: null };
+    createdId = child.id;
+    writePotId = child.id;
+    jarName = child.name;
   }
 
-  const { data, error } = await supabase
-    .from("entries")
-    .insert({
-      pot_id: scope.id,
-      direction: input.direction,
-      amount: input.amount,
-      person_id: input.personId,
-      entry_date: input.entryDate,
-      note: input.note ?? null,
-    })
-    .select("id")
-    .single();
+  try {
+    if (input.recurrence) {
+      if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {
+        throw new Error("The end date is before the first payment");
+      }
 
-  if (error || !data) throw new Error("Failed to create entry");
-  return { ok: true, recurring: false, entryId: data.id };
+      // Recorded as a rule only. Booking the whole series up front would mean
+      // deleting rows to pause or cancel it, and the point of a repeat is that
+      // stopping it leaves what already happened alone.
+      const { error: ruleError } = await supabase.from("recurring_entries").insert({
+        pot_id: writePotId,
+        direction: input.direction,
+        amount: input.amount,
+        person_id: input.personId,
+        note: input.note ?? null,
+        frequency: input.recurrence.frequency,
+        next_date: input.entryDate,
+        end_date: input.recurrence.endDate ?? null,
+      });
+
+      if (ruleError) throw new Error("Failed to set up the repeat");
+
+      // A repeat starting today (or backdated) books straight away instead of
+      // waiting for the next read.
+      await applyDueRecurring([writePotId]);
+      return { ok: true, recurring: true, entryId: null, jarName };
+    }
+
+    const { data, error } = await supabase
+      .from("entries")
+      .insert({
+        pot_id: writePotId,
+        direction: input.direction,
+        amount: input.amount,
+        person_id: input.personId,
+        entry_date: input.entryDate,
+        note: input.note ?? null,
+      })
+      .select("id")
+      .single();
+
+    if (error || !data) throw new Error("Failed to create entry");
+    return { ok: true, recurring: false, entryId: data.id, jarName };
+  } catch (err) {
+    if (createdId) {
+      await supabase.from("pots").delete().eq("id", createdId);
+    }
+    throw err;
+  }
 }
 
 /**

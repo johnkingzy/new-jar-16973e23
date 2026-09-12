@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNotify } from "@/hooks/use-notify";
 import {
-  allocateToSubJar,
   cancelRecurring,
   createSubJar,
   deleteSubJar,
@@ -34,6 +33,10 @@ type EntryValues = {
   entryDate: string;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;
+  /** Write on this jar instead of the open one. Must be in the link tree. */
+  potId?: string | undefined;
+  /** Create a direct child of the open jar and write the entry there. */
+  newSubJarName?: string | undefined;
 };
 
 type EntryEdit = {
@@ -46,19 +49,11 @@ type EntryEdit = {
   recurrence?: RecurrenceDraft | undefined;
 };
 
-type AllocationValues = {
-  toPotId: string;
-  amount: number;
-  entryDate: string;
-  note?: string | undefined;
-};
-
 type Callbacks = {
   onEntryCreated: () => void;
   onEntryUpdated: () => void;
   onPersonSaved: () => void;
   onSubJarCreated?: (potId: string) => void;
-  onAllocated?: () => void;
 };
 
 /**
@@ -87,21 +82,37 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const unlinkSubJarFn = useServerFn(unlinkSubJar);
   const renameSubJarFn = useServerFn(renameSubJar);
   const deleteSubJarFn = useServerFn(deleteSubJar);
-  const allocateFn = useServerFn(allocateToSubJar);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["pot", token] });
   const onError = (err: Error) => notify.fail(err.message);
 
   // Amounts are entered as major units but stored as integer minor units.
   const createEntryMutation = useMutation({
-    mutationFn: (values: EntryValues) =>
-      createEntryFn({
-        data: { token, ...scope, ...values, amount: Math.round(values.amount * 100) },
-      }),
+    mutationFn: (values: EntryValues) => {
+      const { potId: writePotId, newSubJarName, amount, ...rest } = values;
+      return createEntryFn({
+        data: {
+          token,
+          ...scope,
+          ...rest,
+          amount: Math.round(amount * 100),
+          ...(writePotId ? { potId: writePotId } : {}),
+          ...(newSubJarName ? { newSubJarName } : {}),
+        },
+      });
+    },
     onSuccess: (result) => {
       invalidate();
       callbacks.onEntryCreated();
-      notify.ok(result.recurring ? "Repeat set up" : "Entry added");
+      notify.ok(
+        result.recurring
+          ? result.jarName
+            ? `Repeat set up on ${result.jarName}`
+            : "Repeat set up"
+          : result.jarName
+            ? `Added to ${result.jarName}`
+            : "Entry added",
+      );
     },
     onError,
   });
@@ -294,24 +305,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     onError,
   });
 
-  const allocateMutation = useMutation({
-    mutationFn: (values: AllocationValues) =>
-      allocateFn({
-        data: {
-          token,
-          ...(potId ? { fromPotId: potId } : {}),
-          ...values,
-          amount: Math.round(values.amount * 100),
-        },
-      }),
-    onSuccess: () => {
-      invalidate();
-      notify.ok("Money moved");
-      callbacks.onAllocated?.();
-    },
-    onError,
-  });
-
   return {
     setRecurringPaused: setRecurringPausedMutation,
     cancelRecurring: cancelRecurringMutation,
@@ -321,7 +314,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     unlinkSubJar: unlinkSubJarMutation,
     renameSubJar: renameSubJarMutation,
     deleteSubJar: deleteSubJarMutation,
-    allocate: allocateMutation,
     createEntry: createEntryMutation,
     updateEntry: updateEntryMutation,
     deleteEntry: deleteEntryMutation,

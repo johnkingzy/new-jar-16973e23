@@ -34,11 +34,11 @@ export function MoneyPills({
   if (hands) {
     return (
       <div className="jar-hands">
-        <button type="button" className="jar-hand jar-hand-in" onClick={onIn}>
+        <button type="button" className="jar-hand jar-hand-in" onClick={() => onIn()}>
           <Plus size={18} strokeWidth={2.8} />
           Drop in
         </button>
-        <button type="button" className="jar-hand jar-hand-out" onClick={onOut}>
+        <button type="button" className="jar-hand jar-hand-out" onClick={() => onOut()}>
           <Minus size={18} strokeWidth={2.8} />
           Take out
         </button>
@@ -51,7 +51,7 @@ export function MoneyPills({
       <button
         type="button"
         className="money-pill money-pill-in"
-        onClick={onIn}
+        onClick={() => onIn()}
         aria-label="Drop in"
       >
         <Plus size={compact ? 16 : 18} strokeWidth={2.6} />
@@ -60,7 +60,7 @@ export function MoneyPills({
       <button
         type="button"
         className="money-pill money-pill-out"
-        onClick={onOut}
+        onClick={() => onOut()}
         aria-label="Take out"
       >
         <Minus size={compact ? 16 : 18} strokeWidth={2.6} />

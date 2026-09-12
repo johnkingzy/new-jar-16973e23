@@ -67,7 +67,6 @@ function resolveDate(input: {
 
 export function buildJarTools(ctx: BrainContext) {
   const viewer = ctx.resolved.link.role === "viewer";
-  const canAllocate = ctx.resolved.link.role === "owner" || ctx.resolved.link.role === "editor";
 
   const query_ledger = tool({
     description:
@@ -753,47 +752,6 @@ export function buildJarTools(ctx: BrainContext) {
         },
       });
 
-  const propose_allocation = canAllocate
-    ? tool({
-        description:
-          "Stage a move of money from the open jar into a direct sub-jar. Does not write the ledger. User must tap Confirm.",
-        inputSchema: z.object({
-          to_pot_id: z.string().uuid().optional(),
-          to_pot_name: z.string().max(100).optional(),
-          amount: z.number().gt(0),
-          entry_date: isoDate.optional(),
-          relative: relative.optional(),
-          note: z.string().max(200).optional(),
-        }),
-        execute: async (input) => {
-          const amountMinor = toMinorUnits(input.amount);
-          if (amountMinor <= 0) throw new Error("Amount must be greater than zero.");
-          const children = ctx.tree.filter((p) => p.parent_pot_id === ctx.scope.id);
-          let child = input.to_pot_id ? children.find((p) => p.id === input.to_pot_id) : undefined;
-          if (!child && input.to_pot_name) {
-            const needle = input.to_pot_name.trim().toLowerCase();
-            const hits = children.filter((p) => p.name.toLowerCase() === needle);
-            if (hits.length === 1) child = hits[0];
-          }
-          if (!child) throw new Error("That jar isn't a sub-jar of this one");
-          const entryDate = resolveDate({
-            entry_date: input.entry_date,
-            relative: input.relative,
-          });
-          return {
-            proposalId: crypto.randomUUID(),
-            kind: "allocate" as const,
-            to_pot_id: child.id,
-            to_pot_name: child.name,
-            amount_major: input.amount,
-            amount_minor: amountMinor,
-            entry_date: entryDate,
-            note: input.note ?? null,
-          };
-        },
-      })
-    : null;
-
   return {
     query_ledger,
     query_facts,
@@ -804,7 +762,6 @@ export function buildJarTools(ctx: BrainContext) {
     search_documents,
     get_source_status,
     ...(propose_entries ? { propose_entries } : {}),
-    ...(propose_allocation ? { propose_allocation } : {}),
     ...(propose_edit_entry ? { propose_edit_entry } : {}),
     ...(propose_delete_entry ? { propose_delete_entry } : {}),
     ...(propose_edit_repeat ? { propose_edit_repeat } : {}),

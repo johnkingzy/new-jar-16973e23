@@ -132,6 +132,7 @@ const createEntrySchema = z.object({
   personId: z.string().uuid(),
   entryDate: isoDate,
   note: z.string().max(200).optional(),
+  newSubJarName: z.string().min(1).max(100).optional(),
   recurrence: z
     .object({
       frequency: z.enum(RECURRENCE_FREQUENCIES),
@@ -151,6 +152,7 @@ export const createEntry = createServerFn({ method: "POST" })
       entryDate: data.entryDate,
       note: data.note,
       recurrence: data.recurrence,
+      newSubJarName: data.newSubJarName,
     }),
   );
 

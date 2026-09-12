@@ -12,6 +12,8 @@ import {
 import type { Person } from "@/lib/pots.server";
 
 const ADD_PERSON = "__add_person__";
+const HERE = "__here__";
+const NEW_JAR = "__new__";
 const DATE_FORMAT = "YYYY-MM-DD";
 
 type EntryFormValues = {
@@ -21,6 +23,8 @@ type EntryFormValues = {
   entryDate: string;
   note: string;
   recurrence?: RecurrenceDraft | undefined;
+  potId?: string | undefined;
+  newSubJarName?: string | undefined;
 };
 
 /** What the antd form holds, before it's turned into the payload above. */
@@ -33,6 +37,8 @@ type FormShape = {
   repeats: boolean;
   frequency: RecurrenceFrequency;
   endDate?: Dayjs | null;
+  into: string;
+  newJarName?: string;
 };
 
 interface EntryFormProps {
@@ -45,6 +51,16 @@ interface EntryFormProps {
   defaultDirection?: "in" | "out" | undefined;
   /** Hide the In/Out switcher (used when the direction is already fixed). */
   lockDirection?: boolean | undefined;
+  /** Direct children of the open jar, offered as a place to file this entry. */
+  subJars?: { id: string; name: string }[] | undefined;
+  /** Name of the jar this drawer was opened on. */
+  currentJarName?: string | undefined;
+  /** Owners can start a new child jar from this form. */
+  canCreateJar?: boolean | undefined;
+  /** Pre-select a child (Drop in on a sub-jar row). */
+  intoPotId?: string | undefined;
+  /** Don't let the destination change. */
+  lockInto?: boolean | undefined;
   /**
    * Offer the repeat switch. On a new entry this is the first of the series.
    * On an existing one, this payment stays and the next ones follow it.
@@ -75,6 +91,11 @@ export function EntryForm({
   submitLabel = "Add entry",
   defaultDirection = "in",
   lockDirection = false,
+  subJars = [],
+  currentJarName = "this jar",
+  canCreateJar = false,
+  intoPotId,
+  lockInto = false,
   allowRecurring = false,
   alreadyRepeating = false,
   editRepeat = false,
@@ -83,15 +104,22 @@ export function EntryForm({
   const [form] = Form.useForm<FormShape>();
   const [direction, setDirection] = useState<"in" | "out">(defaultDirection);
   const [repeats, setRepeats] = useState(editRepeat);
+  const into = Form.useWatch("into", form) ?? intoPotId ?? HERE;
 
   const isIn = direction === "in";
   const moneyColor = isIn ? "var(--color-money-in)" : "var(--color-money-out)";
+  const showWhere = !lockInto && (subJars.length > 0 || canCreateJar);
+  const intoName =
+    (intoPotId && subJars.find((child) => child.id === intoPotId)?.name) || currentJarName;
 
   const handleFinish = (values: FormShape) => {
     if (values.amount == null || values.amount <= 0) return;
     if (!values.personId) return;
     const recurring = editRepeat || (allowRecurring && values.repeats);
     const endDate = values.endDate?.format(DATE_FORMAT);
+    const dest = lockInto ? (intoPotId ?? HERE) : (values.into ?? HERE);
+    const newName = values.newJarName?.trim();
+    if (dest === NEW_JAR && !newName) return;
 
     // Use the React state, not the form field: when the In/Out switcher is
     // hidden, antd omits `direction` from onFinish because the item isn't mounted.
@@ -109,10 +137,11 @@ export function EntryForm({
             },
           }
         : {}),
+      ...(dest === NEW_JAR ? { newSubJarName: newName } : dest !== HERE ? { potId: dest } : {}),
     });
 
     if (!initialValues) {
-      form.resetFields(["amount", "note", "repeats", "endDate"]);
+      form.resetFields(["amount", "note", "repeats", "endDate", "newJarName"]);
       setRepeats(false);
     }
   };
@@ -132,6 +161,8 @@ export function EntryForm({
         repeats: editRepeat,
         frequency: initialValues?.frequency ?? ("monthly" as RecurrenceFrequency),
         endDate: initialValues?.endDate ? dayjs(initialValues.endDate) : null,
+        into: intoPotId ?? HERE,
+        newJarName: "",
       }}
     >
       {!lockDirection && (
@@ -161,6 +192,36 @@ export function EntryForm({
           style={{ width: "100%", fontWeight: 700 }}
         />
       </Form.Item>
+
+      {lockInto && intoPotId && (
+        <p className="mb-4 text-sm font-semibold">
+          {isIn ? "Into" : "Out of"} {intoName}
+        </p>
+      )}
+
+      {showWhere && (
+        <>
+          <Form.Item name="into" label="Where">
+            <Select
+              size="large"
+              options={[
+                { value: HERE, label: currentJarName },
+                ...subJars.map((child) => ({ value: child.id, label: child.name })),
+                ...(canCreateJar ? [{ value: NEW_JAR, label: "New jar" }] : []),
+              ]}
+            />
+          </Form.Item>
+          {into === NEW_JAR && (
+            <Form.Item
+              name="newJarName"
+              label="Jar name"
+              rules={[{ required: true, message: "Give it a name" }]}
+            >
+              <Input size="large" autoFocus placeholder="e.g. Rent" maxLength={100} />
+            </Form.Item>
+          )}
+        </>
+      )}
 
       {people.length === 0 ? (
         <div

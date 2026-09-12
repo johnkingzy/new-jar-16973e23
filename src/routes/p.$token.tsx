@@ -68,7 +68,9 @@ function JarShell() {
   const { data, isLoading, error, scopeId } = usePotData();
 
   const [moreOpen, setMoreOpen] = useState(false);
-  const [entryDrawer, setEntryDrawer] = useState<null | "in" | "out">(null);
+  const [entryDrawer, setEntryDrawer] = useState<null | { dir: "in" | "out"; intoPotId?: string }>(
+    null,
+  );
   const [keepOpen, setKeepOpen] = useState(false);
   const [justLinked, setJustLinked] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -183,8 +185,10 @@ function JarShell() {
   const onOverview = activeSection === "";
 
   const money = {
-    openIn: () => setEntryDrawer("in"),
-    openOut: () => setEntryDrawer("out"),
+    openIn: (intoPotId?: string) =>
+      setEntryDrawer({ dir: "in", ...(intoPotId ? { intoPotId } : {}) }),
+    openOut: (intoPotId?: string) =>
+      setEntryDrawer({ dir: "out", ...(intoPotId ? { intoPotId } : {}) }),
   };
 
   return (
@@ -357,20 +361,30 @@ function JarShell() {
           height="auto"
           title={
             <Space>
-              {entryDrawer === "out" ? "Take out" : "Drop in"}
-              <Tag color={entryDrawer === "out" ? "red" : "green"}>{pot.name}</Tag>
+              {entryDrawer?.dir === "out" ? "Take out" : "Drop in"}
+              <Tag color={entryDrawer?.dir === "out" ? "red" : "green"}>
+                {entryDrawer?.intoPotId
+                  ? (data.children.find((c) => c.id === entryDrawer.intoPotId)?.name ?? pot.name)
+                  : pot.name}
+              </Tag>
             </Space>
           }
         >
           <div className="mx-auto w-full max-w-md pb-2">
             {entryDrawer && (
               <EntryForm
+                key={`${entryDrawer.dir}:${entryDrawer.intoPotId ?? "here"}`}
                 people={people}
                 currencySymbol={pot.currency_symbol}
-                submitLabel={entryDrawer === "out" ? "Take out" : "Add to jar"}
-                defaultDirection={entryDrawer}
+                submitLabel={entryDrawer.dir === "out" ? "Take out" : "Add to jar"}
+                defaultDirection={entryDrawer.dir}
                 lockDirection
                 allowRecurring
+                currentJarName={pot.name}
+                subJars={data.children}
+                canCreateJar={isOwner}
+                intoPotId={entryDrawer.intoPotId}
+                lockInto={Boolean(entryDrawer.intoPotId)}
                 onAddPerson={
                   isOwner
                     ? () => {

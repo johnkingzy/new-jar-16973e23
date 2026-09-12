@@ -40,7 +40,7 @@ export const JAR_SECTIONS: JarSection[] = [
   {
     path: "jars",
     label: "Inside",
-    blurb: "Split the jar and move money between the parts.",
+    blurb: "Jars living in this one.",
     dock: true,
   },
   {
