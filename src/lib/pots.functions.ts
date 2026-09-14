@@ -103,14 +103,20 @@ export const deleteSubJar = createServerFn({ method: "POST" })
   .inputValidator((data) => deleteSubJarSchema.parse(data))
   .handler(async ({ data }) => deleteSubJarServer(data.token, data.potId));
 
-const allocateSchema = z.object({
-  token: z.string().min(1),
-  fromPotId: optionalPotId,
-  toPotId: z.string().uuid(),
-  amount: z.number().int().positive(),
-  entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  note: z.string().max(200).optional(),
-});
+const allocateSchema = z
+  .object({
+    token: z.string().min(1),
+    fromPotId: optionalPotId,
+    toPotId: z.string().uuid().optional(),
+    newSubJarName: z.string().min(1).max(100).optional(),
+    direction: z.enum(["in", "out"]).optional(),
+    amount: z.number().int().positive(),
+    entryDate: isoDate,
+    note: z.string().max(200).optional(),
+  })
+  .refine((data) => Boolean(data.toPotId) || Boolean(data.newSubJarName), {
+    message: "Pick a jar or start a new one",
+  });
 
 export const allocateToSubJar = createServerFn({ method: "POST" })
   .inputValidator((data) => allocateSchema.parse(data))
@@ -118,6 +124,8 @@ export const allocateToSubJar = createServerFn({ method: "POST" })
     allocateToSubJarServer(data.token, {
       fromPotId: data.fromPotId,
       toPotId: data.toPotId,
+      newSubJarName: data.newSubJarName,
+      direction: data.direction,
       amount: data.amount,
       entryDate: data.entryDate,
       note: data.note,
@@ -132,7 +140,6 @@ const createEntrySchema = z.object({
   personId: z.string().uuid(),
   entryDate: isoDate,
   note: z.string().max(200).optional(),
-  newSubJarName: z.string().min(1).max(100).optional(),
   recurrence: z
     .object({
       frequency: z.enum(RECURRENCE_FREQUENCIES),
@@ -152,7 +159,6 @@ export const createEntry = createServerFn({ method: "POST" })
       entryDate: data.entryDate,
       note: data.note,
       recurrence: data.recurrence,
-      newSubJarName: data.newSubJarName,
     }),
   );
 

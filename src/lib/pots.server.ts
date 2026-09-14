@@ -692,14 +692,18 @@ export async function deleteSubJar(token: string, potId: string) {
 }
 
 /**
- * Moves money from a jar into one of its direct sub-jars as a linked pair of
- * entries, so the parent shows the money leaving and the child shows it arriving.
+ * Moves money between the open jar and a direct child as a linked pair of
+ * entries. The house total does not change: parent own goes down and the child
+ * goes up, or the reverse. `direction: "in"` files into the child, `"out"`
+ * pulls it back.
  */
 export async function allocateToSubJar(
   token: string,
   input: {
     fromPotId?: string | undefined;
-    toPotId: string;
+    toPotId?: string | undefined;
+    newSubJarName?: string | undefined;
+    direction?: EntryDirection | undefined;
     amount: number;
     entryDate: string;
     note?: string | undefined;
@@ -711,47 +715,75 @@ export async function allocateToSubJar(
     throw new Error("Not allowed to move money between jars");
   }
 
-  const child = tree.find((p) => p.id === input.toPotId);
-  if (!child || child.parent_pot_id !== scope.id) {
-    throw new Error("That jar isn't a sub-jar of this one");
+  const intoChild = (input.direction ?? "in") === "in";
+  let child: { id: string; name: string } | undefined;
+  let createdId: string | undefined;
+
+  if (input.newSubJarName) {
+    if (!intoChild) throw new Error("Start a jar by dropping in, not taking out");
+    const created = await createSubJar(token, {
+      parentPotId: scope.id,
+      name: input.newSubJarName,
+    });
+    createdId = created.id;
+    child = { id: created.id, name: created.name };
+  } else {
+    const match = input.toPotId ? tree.find((p) => p.id === input.toPotId) : undefined;
+    if (!match || match.parent_pot_id !== scope.id) {
+      throw new Error("That jar isn't inside this one");
+    }
+    child = { id: match.id, name: match.name };
   }
 
   const supabase = getAdminClient();
   const group = crypto.randomUUID();
-  const { data, error } = await supabase
-    .from("entries")
-    .insert([
-      {
-        pot_id: scope.id,
-        direction: "out" as const,
-        amount: input.amount,
-        entry_date: input.entryDate,
-        note: input.note ?? `To ${child.name}`,
-        transfer_pot_id: child.id,
-        transfer_group: group,
-      },
-      {
-        pot_id: child.id,
-        direction: "in" as const,
-        amount: input.amount,
-        entry_date: input.entryDate,
-        note: input.note ?? `From ${scope.name}`,
-        transfer_pot_id: scope.id,
-        transfer_group: group,
-      },
-    ])
-    .select("id, pot_id, transfer_group");
+  const parentNote = input.note ?? (intoChild ? `To ${child.name}` : `From ${child.name}`);
+  const childNote = input.note ?? (intoChild ? `From ${scope.name}` : `To ${scope.name}`);
 
-  if (error || !data || data.length !== 2) throw new Error("Failed to move the money");
-  const outRow = data.find((row) => row.pot_id === scope.id);
-  const inRow = data.find((row) => row.pot_id === child.id);
-  if (!outRow || !inRow) throw new Error("Failed to move the money");
-  return {
-    ok: true as const,
-    transferGroup: outRow.transfer_group ?? group,
-    outEntryId: outRow.id,
-    inEntryId: inRow.id,
-  };
+  try {
+    const { data, error } = await supabase
+      .from("entries")
+      .insert([
+        {
+          pot_id: scope.id,
+          direction: (intoChild ? "out" : "in") as EntryDirection,
+          amount: input.amount,
+          entry_date: input.entryDate,
+          note: parentNote,
+          transfer_pot_id: child.id,
+          transfer_group: group,
+        },
+        {
+          pot_id: child.id,
+          direction: (intoChild ? "in" : "out") as EntryDirection,
+          amount: input.amount,
+          entry_date: input.entryDate,
+          note: childNote,
+          transfer_pot_id: scope.id,
+          transfer_group: group,
+        },
+      ])
+      .select("id, pot_id, transfer_group");
+
+    if (error || !data || data.length !== 2) throw new Error("Failed to move the money");
+    const parentRow = data.find((row) => row.pot_id === scope.id);
+    const childRow = data.find((row) => row.pot_id === child.id);
+    if (!parentRow || !childRow) throw new Error("Failed to move the money");
+    const outRow = intoChild ? parentRow : childRow;
+    const inRow = intoChild ? childRow : parentRow;
+    return {
+      ok: true as const,
+      transferGroup: outRow.transfer_group ?? group,
+      outEntryId: outRow.id,
+      inEntryId: inRow.id,
+      jarName: child.name,
+    };
+  } catch (err) {
+    if (createdId) {
+      await supabase.from("pots").delete().eq("id", createdId);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -999,8 +1031,6 @@ export async function createEntry(
     entryDate: string;
     note?: string | undefined;
     recurrence?: { frequency: RecurrenceFrequency; endDate?: string | undefined } | undefined;
-    /** Start a direct child of `potId` and book this entry on it. */
-    newSubJarName?: string | undefined;
   },
 ): Promise<{ ok: true; recurring: boolean; entryId: string | null; jarName: string | null }> {
   const { resolved, scope } = await resolveScope(token, input.potId);
@@ -1012,69 +1042,49 @@ export async function createEntry(
   }
 
   const supabase = getAdminClient();
-  let writePotId = scope.id;
-  let jarName: string | null = null;
-  let createdId: string | undefined;
 
-  if (input.newSubJarName) {
-    const child = await createSubJar(token, {
-      parentPotId: scope.id,
-      name: input.newSubJarName,
+  if (input.recurrence) {
+    if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {
+      throw new Error("The end date is before the first payment");
+    }
+
+    // Recorded as a rule only. Booking the whole series up front would mean
+    // deleting rows to pause or cancel it, and the point of a repeat is that
+    // stopping it leaves what already happened alone.
+    const { error: ruleError } = await supabase.from("recurring_entries").insert({
+      pot_id: scope.id,
+      direction: input.direction,
+      amount: input.amount,
+      person_id: input.personId,
+      note: input.note ?? null,
+      frequency: input.recurrence.frequency,
+      next_date: input.entryDate,
+      end_date: input.recurrence.endDate ?? null,
     });
-    createdId = child.id;
-    writePotId = child.id;
-    jarName = child.name;
+
+    if (ruleError) throw new Error("Failed to set up the repeat");
+
+    // A repeat starting today (or backdated) books straight away instead of
+    // waiting for the next read.
+    await applyDueRecurring([scope.id]);
+    return { ok: true, recurring: true, entryId: null, jarName: null };
   }
 
-  try {
-    if (input.recurrence) {
-      if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {
-        throw new Error("The end date is before the first payment");
-      }
+  const { data, error } = await supabase
+    .from("entries")
+    .insert({
+      pot_id: scope.id,
+      direction: input.direction,
+      amount: input.amount,
+      person_id: input.personId,
+      entry_date: input.entryDate,
+      note: input.note ?? null,
+    })
+    .select("id")
+    .single();
 
-      // Recorded as a rule only. Booking the whole series up front would mean
-      // deleting rows to pause or cancel it, and the point of a repeat is that
-      // stopping it leaves what already happened alone.
-      const { error: ruleError } = await supabase.from("recurring_entries").insert({
-        pot_id: writePotId,
-        direction: input.direction,
-        amount: input.amount,
-        person_id: input.personId,
-        note: input.note ?? null,
-        frequency: input.recurrence.frequency,
-        next_date: input.entryDate,
-        end_date: input.recurrence.endDate ?? null,
-      });
-
-      if (ruleError) throw new Error("Failed to set up the repeat");
-
-      // A repeat starting today (or backdated) books straight away instead of
-      // waiting for the next read.
-      await applyDueRecurring([writePotId]);
-      return { ok: true, recurring: true, entryId: null, jarName };
-    }
-
-    const { data, error } = await supabase
-      .from("entries")
-      .insert({
-        pot_id: writePotId,
-        direction: input.direction,
-        amount: input.amount,
-        person_id: input.personId,
-        entry_date: input.entryDate,
-        note: input.note ?? null,
-      })
-      .select("id")
-      .single();
-
-    if (error || !data) throw new Error("Failed to create entry");
-    return { ok: true, recurring: false, entryId: data.id, jarName };
-  } catch (err) {
-    if (createdId) {
-      await supabase.from("pots").delete().eq("id", createdId);
-    }
-    throw err;
-  }
+  if (error || !data) throw new Error("Failed to create entry");
+  return { ok: true, recurring: false, entryId: data.id, jarName: null };
 }
 
 /**

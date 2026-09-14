@@ -176,6 +176,7 @@ function JarShell() {
 
   const { pot, permission, ancestors, rootPot, people } = data;
   const isOwner = permission === "owner";
+  const canAllocate = permission === "owner" || permission === "editor";
   const canEdit =
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
@@ -299,7 +300,7 @@ function JarShell() {
           people={people}
           children={data.children}
           canEdit={canEdit}
-          canAllocate={permission === "owner" || permission === "editor"}
+          canAllocate={canAllocate}
           user={user}
           authLoading={authLoading}
         />
@@ -381,7 +382,7 @@ function JarShell() {
                 lockDirection
                 allowRecurring
                 currentJarName={pot.name}
-                subJars={data.children}
+                subJars={canAllocate ? data.children : []}
                 canCreateJar={isOwner}
                 intoPotId={entryDrawer.intoPotId}
                 lockInto={Boolean(entryDrawer.intoPotId)}

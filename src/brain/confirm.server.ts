@@ -305,7 +305,7 @@ export async function confirmAllocation(
     pot_id: ctx.scope.id,
     kind: "allocate",
   });
-  const summary = "Moved money into the sub-jar.";
+  const summary = "Filed money into the jar.";
   if (input.proposalId) {
     await recordProposalResolution(ctx, {
       proposalId: input.proposalId,

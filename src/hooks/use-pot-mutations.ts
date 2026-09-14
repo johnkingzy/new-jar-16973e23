@@ -8,6 +8,7 @@ import {
   linkSubJar,
   unlinkSubJar,
   renameSubJar,
+  allocateToSubJar,
   createEntry,
   createShareLink,
   deleteEntry,
@@ -29,13 +30,13 @@ import type {
 type EntryValues = {
   direction: "in" | "out";
   amount: number;
-  personId: string;
+  personId?: string | undefined;
   entryDate: string;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;
-  /** Write on this jar instead of the open one. Must be in the link tree. */
+  /** File into this direct child (a move, not new money). */
   potId?: string | undefined;
-  /** Create a direct child of the open jar and write the entry there. */
+  /** Create a direct child and file the amount into it. */
   newSubJarName?: string | undefined;
 };
 
@@ -67,6 +68,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const scope = potId ? { potId } : {};
 
   const createEntryFn = useServerFn(createEntry);
+  const allocateFn = useServerFn(allocateToSubJar);
   const updateEntryFn = useServerFn(updateEntry);
   const deleteEntryFn = useServerFn(deleteEntry);
   const upsertPersonFn = useServerFn(upsertPerson);
@@ -87,30 +89,49 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const onError = (err: Error) => notify.fail(err.message);
 
   // Amounts are entered as major units but stored as integer minor units.
-  const createEntryMutation = useMutation({
-    mutationFn: (values: EntryValues) => {
-      const { potId: writePotId, newSubJarName, amount, ...rest } = values;
+  const createEntryMutation = useMutation<
+    { jarName?: string | null | undefined; recurring?: boolean | undefined },
+    Error,
+    EntryValues
+  >({
+    mutationFn: async (values: EntryValues) => {
+      const { potId: childPotId, newSubJarName, amount, personId, ...rest } = values;
+      const minor = Math.round(amount * 100);
+      if (childPotId || newSubJarName) {
+        return allocateFn({
+          data: {
+            token,
+            ...(potId ? { fromPotId: potId } : {}),
+            direction: values.direction,
+            amount: minor,
+            entryDate: values.entryDate,
+            ...(values.note ? { note: values.note } : {}),
+            ...(childPotId ? { toPotId: childPotId } : {}),
+            ...(newSubJarName ? { newSubJarName } : {}),
+          },
+        });
+      }
+      if (!personId) throw new Error("Who is this for?");
       return createEntryFn({
         data: {
           token,
           ...scope,
           ...rest,
-          amount: Math.round(amount * 100),
-          ...(writePotId ? { potId: writePotId } : {}),
-          ...(newSubJarName ? { newSubJarName } : {}),
+          personId,
+          amount: minor,
         },
       });
     },
-    onSuccess: (result) => {
+    onSuccess: (result, values) => {
       invalidate();
       callbacks.onEntryCreated();
       notify.ok(
         result.recurring
-          ? result.jarName
-            ? `Repeat set up on ${result.jarName}`
-            : "Repeat set up"
+          ? "Repeat set up"
           : result.jarName
-            ? `Added to ${result.jarName}`
+            ? values.direction === "out"
+              ? `Pulled back from ${result.jarName}`
+              : `Filed into ${result.jarName}`
             : "Entry added",
       );
     },

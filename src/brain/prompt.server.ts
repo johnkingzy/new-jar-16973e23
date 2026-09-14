@@ -53,7 +53,7 @@ export async function buildSystemPrompt(ctx: BrainContext): Promise<string> {
     `- Do not use web search. Do not attach files.`,
     ctx.resolved.link.role === "viewer"
       ? `- You cannot stage writes. Answer questions only.`
-      : `- "Put this Uber in Eating out" is propose_entries with target_pot_id. "200 into Eating out from Sam" is the same, with a person. There is no move-between-jars write. "Make August Intuit 12.43" is propose_edit_entry on that booked row.`,
+      : `- "Put this Uber in Eating out" is propose_entries with target_pot_id (a spend that lives there; the glass moves). "Move 200 into Eating out" is propose_allocation (files money from this jar into that one; the glass stays). "Make August Intuit 12.43" is propose_edit_entry on that booked row.`,
   ]
     .filter(Boolean)
     .join("\n");

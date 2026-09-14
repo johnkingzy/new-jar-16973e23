@@ -19,7 +19,7 @@ const DATE_FORMAT = "YYYY-MM-DD";
 type EntryFormValues = {
   direction: "in" | "out";
   amount: number;
-  personId: string;
+  personId?: string | undefined;
   entryDate: string;
   note: string;
   recurrence?: RecurrenceDraft | undefined;
@@ -108,25 +108,30 @@ export function EntryForm({
 
   const isIn = direction === "in";
   const moneyColor = isIn ? "var(--color-money-in)" : "var(--color-money-out)";
-  const showWhere = !lockInto && (subJars.length > 0 || canCreateJar);
+  const dest = lockInto ? (intoPotId ?? HERE) : into;
+  const filingToJar = dest !== HERE;
+  const showWhere = !lockInto && (subJars.length > 0 || (canCreateJar && isIn));
   const intoName =
-    (intoPotId && subJars.find((child) => child.id === intoPotId)?.name) || currentJarName;
+    (dest !== HERE && dest !== NEW_JAR
+      ? subJars.find((child) => child.id === dest)?.name
+      : undefined) || currentJarName;
 
   const handleFinish = (values: FormShape) => {
     if (values.amount == null || values.amount <= 0) return;
-    if (!values.personId) return;
-    const recurring = editRepeat || (allowRecurring && values.repeats);
-    const endDate = values.endDate?.format(DATE_FORMAT);
-    const dest = lockInto ? (intoPotId ?? HERE) : (values.into ?? HERE);
+    const chosen = lockInto ? (intoPotId ?? HERE) : (values.into ?? HERE);
     const newName = values.newJarName?.trim();
-    if (dest === NEW_JAR && !newName) return;
+    if (chosen === NEW_JAR && (!newName || direction !== "in")) return;
+    const toJar = chosen !== HERE;
+    if (!toJar && !values.personId) return;
+    const recurring = !toJar && (editRepeat || (allowRecurring && values.repeats));
+    const endDate = values.endDate?.format(DATE_FORMAT);
 
     // Use the React state, not the form field: when the In/Out switcher is
     // hidden, antd omits `direction` from onFinish because the item isn't mounted.
     onSubmit({
       direction,
       amount: values.amount,
-      personId: values.personId,
+      ...(toJar || !values.personId ? {} : { personId: values.personId }),
       entryDate: values.entryDate.format(DATE_FORMAT),
       note: values.note?.trim() ?? "",
       ...(recurring
@@ -137,7 +142,11 @@ export function EntryForm({
             },
           }
         : {}),
-      ...(dest === NEW_JAR ? { newSubJarName: newName } : dest !== HERE ? { potId: dest } : {}),
+      ...(chosen === NEW_JAR
+        ? { newSubJarName: newName }
+        : chosen !== HERE
+          ? { potId: chosen }
+          : {}),
     });
 
     if (!initialValues) {
@@ -207,7 +216,7 @@ export function EntryForm({
               options={[
                 { value: HERE, label: currentJarName },
                 ...subJars.map((child) => ({ value: child.id, label: child.name })),
-                ...(canCreateJar ? [{ value: NEW_JAR, label: "New jar" }] : []),
+                ...(canCreateJar && isIn ? [{ value: NEW_JAR, label: "New jar" }] : []),
               ]}
             />
           </Form.Item>
@@ -223,14 +232,24 @@ export function EntryForm({
         </>
       )}
 
-      {people.length === 0 ? (
+      {filingToJar && (
+        <p className="mb-4 text-xs opacity-70">
+          {isIn
+            ? `Files money from ${currentJarName} into ${intoName === currentJarName ? "the new jar" : intoName}. The glass stays.`
+            : `Pulls money back from ${intoName} into ${currentJarName}. The glass stays.`}
+        </p>
+      )}
+
+      {filingToJar ? null : people.length === 0 ? (
         <div
           className="mb-4 space-y-3 rounded-2xl p-3"
           style={{ background: "var(--color-secondary)" }}
         >
           <div className="text-sm font-semibold">Add someone first</div>
           <div className="text-xs opacity-70">
-            Every entry is for a person, or from one. There's nobody on this jar yet.
+            {isIn
+              ? "Every drop in is from someone. There's nobody on this jar yet."
+              : "Every take out is for someone. There's nobody on this jar yet."}
           </div>
           {onAddPerson && (
             <Button size="large" block icon={<UserPlus size={16} />} onClick={onAddPerson}>
@@ -241,8 +260,8 @@ export function EntryForm({
       ) : (
         <Form.Item
           name="personId"
-          label="For / from"
-          rules={[{ required: true, message: "Who is this for?" }]}
+          label={isIn ? "From" : "For"}
+          rules={[{ required: true, message: isIn ? "Who is this from?" : "Who is this for?" }]}
         >
           <Select
             size="large"
@@ -285,7 +304,7 @@ export function EntryForm({
         <div className="mb-4 text-xs opacity-70">This one was added by a repeat.</div>
       )}
 
-      {(allowRecurring || editRepeat) && (
+      {!filingToJar && (allowRecurring || editRepeat) && (
         <div
           className="mb-4 space-y-3 rounded-2xl p-3"
           style={{ background: "var(--color-secondary)" }}
@@ -357,7 +376,7 @@ export function EntryForm({
           type="primary"
           htmlType="submit"
           block
-          disabled={people.length === 0}
+          disabled={people.length === 0 && !filingToJar}
           style={
             lockDirection
               ? {

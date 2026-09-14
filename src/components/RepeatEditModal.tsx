@@ -75,7 +75,7 @@ export function RepeatEditModal({
             ruleId,
             direction: values.direction,
             amount: values.amount,
-            personId: values.personId,
+            personId: values.personId ?? personId ?? "",
             entryDate: values.entryDate,
             note: values.note ?? "",
             frequency: values.recurrence?.frequency ?? frequency,
