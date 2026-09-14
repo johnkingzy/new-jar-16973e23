@@ -33,6 +33,29 @@ export interface Person {
   archived: boolean;
 }
 
+function asPerson(row: unknown): Person | null {
+  if (!row || typeof row !== "object") return null;
+  const rec = row as Record<string, unknown>;
+  if (typeof rec["id"] !== "string" || typeof rec["name"] !== "string") return null;
+  return {
+    id: rec["id"],
+    pot_id: typeof rec["pot_id"] === "string" ? rec["pot_id"] : "",
+    name: rec["name"],
+    note: typeof rec["note"] === "string" ? rec["note"] : null,
+    archived: Boolean(rec["archived"]),
+  };
+}
+
+/** People on the tree, plus anyone named on an entry/repeat even if their jar is gone. */
+function mergePeople(base: Person[], extras: unknown[]): Person[] {
+  const byId = new Map(base.map((person) => [person.id, person]));
+  for (const extra of extras) {
+    const person = Array.isArray(extra) ? asPerson(extra[0]) : asPerson(extra);
+    if (person && !byId.has(person.id)) byId.set(person.id, person);
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export interface Entry {
   id: string;
   pot_id: string;
@@ -364,7 +387,7 @@ export async function getPotData(token: string, potId?: string | undefined) {
   // Before anything is counted: whatever fell due today becomes a real entry.
   await applyDueRecurring(treeIds);
 
-  const [{ data: people }, { data: allEntries }, { data: links }, { data: recurringRows }] =
+  const [{ data: peopleRows }, { data: allEntries }, { data: links }, { data: recurringRows }] =
     await Promise.all([
       // People live on whichever jar they were added to. A linked-in sub-jar
       // keeps its own list, so we load every person in the tree, not only the
@@ -372,7 +395,7 @@ export async function getPotData(token: string, potId?: string | undefined) {
       supabase.from("people").select("*").in("pot_id", treeIds).order("name"),
       supabase
         .from("entries")
-        .select("*")
+        .select("*, people(*)")
         .in("pot_id", treeIds)
         .order("entry_date", { ascending: false })
         .order("created_at", { ascending: false }),
@@ -381,11 +404,21 @@ export async function getPotData(token: string, potId?: string | undefined) {
         .select("id, pot_id, label, role, allowed_person_ids, revoked")
         .eq("pot_id", resolved.pot.id)
         .eq("revoked", false),
-      supabase.from("recurring_entries").select("*").in("pot_id", treeIds),
+      supabase.from("recurring_entries").select("*, people(*)").in("pot_id", treeIds),
     ]);
 
-  const entries = (allEntries ?? []) as Entry[];
-  const recurring = (recurringRows ?? []).map(toRecurringRule);
+  const people = mergePeople((peopleRows ?? []) as Person[], [
+    ...(allEntries ?? []).map((row) => (row as { people?: unknown }).people),
+    ...(recurringRows ?? []).map((row) => (row as { people?: unknown }).people),
+  ]);
+  const entries = (allEntries ?? []).map((row) => {
+    const { people: _embed, ...entry } = row as Entry & { people?: unknown };
+    return entry;
+  }) as Entry[];
+  const recurring = (recurringRows ?? []).map((row) => {
+    const { people: _embed, ...rule } = row as RecurringRow & { people?: unknown };
+    return toRecurringRule(rule);
+  });
 
   const stats = new Map<string, PotNodeStat>();
   for (const node of tree) {
@@ -1042,6 +1075,13 @@ export async function createEntry(
   }
 
   const supabase = getAdminClient();
+
+  const { data: person } = await supabase
+    .from("people")
+    .select("id")
+    .eq("id", input.personId)
+    .maybeSingle();
+  if (!person) throw new Error("Person not found");
 
   if (input.recurrence) {
     if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {

@@ -110,6 +110,17 @@ export function EntryForm({
   const moneyColor = isIn ? "var(--color-money-in)" : "var(--color-money-out)";
   const dest = lockInto ? (intoPotId ?? HERE) : into;
   const filingToJar = dest !== HERE;
+  const selectedPersonId = Form.useWatch("personId", form) ?? initialValues?.personId;
+  const personOptions = people
+    .filter((p) => !p.archived || p.id === selectedPersonId)
+    .map((p) => ({ label: p.name, value: p.id }));
+  if (
+    selectedPersonId &&
+    selectedPersonId !== ADD_PERSON &&
+    !personOptions.some((option) => option.value === selectedPersonId)
+  ) {
+    personOptions.unshift({ value: selectedPersonId, label: "Unknown" });
+  }
   const showWhere = !lockInto && (subJars.length > 0 || (canCreateJar && isIn));
   const intoName =
     (dest !== HERE && dest !== NEW_JAR
@@ -275,7 +286,7 @@ export function EntryForm({
               }
             }}
             options={[
-              ...people.filter((p) => !p.archived).map((p) => ({ label: p.name, value: p.id })),
+              ...personOptions,
               ...(onAddPerson ? [{ value: ADD_PERSON, label: "Add a person" }] : []),
             ]}
           />

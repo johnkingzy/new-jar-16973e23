@@ -193,8 +193,12 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           token,
           ...scope,
           entryId: values.id,
-          ...values,
+          ...(values.direction ? { direction: values.direction } : {}),
           ...(values.amount !== undefined ? { amount: Math.round(values.amount * 100) } : {}),
+          ...(values.personId ? { personId: values.personId } : {}),
+          ...(values.entryDate ? { entryDate: values.entryDate } : {}),
+          ...(values.note !== undefined ? { note: values.note } : {}),
+          ...(values.recurrence ? { recurrence: values.recurrence } : {}),
         },
       }),
     onSuccess: (_result, values) => {
