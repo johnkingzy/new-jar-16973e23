@@ -2,7 +2,7 @@ import { useState } from "react";
 import { isReasoningUIPart, isTextUIPart, isToolUIPart, type UIMessage } from "ai";
 
 type MessagePart = UIMessage["parts"][number];
-import { Check, Copy, Search } from "lucide-react";
+import { Check, Copy, RotateCcw, Search } from "lucide-react";
 import {
   ChainOfThought,
   ChainOfThoughtContent,
@@ -394,6 +394,7 @@ export function BrainMessageList({
   onSkipChange: (proposalId: string, kind: ProposalKind, summary: string) => void;
   onFeedback: (messageId: string, vote: BrainFeedbackVote) => void;
   onSuggest: (text: string) => void;
+  onRetry?: () => void;
   onStop: () => void;
 }) {
   const [dismissedFeedback, setDismissedFeedback] = useState<string | null>(null);
@@ -529,13 +530,39 @@ export function BrainMessageList({
                   </MessageContent>
                 ) : null}
 
+                {text === "Interrupted." && !sending ? (
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1.5"
+                      onClick={() => {
+                        if (onRetry) {
+                          onRetry();
+                        } else {
+                          const prevUser = messages
+                            .slice(0, index)
+                            .reverse()
+                            .find((m) => m.role === "user");
+                          const userText = prevUser ? messageText(prevUser) : null;
+                          if (userText) onSuggest(userText);
+                        }
+                      }}
+                    >
+                      <RotateCcw className="size-3" />
+                      Retry
+                    </Button>
+                  </div>
+                ) : null}
+
                 {stray ? (
                   <SystemMessage variant="warning" fill>
                     Number from the model, not from the jar.
                   </SystemMessage>
                 ) : null}
 
-                {text ? (
+                {text && text !== "Interrupted." ? (
                   <MessageActions>
                     <CopyAction text={text} />
                   </MessageActions>

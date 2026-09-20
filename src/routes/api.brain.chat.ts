@@ -12,7 +12,9 @@ import {
 import { requireBrainContext } from "@/brain/access.server";
 import { assertBrainOrigin, brainCorsHeaders, brainErrorResponse } from "@/brain/http";
 import {
+  deleteInterruptedAssistantTurn,
   findAssistantAfter,
+  isInterruptedTurn,
   loadRawThreadMessages,
   loadThreadUiMessages,
   persistAssistantTurn,
@@ -101,7 +103,13 @@ export const Route = createFileRoute("/api/brain/chat")({
 
           const raw = await loadRawThreadMessages(body.threadId);
           const existing = findAssistantAfter(raw, body.client_message_id);
-          if (existing) return replayAssistant(origin, existing);
+          if (existing) {
+            if (isInterruptedTurn(existing)) {
+              await deleteInterruptedAssistantTurn(body.threadId, body.client_message_id);
+            } else {
+              return replayAssistant(origin, existing);
+            }
+          }
 
           const history = await loadThreadUiMessages(body.threadId, 40);
           const watchdog = AbortSignal.timeout(WATCHDOG_MS);

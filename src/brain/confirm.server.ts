@@ -96,6 +96,9 @@ export async function confirmFacts(
   }
 
   let booked = 0;
+  let failed = 0;
+  let firstError: string | null = null;
+
   for (const fact of facts as FactRow[]) {
     const overlay = overlays[fact.id];
     const personId = overlay?.personId ?? fact.person_id;
@@ -154,7 +157,9 @@ export async function confirmFacts(
       if (bookError) throw bookError;
       booked += 1;
     } catch (err) {
+      failed += 1;
       const message = err instanceof Error ? err.message : "Couldn't book that row.";
+      firstError = firstError ?? message;
       await supabaseAdmin
         .from("brain_facts")
         .update({
@@ -164,8 +169,11 @@ export async function confirmFacts(
         })
         .eq("id", fact.id)
         .eq("status", "booking");
-      throw new Error(message);
     }
+  }
+
+  if (booked === 0 && failed > 0) {
+    throw new Error(firstError ?? "Couldn't book those rows.");
   }
 
   logBrainEvent("brain.confirm", {
@@ -173,9 +181,15 @@ export async function confirmFacts(
     user_id: ctx.userId,
     pot_id: ctx.scope.id,
     booked,
+    failed,
     kind: "entries",
   });
-  const summary = booked === 1 ? "Booked 1 row." : `Booked ${booked} rows.`;
+  const summary =
+    failed > 0
+      ? `Booked ${booked} row${booked === 1 ? "" : "s"}. ${failed} failed (${firstError}).`
+      : booked === 1
+        ? "Booked 1 row."
+        : `Booked ${booked} rows.`;
   if (input.proposalId) {
     await recordProposalResolution(ctx, {
       proposalId: input.proposalId,

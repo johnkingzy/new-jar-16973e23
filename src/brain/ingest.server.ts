@@ -139,6 +139,16 @@ export async function storeUpload(
   if (insertError) throw new Error("Couldn't save that upload.");
 
   await enqueueExtractJob(sourceId);
+  const indexable = new Set([
+    "application/pdf",
+    "text/plain",
+    "text/csv",
+    "application/json",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ]);
+  if (indexable.has(mime)) {
+    await enqueueIndexJob(sourceId);
+  }
   return { sourceId, digest, reused: false };
 }
 

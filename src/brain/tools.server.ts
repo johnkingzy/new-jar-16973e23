@@ -23,22 +23,33 @@ function isFinished(endDate: string | null, nextDate: string): boolean {
 }
 
 async function subtreeBrainIds(ctx: BrainContext): Promise<string[]> {
+  const cached = (ctx as unknown as { _cachedBrainIds?: string[] })._cachedBrainIds;
+  if (cached) return cached;
   const ids = [...ctx.subtreeIds];
   if (ids.length === 0) return [];
   const { data, error } = await supabaseAdmin.from("jar_brains").select("id").in("pot_id", ids);
   if (error) throw new Error("Couldn't load brains.");
-  return (data ?? []).map((row) => row.id);
+  const brainIds = (data ?? []).map((row) => row.id);
+  (ctx as unknown as { _cachedBrainIds?: string[] })._cachedBrainIds = brainIds;
+  return brainIds;
 }
 
-async function loadSubtreeEntries(ctx: BrainContext, potId?: string | undefined): Promise<Entry[]> {
+async function loadSubtreeEntries(
+  ctx: BrainContext,
+  potId?: string | undefined,
+  opts?: { date_from?: string; date_to?: string } | undefined,
+): Promise<Entry[]> {
   await applyDueRecurring(ctx.linkTreeIds);
   const scopeId = potId ?? ctx.scope.id;
   if (!ctx.subtreeIds.has(scopeId)) throw new Error("That jar isn't in scope.");
   const ids = [...ctx.subtreeIds];
-  const { data, error } = await supabaseAdmin
+  let query = supabaseAdmin
     .from("entries")
     .select("*")
-    .in("pot_id", ids)
+    .in("pot_id", ids);
+  if (opts?.date_from) query = query.gte("entry_date", opts.date_from);
+  if (opts?.date_to) query = query.lte("entry_date", opts.date_to);
+  const { data, error } = await query
     .order("entry_date", { ascending: false })
     .order("created_at", { ascending: false });
   if (error) throw new Error("Couldn't load Activity.");
@@ -127,7 +138,10 @@ export function buildJarTools(ctx: BrainContext) {
     }),
     execute: async (input) => {
       const today = todayISO();
-      const entries = await loadSubtreeEntries(ctx, input.pot_id);
+      const entries = await loadSubtreeEntries(ctx, input.pot_id, {
+        date_from: input.date_from,
+        date_to: input.date_to,
+      });
       const settledMode = input.settled ?? "settled";
       const matched = entries.filter((entry) => {
         if (!ctx.subtreeIds.has(entry.pot_id)) return false;
@@ -454,7 +468,12 @@ export function buildJarTools(ctx: BrainContext) {
           new_entry: z
             .object({
               direction: z.enum(["in", "out"]),
-              amount: z.number().gt(0),
+              amount: z
+                .number()
+                .gt(0)
+                .describe(
+                  "Amount in MAJOR currency units (e.g. 45.50 for $45.50, 100 for $100.00). DO NOT pass integer minor units/cents. If converting from query_facts or query_ledger results, divide minor units by 100 first.",
+                ),
               entry_date: isoDate.optional(),
               relative: relative.optional(),
               person_id: z.string().uuid().optional(),

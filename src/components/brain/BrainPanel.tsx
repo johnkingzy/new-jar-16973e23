@@ -201,6 +201,7 @@ export function BrainPanel({
     messages,
     setMessages,
     sendMessage,
+    regenerate,
     stop,
     status: chatStatus,
     error,
@@ -598,6 +599,7 @@ export function BrainPanel({
             onSuggest={(text) =>
               void sendMessage({ text, metadata: { createdAt: new Date().toISOString() } })
             }
+            onRetry={() => void regenerate()}
             onStop={() => void stop()}
           />
           <BrainComposer

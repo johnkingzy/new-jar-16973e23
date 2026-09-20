@@ -58,7 +58,11 @@ export function BrainPetButton({ pending, onOpen }: { pending: number; onOpen: (
           />
         </svg>
       </motion.span>
-      {pending > 0 && <span className="brain-pet-dot" />}
+      {pending > 0 && (
+        <span className="brain-pet-badge" aria-label={`${pending} pending items`}>
+          {pending > 99 ? "99+" : pending}
+        </span>
+      )}
     </button>
   );
 }

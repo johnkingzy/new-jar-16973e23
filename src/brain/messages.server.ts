@@ -135,6 +135,12 @@ export async function loadRawThreadMessages(threadId: string) {
   return data ?? [];
 }
 
+export function isInterruptedTurn(message: UIMessage): boolean {
+  if (message.role !== "assistant") return false;
+  const textParts = message.parts.filter((p) => p.type === "text");
+  return textParts.length === 1 && textParts[0].text === "Interrupted.";
+}
+
 export function findAssistantAfter(
   rows: Array<{
     id: string;
@@ -149,4 +155,19 @@ export function findAssistantAfter(
   if (idx < 0) return null;
   const next = rows.slice(idx + 1).find((m) => m.role === "assistant");
   return next ? asUiMessage(next) : null;
+}
+
+export async function deleteInterruptedAssistantTurn(
+  threadId: string,
+  clientMessageId: string,
+): Promise<void> {
+  const raw = await loadRawThreadMessages(threadId);
+  const idx = raw.findIndex((m) => m.role === "user" && m.client_message_id === clientMessageId);
+  if (idx < 0) return;
+  const next = raw.slice(idx + 1).find((m) => m.role === "assistant");
+  if (!next) return;
+  const ui = asUiMessage(next);
+  if (isInterruptedTurn(ui)) {
+    await supabaseAdmin.from("brain_messages").delete().eq("id", next.id);
+  }
 }
