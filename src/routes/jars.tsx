@@ -142,7 +142,7 @@ function JarsPage() {
         </div>
 
         {loading ? (
-          <Card className="py-8 text-center">
+          <Card className="py-8 text-center mb-2">
             <Spin />
             <Typography.Paragraph type="secondary" className="mt-3 mb-0">
               One moment...
@@ -174,7 +174,7 @@ function JarsPage() {
             )}
 
             {isLoading ? (
-              <Card className="py-8 text-center">
+              <Card className="py-8 text-center mb-2">
                 <Spin />
                 <Typography.Paragraph type="secondary" className="mt-3 mb-0">
                   Loading your jars...

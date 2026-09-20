@@ -33,7 +33,7 @@ export interface Person {
   archived: boolean;
 }
 
-function asPerson(row: unknown): Person | null {
+export function asPerson(row: unknown): Person | null {
   if (!row || typeof row !== "object") return null;
   const rec = row as Record<string, unknown>;
   if (typeof rec["id"] !== "string" || typeof rec["name"] !== "string") return null;
@@ -47,7 +47,7 @@ function asPerson(row: unknown): Person | null {
 }
 
 /** People on the tree, plus anyone named on an entry/repeat even if their jar is gone. */
-function mergePeople(base: Person[], extras: unknown[]): Person[] {
+export function mergePeople(base: Person[], extras: unknown[]): Person[] {
   const byId = new Map(base.map((person) => [person.id, person]));
   for (const extra of extras) {
     const person = Array.isArray(extra) ? asPerson(extra[0]) : asPerson(extra);
@@ -411,6 +411,69 @@ export async function getPotData(token: string, potId?: string | undefined) {
     ...(allEntries ?? []).map((row) => (row as { people?: unknown }).people),
     ...(recurringRows ?? []).map((row) => (row as { people?: unknown }).people),
   ]);
+
+  // Self-heal: If any people are referenced on entries in this tree, but their pot_id sits
+  // outside the tree (e.g. from an unlinked jar), adopt them to this jar so they officially
+  // belong to the people tree and can be edited/managed and seen by the Brain.
+  if (resolved.link.role === "owner") {
+    const unparented = people.filter((p) => !treeIds.includes(p.pot_id));
+    if (unparented.length > 0) {
+      const existingNames = new Set(
+        people.filter((p) => treeIds.includes(p.pot_id)).map((p) => p.name.toLowerCase()),
+      );
+      for (const p of unparented) {
+        if (existingNames.has(p.name.toLowerCase())) continue;
+
+        // Check if the original jar also has entries or repeats for this person.
+        // If it does, we MUST NOT steal the person from that jar; instead, clone the
+        // person for this jar and repoint this tree's entries and repeats to the clone.
+        const [{ count: origEntries }, { count: origRecurring }] = await Promise.all([
+          supabase
+            .from("entries")
+            .select("id", { count: "exact", head: true })
+            .eq("pot_id", p.pot_id)
+            .eq("person_id", p.id),
+          supabase
+            .from("recurring_entries")
+            .select("id", { count: "exact", head: true })
+            .eq("pot_id", p.pot_id)
+            .eq("person_id", p.id),
+        ]);
+
+        const usedInOriginal = (origEntries ?? 0) > 0 || (origRecurring ?? 0) > 0;
+
+        if (usedInOriginal) {
+          const { data: cloned } = await supabase
+            .from("people")
+            .insert({ pot_id: resolved.pot.id, name: p.name, note: p.note, archived: p.archived })
+            .select()
+            .single();
+
+          if (cloned) {
+            existingNames.add(p.name.toLowerCase());
+            await Promise.all([
+              supabase
+                .from("entries")
+                .update({ person_id: cloned.id })
+                .in("pot_id", treeIds)
+                .eq("person_id", p.id),
+              supabase
+                .from("recurring_entries")
+                .update({ person_id: cloned.id })
+                .in("pot_id", treeIds)
+                .eq("person_id", p.id),
+            ]);
+            p.id = cloned.id;
+            p.pot_id = resolved.pot.id;
+          }
+        } else {
+          existingNames.add(p.name.toLowerCase());
+          await supabase.from("people").update({ pot_id: resolved.pot.id }).eq("id", p.id);
+          p.pot_id = resolved.pot.id;
+        }
+      }
+    }
+  }
   const entries = (allEntries ?? []).map((row) => {
     const { people: _embed, ...entry } = row as Entry & { people?: unknown };
     return entry;
@@ -692,6 +755,39 @@ export async function unlinkSubJar(token: string, potId: string) {
   if (!scope.parent_pot_id) throw new Error("The top jar can't be unlinked");
 
   const supabase = getAdminClient();
+
+  // If people on this unlinked sub-jar are referenced by entries remaining on the parent
+  // tree, and they have no entries in this sub-jar, adopt them to the parent jar so they
+  // don't get orphaned outside the parent tree.
+  const { data: peopleOnSubJar } = await supabase
+    .from("people")
+    .select("id, name")
+    .eq("pot_id", scope.id);
+
+  if (peopleOnSubJar && peopleOnSubJar.length > 0) {
+    const parentTree = await loadSubtree(resolved.pot.id);
+    const remainingTreeIds = parentTree.map((p) => p.id).filter((id) => id !== scope.id);
+
+    for (const person of peopleOnSubJar) {
+      const [{ count: inRemaining }, { count: inSubJar }] = await Promise.all([
+        supabase
+          .from("entries")
+          .select("id", { count: "exact", head: true })
+          .in("pot_id", remainingTreeIds)
+          .eq("person_id", person.id),
+        supabase
+          .from("entries")
+          .select("id", { count: "exact", head: true })
+          .eq("pot_id", scope.id)
+          .eq("person_id", person.id),
+      ]);
+
+      if ((inRemaining ?? 0) > 0 && (inSubJar ?? 0) === 0) {
+        await supabase.from("people").update({ pot_id: scope.parent_pot_id }).eq("id", person.id);
+      }
+    }
+  }
+
   const { error } = await supabase.from("pots").update({ parent_pot_id: null }).eq("id", scope.id);
   if (error) throw new Error("Failed to unlink jar");
   return { ok: true };
@@ -1066,7 +1162,7 @@ export async function createEntry(
     recurrence?: { frequency: RecurrenceFrequency; endDate?: string | undefined } | undefined;
   },
 ): Promise<{ ok: true; recurring: boolean; entryId: string | null; jarName: string | null }> {
-  const { resolved, scope } = await resolveScope(token, input.potId);
+  const { resolved, scope, tree } = await resolveScope(token, input.potId);
 
   const role = resolved.link.role;
   if (role === "viewer") throw new Error("Not allowed to add entries");
@@ -1078,10 +1174,30 @@ export async function createEntry(
 
   const { data: person } = await supabase
     .from("people")
-    .select("id")
+    .select("id, pot_id")
     .eq("id", input.personId)
     .maybeSingle();
   if (!person) throw new Error("Person not found");
+
+  const treeIds = tree.map((p) => p.id);
+  if (!treeIds.includes(person.pot_id)) {
+    const [{ count: entryCount }, { count: recurringCount }] = await Promise.all([
+      supabase
+        .from("entries")
+        .select("id", { count: "exact", head: true })
+        .in("pot_id", treeIds)
+        .eq("person_id", input.personId),
+      supabase
+        .from("recurring_entries")
+        .select("id", { count: "exact", head: true })
+        .in("pot_id", treeIds)
+        .eq("person_id", input.personId),
+    ]);
+    const isTaggedInTree = (entryCount ?? 0) > 0 || (recurringCount ?? 0) > 0;
+    if (!isTaggedInTree) {
+      throw new Error("Person not found");
+    }
+  }
 
   if (input.recurrence) {
     if (input.recurrence.endDate && input.recurrence.endDate < input.entryDate) {
@@ -1406,12 +1522,81 @@ export async function upsertPerson(
       .select("id, pot_id")
       .eq("id", input.id)
       .maybeSingle();
-    if (!existing || !treeIds.includes(existing.pot_id)) {
+    if (!existing) {
       throw new Error("Person not found");
     }
+
+    const inTree = treeIds.includes(existing.pot_id);
+    if (!inTree) {
+      const [{ count: entryCount }, { count: recurringCount }] = await Promise.all([
+        supabase
+          .from("entries")
+          .select("id", { count: "exact", head: true })
+          .in("pot_id", treeIds)
+          .eq("person_id", input.id),
+        supabase
+          .from("recurring_entries")
+          .select("id", { count: "exact", head: true })
+          .in("pot_id", treeIds)
+          .eq("person_id", input.id),
+      ]);
+      const isTaggedInTree = (entryCount ?? 0) > 0 || (recurringCount ?? 0) > 0;
+      if (!isTaggedInTree) {
+        throw new Error("Person not found");
+      }
+
+      // Check if original jar also uses this person
+      const [{ count: origEntries }, { count: origRecurring }] = await Promise.all([
+        supabase
+          .from("entries")
+          .select("id", { count: "exact", head: true })
+          .eq("pot_id", existing.pot_id)
+          .eq("person_id", input.id),
+        supabase
+          .from("recurring_entries")
+          .select("id", { count: "exact", head: true })
+          .eq("pot_id", existing.pot_id)
+          .eq("person_id", input.id),
+      ]);
+
+      const usedInOriginal = (origEntries ?? 0) > 0 || (origRecurring ?? 0) > 0;
+      if (usedInOriginal) {
+        const { data: cloned, error: cloneError } = await supabase
+          .from("people")
+          .insert({
+            pot_id: resolved.pot.id,
+            name: input.name,
+            note: input.note ?? null,
+            archived: input.archived ?? false,
+          })
+          .select()
+          .single();
+        if (cloneError || !cloned) throw new Error("Failed to update person");
+
+        await Promise.all([
+          supabase
+            .from("entries")
+            .update({ person_id: cloned.id })
+            .in("pot_id", treeIds)
+            .eq("person_id", input.id),
+          supabase
+            .from("recurring_entries")
+            .update({ person_id: cloned.id })
+            .in("pot_id", treeIds)
+            .eq("person_id", input.id),
+        ]);
+        return cloned as Person;
+      }
+    }
+
     const { data, error } = await supabase
       .from("people")
-      .update({ name: input.name, note: input.note ?? null, archived: input.archived ?? false })
+      .update({
+        name: input.name,
+        note: input.note ?? null,
+        archived: input.archived ?? false,
+        ...(inTree ? {} : { pot_id: resolved.pot.id }),
+      })
       .eq("id", input.id)
       .select()
       .single();
@@ -1440,8 +1625,28 @@ export async function deletePerson(token: string, personId: string) {
     .select("id, pot_id")
     .eq("id", personId)
     .maybeSingle();
-  if (!existing || !treeIds.includes(existing.pot_id)) {
+  if (!existing) {
     throw new Error("Person not found");
+  }
+
+  const inTree = treeIds.includes(existing.pot_id);
+  if (!inTree) {
+    const [{ count: entryCount }, { count: recurringCount }] = await Promise.all([
+      supabase
+        .from("entries")
+        .select("id", { count: "exact", head: true })
+        .in("pot_id", treeIds)
+        .eq("person_id", personId),
+      supabase
+        .from("recurring_entries")
+        .select("id", { count: "exact", head: true })
+        .in("pot_id", treeIds)
+        .eq("person_id", personId),
+    ]);
+    const isTaggedInTree = (entryCount ?? 0) > 0 || (recurringCount ?? 0) > 0;
+    if (!isTaggedInTree) {
+      throw new Error("Person not found");
+    }
   }
 
   const { error } = await supabase.from("people").delete().eq("id", personId);

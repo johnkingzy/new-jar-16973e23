@@ -33,3 +33,9 @@ dist-ssr
 
 # Supabase CLI scratch state (version checks, link metadata)
 supabase/.temp
+
+# Agent artifacts & local chat logs
+.agents/
+.claude/
+skills-lock.json
+codebuff-chat-*.md

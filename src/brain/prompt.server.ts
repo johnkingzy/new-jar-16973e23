@@ -1,15 +1,11 @@
 import { todayISO } from "@/lib/jar-format";
 import type { BrainContext } from "./access.server";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { brainVoice } from "./prompt";
+import { listPeopleRows } from "./tools.server";
 
 export async function buildSystemPrompt(ctx: BrainContext): Promise<string> {
   const parent = ctx.tree.find((p) => p.id === ctx.scope.parent_pot_id);
-  const { data: people } = await supabaseAdmin
-    .from("people")
-    .select("id, name, archived")
-    .in("pot_id", ctx.linkTreeIds)
-    .order("name");
+  const people = await listPeopleRows(ctx, { includeArchived: true });
 
   const descendants = ctx.tree.filter((p) => ctx.subtreeIds.has(p.id) && p.id !== ctx.scope.id);
   const children = descendants.filter((p) => p.parent_pot_id === ctx.scope.id);

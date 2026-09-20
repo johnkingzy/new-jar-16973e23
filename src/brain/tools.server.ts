@@ -45,15 +45,58 @@ async function loadSubtreeEntries(ctx: BrainContext, potId?: string | undefined)
   return (data ?? []) as Entry[];
 }
 
-async function listPeopleRows(ctx: BrainContext) {
-  const { data, error } = await supabaseAdmin
+export async function listPeopleRows(
+  ctx: BrainContext,
+  opts: { includeArchived?: boolean } = {},
+): Promise<Array<{ id: string; name: string; archived: boolean; pot_id: string }>> {
+  let query = supabaseAdmin
     .from("people")
     .select("id, name, archived, pot_id")
     .in("pot_id", ctx.linkTreeIds)
-    .eq("archived", false)
     .order("name");
+
+  if (!opts.includeArchived) {
+    query = query.eq("archived", false);
+  }
+
+  const { data, error } = await query;
   if (error) throw new Error("Couldn't load people.");
-  return data ?? [];
+
+  // Also include people who are tagged on entries or repeats in this tree even if their pot_id sits outside
+  const [{ data: entryPeople }, { data: recurringPeople }] = await Promise.all([
+    supabaseAdmin
+      .from("entries")
+      .select("people(id, name, archived, pot_id)")
+      .in("pot_id", ctx.linkTreeIds)
+      .not("person_id", "is", null),
+    supabaseAdmin
+      .from("recurring_entries")
+      .select("people(id, name, archived, pot_id)")
+      .in("pot_id", ctx.linkTreeIds)
+      .not("person_id", "is", null),
+  ]);
+
+  const byId = new Map((data ?? []).map((p) => [p.id, p]));
+  for (const row of [...(entryPeople ?? []), ...(recurringPeople ?? [])]) {
+    const raw = (row as { people?: unknown }).people;
+    const p = Array.isArray(raw) ? raw[0] : raw;
+    if (p && typeof p === "object" && typeof (p as Record<string, unknown>).id === "string") {
+      const rec = p as Record<string, unknown>;
+      const isArchived = Boolean(rec.archived);
+      if (!opts.includeArchived && isArchived) continue;
+      const person = {
+        id: rec.id as string,
+        name: rec.name as string,
+        archived: isArchived,
+        pot_id: (rec.pot_id as string) ?? "",
+      };
+      if (!byId.has(person.id)) {
+        byId.set(person.id, person);
+      }
+    }
+  }
+
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function resolveDate(input: {
