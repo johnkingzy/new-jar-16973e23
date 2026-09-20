@@ -29,6 +29,8 @@ describe("buildSystemPrompt", () => {
         link: {
           id: "link-1",
           pot_id: "pot-1",
+          token_hash: "hash-1",
+          label: null,
           role: "owner",
           allowed_person_ids: [],
           revoked: false,
@@ -38,9 +40,7 @@ describe("buildSystemPrompt", () => {
           name: "Main Household",
           currency: "USD",
           currency_symbol: "$",
-          owner_user_id: "user-1",
           parent_pot_id: null,
-          created_at: "2026-01-01",
         },
         ownerUserId: "user-1",
       },

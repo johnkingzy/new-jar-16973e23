@@ -16,6 +16,8 @@ function createMockContext(role: "owner" | "editor" | "scoped_editor" | "viewer"
       link: {
         id: "link-1",
         pot_id: "pot-1",
+        token_hash: "hash-1",
+        label: null,
         role,
         allowed_person_ids: ["person-1"],
         revoked: false,
@@ -25,9 +27,7 @@ function createMockContext(role: "owner" | "editor" | "scoped_editor" | "viewer"
         name: "Household",
         currency: "USD",
         currency_symbol: "$",
-        owner_user_id: "user-1",
         parent_pot_id: null,
-        created_at: "2026-01-01",
       },
       ownerUserId: "user-1",
     },

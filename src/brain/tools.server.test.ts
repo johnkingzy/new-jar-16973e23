@@ -10,6 +10,8 @@ function createMockContext(role: "owner" | "editor" | "scoped_editor" | "viewer"
       link: {
         id: "link-1",
         pot_id: "pot-1",
+        token_hash: "hash-1",
+        label: null,
         role,
         allowed_person_ids: ["person-1"],
         revoked: false,
@@ -19,9 +21,7 @@ function createMockContext(role: "owner" | "editor" | "scoped_editor" | "viewer"
         name: "Household",
         currency: "USD",
         currency_symbol: "$",
-        owner_user_id: "user-1",
         parent_pot_id: null,
-        created_at: "2026-01-01",
       },
       ownerUserId: "user-1",
     },
@@ -97,13 +97,14 @@ describe("tools.server - buildJarTools", () => {
     expect(tools.search_documents).toBeDefined();
 
     // Write tools must NOT exist for viewer
-    expect((tools as Record<string, unknown>).propose_entries).toBeUndefined();
-    expect((tools as Record<string, unknown>).propose_allocation).toBeUndefined();
-    expect((tools as Record<string, unknown>).propose_edit_entry).toBeUndefined();
-    expect((tools as Record<string, unknown>).propose_delete_entry).toBeUndefined();
-    expect((tools as Record<string, unknown>).propose_edit_repeat).toBeUndefined();
-    expect((tools as Record<string, unknown>).propose_create_repeat).toBeUndefined();
-    expect((tools as Record<string, unknown>).propose_cancel_repeat).toBeUndefined();
+    const anyTools = tools as Record<string, unknown>;
+    expect(anyTools["propose_entries"]).toBeUndefined();
+    expect(anyTools["propose_allocation"]).toBeUndefined();
+    expect(anyTools["propose_edit_entry"]).toBeUndefined();
+    expect(anyTools["propose_delete_entry"]).toBeUndefined();
+    expect(anyTools["propose_edit_repeat"]).toBeUndefined();
+    expect(anyTools["propose_create_repeat"]).toBeUndefined();
+    expect(anyTools["propose_cancel_repeat"]).toBeUndefined();
   });
 
   it("includes clear major units documentation in propose_entries schema", () => {

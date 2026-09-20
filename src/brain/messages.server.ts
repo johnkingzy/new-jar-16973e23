@@ -138,7 +138,7 @@ export async function loadRawThreadMessages(threadId: string) {
 export function isInterruptedTurn(message: UIMessage): boolean {
   if (message.role !== "assistant") return false;
   const textParts = message.parts.filter((p) => p.type === "text");
-  return textParts.length === 1 && textParts[0].text === "Interrupted.";
+  return textParts.length === 1 && textParts[0]?.text === "Interrupted.";
 }
 
 export function findAssistantAfter(

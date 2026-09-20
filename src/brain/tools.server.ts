@@ -37,7 +37,7 @@ async function subtreeBrainIds(ctx: BrainContext): Promise<string[]> {
 async function loadSubtreeEntries(
   ctx: BrainContext,
   potId?: string | undefined,
-  opts?: { date_from?: string; date_to?: string } | undefined,
+  opts?: { date_from?: string | undefined; date_to?: string | undefined } | undefined,
 ): Promise<Entry[]> {
   await applyDueRecurring(ctx.linkTreeIds);
   const scopeId = potId ?? ctx.scope.id;
@@ -88,18 +88,19 @@ export async function listPeopleRows(
   ]);
 
   const byId = new Map((data ?? []).map((p) => [p.id, p]));
+  type TaggedPerson = { id: string; name: string; archived?: boolean; pot_id?: string };
   for (const row of [...(entryPeople ?? []), ...(recurringPeople ?? [])]) {
     const raw = (row as { people?: unknown }).people;
     const p = Array.isArray(raw) ? raw[0] : raw;
-    if (p && typeof p === "object" && typeof (p as Record<string, unknown>).id === "string") {
-      const rec = p as Record<string, unknown>;
+    if (p && typeof p === "object" && typeof (p as Record<string, unknown>)["id"] === "string") {
+      const rec = p as TaggedPerson;
       const isArchived = Boolean(rec.archived);
       if (!opts.includeArchived && isArchived) continue;
       const person = {
-        id: rec.id as string,
-        name: rec.name as string,
+        id: rec.id,
+        name: rec.name,
         archived: isArchived,
-        pot_id: (rec.pot_id as string) ?? "",
+        pot_id: rec.pot_id ?? "",
       };
       if (!byId.has(person.id)) {
         byId.set(person.id, person);

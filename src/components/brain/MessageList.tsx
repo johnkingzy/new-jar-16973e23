@@ -362,6 +362,7 @@ export function BrainMessageList({
   onSkipChange,
   onFeedback,
   onSuggest,
+  onRetry,
   onStop,
 }: {
   messages: ChatMessage[];
@@ -425,7 +426,7 @@ export function BrainMessageList({
           </div>
         ) : null}
 
-        {messages.map((message) => {
+        {messages.map((message, index) => {
           if (message.role === "system") {
             const text = messageText(message);
             if (!text) return null;
