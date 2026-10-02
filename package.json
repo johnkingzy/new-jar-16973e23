@@ -7,6 +7,7 @@
     "antd:css": "node scripts/gen-antd-css.mjs",
     "predev": "npm run antd:css",
     "dev": "vite dev",
+    "dev:local": "node scripts/with-env.mjs vite dev --port 3010 --strictPort",
     "prebuild": "npm run antd:css",
     "build": "vite build",
     "build:dev": "vite build --mode development",

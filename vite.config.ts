@@ -12,4 +12,12 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // Local brain routes only accept localhost on port 3000. The Lovable sandbox
+  // still forces 8080 after this, so preview deploys are unchanged.
+  vite: {
+    server: {
+      port: 3000,
+      strictPort: true,
+    },
+  },
 });

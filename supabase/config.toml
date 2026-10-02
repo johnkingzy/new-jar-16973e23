@@ -14,7 +14,17 @@ project_id = "echlpuhfpsuwxumpfxpp"
 
 [auth]
 site_url = "http://127.0.0.1:3000"
-additional_redirect_urls = ["http://127.0.0.1:3000/auth/callback"]
+additional_redirect_urls = [
+  "http://127.0.0.1:3000/auth/callback",
+  "http://localhost:3000/auth/callback",
+  "http://127.0.0.1:3010/auth/callback",
+  "http://localhost:3010/auth/callback",
+]
+
+# Local inbucket would otherwise stop at two emails an hour. The sign-in
+# screen sends a code every time you ask, so testing needs more headroom.
+[auth.rate_limit]
+email_sent = 100
 
 [auth.email]
 enable_signup = true
