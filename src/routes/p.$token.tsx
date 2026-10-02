@@ -9,8 +9,8 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Button, Drawer, Result, Skeleton, Space, Tag } from "antd";
-import { ArrowLeft, Settings, Share2, Users } from "lucide-react";
+import { Button, Drawer, Result } from "antd";
+import { ArrowLeft } from "lucide-react";
 import { EntryForm } from "@/components/EntryForm";
 import { JarBrain } from "@/components/brain/JarBrain";
 import { DesktopRail, MoneyActionsProvider, MoneyPills, PhoneDock } from "@/components/JarDock";
@@ -149,8 +149,12 @@ function JarShell() {
 
   if (isLoading) {
     return (
-      <div className="jar-app mx-auto w-full max-w-3xl p-8">
-        <Skeleton active paragraph={{ rows: 8 }} />
+      <div className="jar-app">
+        <div className="jar-skel" aria-hidden>
+          <div className="jar-skel-blob" />
+          <div className="jar-skel-line" />
+          <div className="jar-skel-line short" />
+        </div>
       </div>
     );
   }
@@ -229,10 +233,8 @@ function JarShell() {
               </button>
             )}
             <div className="min-w-0 flex-1">
-              <div className="truncate font-display text-lg font-bold leading-tight">
-                {pot.name}
-              </div>
-              <div className="truncate text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
+              <div className="truncate text-[15px] font-medium leading-tight">{pot.name}</div>
+              <div className="truncate text-xs text-muted-foreground">
                 {scopeId ? `in ${rootPot.name}` : ROLE_LABEL[permission]}
                 {" · "}
                 {pot.currency}
@@ -255,8 +257,17 @@ function JarShell() {
           </header>
 
           <main className="jar-main">
+            {section && section.path !== "" && (
+              <header className="section-head">
+                <h1>{section.label}</h1>
+                <p>{section.blurb}</p>
+              </header>
+            )}
+
+            <Outlet />
+
             {!authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen && (
-              <div className="mb-4">
+              <div className="mt-8">
                 <SaveJarBanner
                   token={token}
                   role={permission}
@@ -266,7 +277,7 @@ function JarShell() {
             )}
 
             {canClaim && user?.email && !keepOpen && !claimDeclined && (
-              <div className="mb-4">
+              <div className="mt-8">
                 <ClaimJarPrompt
                   email={user.email}
                   role={permission}
@@ -279,18 +290,15 @@ function JarShell() {
                 />
               </div>
             )}
-
-            {section && section.path !== "" && (
-              <h1 className="font-display mb-5 mt-0 text-3xl font-bold tracking-tight">
-                {section.label}
-              </h1>
-            )}
-
-            <Outlet />
           </main>
         </div>
 
-        <PhoneDock active={activeSection} onGo={go} onMore={() => setMoreOpen(true)} />
+        <PhoneDock
+          sections={visibleSections}
+          active={activeSection}
+          onGo={go}
+          onMore={() => setMoreOpen(true)}
+        />
 
         <JarBrain
           token={token}
@@ -314,43 +322,32 @@ function JarShell() {
           height="auto"
           title={rootPot.name}
         >
-          <div className="space-y-1 pb-4">
+          <ul className="more-list">
             {visibleSections
               .filter((s) => !s.dock)
               .map((s) => (
-                <Button
-                  key={s.path}
-                  type="text"
-                  size="large"
-                  block
-                  className="justify-start"
-                  icon={
-                    s.path === "people" ? (
-                      <Users size={16} />
-                    ) : s.path === "share" ? (
-                      <Share2 size={16} />
-                    ) : (
-                      <Settings size={16} />
-                    )
-                  }
-                  onClick={() => go(s.path)}
-                >
-                  {s.label}
-                </Button>
+                <li key={s.path}>
+                  <button type="button" className="more-row" onClick={() => go(s.path)}>
+                    <span className="paper-row-name">{s.label}</span>
+                    <span className="paper-row-meta">{s.blurb}</span>
+                  </button>
+                </li>
               ))}
             {user && (
-              <Link to="/jars" className="block">
-                <Button type="text" size="large" block className="justify-start">
-                  Your jars
-                </Button>
-              </Link>
+              <li>
+                <Link to="/jars" className="more-row" onClick={() => setMoreOpen(false)}>
+                  <span className="paper-row-name">Your jars</span>
+                  <span className="paper-row-meta">Everything saved to this email.</span>
+                </Link>
+              </li>
             )}
-            <Link to="/" className="block">
-              <Button type="text" size="large" block className="justify-start">
-                New jar
-              </Button>
-            </Link>
-          </div>
+            <li>
+              <Link to="/" className="more-row" onClick={() => setMoreOpen(false)}>
+                <span className="paper-row-name">New jar</span>
+                <span className="paper-row-meta">Start another one.</span>
+              </Link>
+            </li>
+          </ul>
         </Drawer>
 
         <Drawer
@@ -361,14 +358,14 @@ function JarShell() {
           placement="bottom"
           height="auto"
           title={
-            <Space>
+            <span className="entry-drawer-title">
               {entryDrawer?.dir === "out" ? "Take out" : "Drop in"}
-              <Tag color={entryDrawer?.dir === "out" ? "red" : "green"}>
+              <span className="entry-drawer-where">
                 {entryDrawer?.intoPotId
                   ? (data.children.find((c) => c.id === entryDrawer.intoPotId)?.name ?? pot.name)
                   : pot.name}
-              </Tag>
-            </Space>
+              </span>
+            </span>
           }
         >
           <div className="mx-auto w-full max-w-md pb-2">
@@ -377,7 +374,7 @@ function JarShell() {
                 key={`${entryDrawer.dir}:${entryDrawer.intoPotId ?? "here"}`}
                 people={people}
                 currencySymbol={pot.currency_symbol}
-                submitLabel={entryDrawer.dir === "out" ? "Take out" : "Add to jar"}
+                submitLabel={entryDrawer.dir === "out" ? "Take out" : "Drop in"}
                 defaultDirection={entryDrawer.dir}
                 lockDirection
                 allowRecurring

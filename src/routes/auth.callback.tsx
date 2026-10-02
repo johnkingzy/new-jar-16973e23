@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/auth/callback")({
   head: () => ({
-    meta: [{ title: "Signing you in — Money Jar" }, { name: "robots", content: "noindex" }],
+    meta: [{ title: "Signing you in" }, { name: "robots", content: "noindex" }],
   }),
   component: AuthCallbackPage,
 });

@@ -1,31 +1,13 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
-import {
-  Button,
-  DatePicker,
-  Empty,
-  Input,
-  Segmented,
-  Select,
-  Space,
-  Table,
-  Tooltip,
-  Typography,
-} from "antd";
-import { Pencil, Repeat, Trash2 } from "lucide-react";
+import { DatePicker, Input, Segmented, Select } from "antd";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntryEditModal } from "@/components/EntryEditModal";
-import { EntryRow, NoteExcerpt } from "@/components/EntryRow";
+import { EntryRow } from "@/components/EntryRow";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
-import {
-  formatCurrency,
-  formatFullDay,
-  formatHeadingDay,
-  settledEntries,
-  type EntryRecord,
-} from "@/lib/jar-format";
+import { formatHeadingDay, settledEntries, type EntryRecord } from "@/lib/jar-format";
 
 export const Route = createFileRoute("/p/$token/activity")({
   component: ActivityPage,
@@ -78,195 +60,97 @@ function ActivityPage() {
 
   if (!data) return null;
 
-  const personName = (id: string | null) => data.people.find((p) => p.id === id)?.name;
-
   return (
-    <div className="space-y-4">
+    <div>
       {settled.length > 0 && (
-        <div>
-          <button type="button" className="tape-narrow" onClick={() => setNarrow((n) => !n)}>
-            {narrow ? "Hide filters" : "Narrow this tape"}
-          </button>
-          {narrow && (
-            <div className="activity-filters mt-3">
-              <Input.Search
-                allowClear
-                placeholder="Search notes"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <Select
-                value={personId}
-                onChange={setPersonId}
-                options={[
-                  { value: "all", label: "Everyone" },
-                  ...data.people.map((p) => ({ value: p.id, label: p.name })),
-                ]}
-              />
-              <Segmented
-                block
-                value={direction}
-                onChange={(value) => setDirection(value as "all" | "in" | "out")}
-                options={[
-                  { label: "All", value: "all" },
-                  { label: "In", value: "in" },
-                  { label: "Out", value: "out" },
-                ]}
-              />
-              <DatePicker
-                value={from}
-                onChange={(next) => setFrom(next)}
-                placeholder="From"
-                allowClear
-                inputReadOnly
-                style={{ width: "100%" }}
-              />
-              <DatePicker
-                value={to}
-                onChange={(next) => setTo(next)}
-                placeholder="To"
-                allowClear
-                inputReadOnly
-                style={{ width: "100%" }}
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {filtered.length === 0 ? (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={
-            settled.length === 0
-              ? "No entries yet. Add the first one with Money In or Money Out."
-              : "Nothing matches those filters."
-          }
-        />
-      ) : (
         <>
-          <div className="activity-table">
-            <Table<EntryRecord>
-              rowKey="id"
-              dataSource={filtered}
-              pagination={filtered.length > 20 ? { pageSize: 20 } : false}
-              size="middle"
-              scroll={{ x: 560 }}
-              columns={[
-                {
-                  title: "Date",
-                  dataIndex: "entry_date",
-                  width: 178,
-                  render: (value: string) => formatFullDay(value),
-                },
-                {
-                  title: "Who",
-                  render: (_: unknown, entry: EntryRecord) =>
-                    personName(entry.person_id) ??
-                    (entry.transfer_pot_id ? "Between jars" : "Unknown"),
-                },
-                {
-                  title: "Note",
-                  dataIndex: "note",
-                  render: (value: string | null, entry: EntryRecord) => (
-                    <div>
-                      {entry.recurring_entry_id && (
-                        <Tooltip title="Added by a repeat">
-                          <Repeat size={12} style={{ opacity: 0.6 }} />
-                        </Tooltip>
-                      )}
-                      {value?.trim() ? <NoteExcerpt note={value.trim()} /> : null}
-                    </div>
-                  ),
-                },
-                {
-                  title: "Amount",
-                  dataIndex: "amount",
-                  align: "right",
-                  width: 140,
-                  render: (amount: number, entry: EntryRecord) => {
-                    const isIn = entry.direction === "in";
-                    return (
-                      <span
-                        className="number-tabular font-bold"
-                        style={{
-                          color: isIn ? "var(--color-money-in)" : "var(--color-money-out)",
-                        }}
-                      >
-                        {isIn ? "+" : "−"}
-                        {formatCurrency(data.pot.currency_symbol, amount)}
-                      </span>
-                    );
-                  },
-                },
-                ...(canEdit
-                  ? [
-                      {
-                        title: "",
-                        width: 88,
-                        render: (_: unknown, entry: EntryRecord) => (
-                          <Space size={0}>
-                            {!entry.transfer_pot_id && (
-                              <Button
-                                type="text"
-                                shape="circle"
-                                size="small"
-                                aria-label="Edit entry"
-                                onClick={() => setEditing(entry)}
-                                icon={<Pencil size={14} />}
-                              />
-                            )}
-                            <Button
-                              type="text"
-                              shape="circle"
-                              size="small"
-                              danger
-                              aria-label="Remove entry"
-                              onClick={() => setDeleting(entry)}
-                              icon={<Trash2 size={14} />}
-                            />
-                          </Space>
-                        ),
-                      },
-                    ]
-                  : []),
+          <div className="activity-tools">
+            <Segmented
+              value={direction}
+              onChange={(value) => setDirection(value as "all" | "in" | "out")}
+              options={[
+                { label: "All", value: "all" },
+                { label: "In", value: "in" },
+                { label: "Out", value: "out" },
               ]}
             />
+            <button
+              type="button"
+              className="tape-narrow activity-dates-toggle"
+              onClick={() => setNarrow((n) => !n)}
+            >
+              {narrow ? "Hide dates" : "Dates"}
+            </button>
           </div>
-
-          <div className="activity-list">
-            {groups.map((group) => (
-              <section key={group.date} className="mb-4">
-                <Typography.Text
-                  type="secondary"
-                  className="mb-2 block text-xs font-bold uppercase tracking-widest"
-                >
-                  {formatHeadingDay(group.date)}
-                </Typography.Text>
-                <div className="space-y-2">
-                  {group.items.map((entry) => (
-                    <EntryRow
-                      key={entry.id}
-                      entry={entry}
-                      people={data.people}
-                      currencySymbol={data.pot.currency_symbol}
-                      canEdit={canEdit}
-                      onEdit={() => setEditing(entry)}
-                      onDelete={() => setDeleting(entry)}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
+          <div
+            className={
+              narrow ? "activity-extra activity-filters is-open" : "activity-extra activity-filters"
+            }
+          >
+            <Input.Search
+              allowClear
+              placeholder="Search notes"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <Select
+              value={personId}
+              onChange={setPersonId}
+              options={[
+                { value: "all", label: "Everyone" },
+                ...data.people.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+            />
+            <DatePicker
+              value={from}
+              onChange={(next) => setFrom(next)}
+              placeholder="From"
+              allowClear
+              inputReadOnly
+            />
+            <DatePicker
+              value={to}
+              onChange={(next) => setTo(next)}
+              placeholder="To"
+              allowClear
+              inputReadOnly
+            />
           </div>
         </>
       )}
 
+      {filtered.length === 0 ? (
+        settled.length === 0 ? (
+          <p className="jar-empty">No entries yet. Drop something in, or take something out.</p>
+        ) : (
+          <p className="jar-empty">Nothing matches those filters.</p>
+        )
+      ) : (
+        <div className="activity-list">
+          {groups.map((group) => (
+            <section key={group.date}>
+              <h2 className="activity-day">{formatHeadingDay(group.date)}</h2>
+              {group.items.map((entry) => (
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  people={data.people}
+                  currencySymbol={data.pot.currency_symbol}
+                  canEdit={canEdit}
+                  onEdit={() => setEditing(entry)}
+                  onDelete={() => setDeleting(entry)}
+                />
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
+
       {data.children.length > 0 && filtered.length > 0 && (
-        <Typography.Text type="secondary" className="block text-xs">
-          This jar's own entries. Anything in a sub-jar shows up inside that jar; it still counts
+        <p className="jar-empty mt-4">
+          This jar's own entries. Anything in a sub-jar shows up inside that jar. It still counts
           towards the totals.
-        </Typography.Text>
+        </p>
       )}
 
       <EntryEditModal

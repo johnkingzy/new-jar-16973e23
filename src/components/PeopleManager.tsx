@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, Empty, Form, Input, Typography } from "antd";
+import { Button, Form, Input } from "antd";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { PersonDraft } from "@/lib/jar-types";
@@ -37,94 +37,76 @@ export function PeopleManager({
   };
 
   return (
-    <div className="form-stack">
-      <Card size="small">
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          onFinish={(values) => {
-            const name = values.name.trim();
-            if (!name) return;
-            onSave({
-              ...(editing ? { id: editing.id } : {}),
-              name,
-              note: values.note?.trim() || undefined,
-            });
-            form.resetFields();
-            setEditing(null);
-          }}
-        >
-          <Form.Item name="name" label="Name" rules={[{ required: true, message: "A name" }]}>
-            <Input size="large" placeholder="Name" />
-          </Form.Item>
-          <Form.Item name="note" label="Note (optional)" className="!mb-0">
-            <Input size="large" placeholder="Optional" />
-          </Form.Item>
-        </Form>
-      </Card>
-      <div className="flex gap-2">
-        {editing && (
-          <Button size="large" onClick={cancelEdit} block>
-            Cancel
+    <div className="people-page">
+      <Form
+        form={form}
+        layout="vertical"
+        requiredMark={false}
+        onFinish={(values) => {
+          const name = values.name.trim();
+          if (!name) return;
+          onSave({
+            ...(editing ? { id: editing.id } : {}),
+            name,
+            note: values.note?.trim() || undefined,
+          });
+          form.resetFields();
+          setEditing(null);
+        }}
+      >
+        <Form.Item name="name" label="Name" rules={[{ required: true, message: "A name" }]}>
+          <Input size="large" autoFocus placeholder="Sam" />
+        </Form.Item>
+        <Form.Item name="note" label="Note, if you need one" className="!mb-3">
+          <Input size="large" placeholder="Pays the cleaner" />
+        </Form.Item>
+        <div className="flex gap-2">
+          {editing && (
+            <Button size="large" onClick={cancelEdit}>
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="primary"
+            size="large"
+            loading={saving}
+            icon={editing ? <Pencil size={16} /> : <Plus size={16} />}
+            onClick={() => form.submit()}
+          >
+            {editing ? "Save changes" : "Add person"}
           </Button>
-        )}
-        <Button
-          type="primary"
-          size="large"
-          block
-          loading={saving}
-          icon={editing ? <Pencil size={16} /> : <Plus size={16} />}
-          onClick={() => form.submit()}
-        >
-          {editing ? "Save changes" : "Add person"}
-        </Button>
-      </div>
+        </div>
+      </Form>
 
       {live.length === 0 ? (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="People you add here show up on entries as who money is for, or who it came from."
-        />
+        <p className="jar-empty mt-8">Nobody yet. Add the person this jar is for.</p>
       ) : (
-        <div className="space-y-2">
+        <ul className="paper-list">
           {live.map((p) => (
-            <div
-              key={p.id}
-              className="flex min-w-0 items-center gap-3 rounded-2xl px-4 py-3"
-              style={{ background: "var(--color-card)" }}
-            >
+            <li key={p.id} className="people-row">
               <span className="person-coin" aria-hidden>
                 {personInitials(p.name)}
               </span>
               <div className="min-w-0 flex-1">
-                <Typography.Text strong className="jar-row-title">
-                  {p.name}
-                </Typography.Text>
-                {p.note && (
-                  <Typography.Text type="secondary" className="text-xs">
-                    {p.note}
-                  </Typography.Text>
-                )}
+                <div className="paper-row-name">{p.name}</div>
+                {p.note && <div className="paper-row-meta">{p.note}</div>}
               </div>
               <Button
                 type="text"
-                shape="circle"
                 aria-label={`Edit ${p.name}`}
                 onClick={() => startEdit(p)}
                 icon={<Pencil size={16} />}
               />
               <Button
                 type="text"
-                shape="circle"
                 danger
                 aria-label={`Remove ${p.name}`}
                 onClick={() => setRemoving(p)}
                 icon={<Trash2 size={16} />}
               />
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       <ConfirmDialog

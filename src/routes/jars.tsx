@@ -2,8 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Button, Card, Empty, Result, Space, Spin, Tag, Typography } from "antd";
-import { ArrowRight, Plus, RefreshCw } from "lucide-react";
+import { Button, Result, Spin } from "antd";
+import { Plus, RefreshCw } from "lucide-react";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ClaimPendingJarPrompt } from "@/components/ClaimJarPrompt";
@@ -22,10 +22,7 @@ import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 
 export const Route = createFileRoute("/jars")({
   head: () => ({
-    meta: [
-      { title: "Your jars — Money Jar" },
-      { name: "description", content: "Jars saved to your email." },
-    ],
+    meta: [{ title: "Your jars" }, { name: "description", content: "Jars saved to your email." }],
   }),
   component: JarsPage,
 });
@@ -125,43 +122,39 @@ function JarsPage() {
 
   return (
     <div className="jar-app">
-      <div className="mx-auto max-w-md px-5 py-8 sm:py-12">
+      <div className="paper-page">
         <div className="mb-8 flex items-start justify-between gap-3">
           <div>
-            <Link to="/" className="text-sm font-bold text-muted-foreground">
+            <Link to="/" className="text-sm text-muted-foreground underline underline-offset-4">
               Home
             </Link>
-            <h1 className="font-display mt-3 mb-1 text-4xl font-bold tracking-tight">Your jars</h1>
-            {email && (
-              <Typography.Paragraph type="secondary" className="mb-0">
-                Saved to {email}
-              </Typography.Paragraph>
-            )}
+            <h1 className="font-display mt-3 mb-1 text-4xl font-medium tracking-tight">
+              Your jars
+            </h1>
+            {email && <p className="mb-0 text-sm text-muted-foreground">Saved to {email}</p>}
           </div>
           <ThemeToggle />
         </div>
 
         {loading ? (
-          <Card className="py-8 text-center mb-2">
-            <Spin />
-            <Typography.Paragraph type="secondary" className="mt-3 mb-0">
-              One moment...
-            </Typography.Paragraph>
-          </Card>
+          <div className="jar-skel" aria-hidden>
+            <div className="jar-skel-line" />
+            <div className="jar-skel-line short" />
+          </div>
         ) : !user ? (
-          <Card>
-            <Typography.Paragraph type="secondary">
+          <div>
+            <p className="mb-4 text-sm text-muted-foreground">
               Enter the email you saved them to. This browser stays signed in until you sign out.
-            </Typography.Paragraph>
+            </p>
             <EmailCodeGate
               sendLabel="Email me a sign-in link"
               onVerified={() => {
                 queryClient.invalidateQueries({ queryKey: ["my-jars"] });
               }}
             />
-          </Card>
+          </div>
         ) : (
-          <div className="space-y-4">
+          <div>
             {pendingJar && (
               <ClaimPendingJarPrompt
                 name={pendingJar.name}
@@ -173,12 +166,10 @@ function JarsPage() {
             )}
 
             {isLoading ? (
-              <Card className="py-8 text-center mb-2">
+              <div className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
                 <Spin />
-                <Typography.Paragraph type="secondary" className="mt-3 mb-0">
-                  Loading your jars...
-                </Typography.Paragraph>
-              </Card>
+                Loading your jars
+              </div>
             ) : error && !jars ? (
               <Result
                 status="warning"
@@ -197,45 +188,40 @@ function JarsPage() {
                 }
               />
             ) : jars && jars.length > 0 ? (
-              <Space direction="vertical" size="middle" className="w-full">
+              <ul className="paper-list">
                 {jars.map((jar) => (
-                  <Link key={jar.id} to="/p/$token" params={{ token: jar.token }} className="block">
-                    <Card size="small" hoverable>
-                      <div className="flex items-center gap-3">
-                        <MiniJar name="" amount="" fill={62} bare />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Typography.Text strong className="jar-row-title">
-                              {jar.name}
-                            </Typography.Text>
-                            {jar.role !== "owner" && (
-                              <Tag className="m-0">{ROLE_LABEL[jar.role]}</Tag>
-                            )}
-                          </div>
-                          <Typography.Text type="secondary" className="text-xs">
-                            {jar.currency} · {formatCreated(jar.created_at)}
-                          </Typography.Text>
+                  <li key={jar.id}>
+                    <Link className="paper-row" to="/p/$token" params={{ token: jar.token }}>
+                      <MiniJar name="" amount="" fill={62} bare />
+                      <div className="min-w-0">
+                        <div className="paper-row-name">{jar.name}</div>
+                        <div className="paper-row-meta">
+                          {jar.role !== "owner" ? `${ROLE_LABEL[jar.role]} · ` : ""}
+                          {jar.currency}
+                          {formatCreated(jar.created_at)
+                            ? ` · ${formatCreated(jar.created_at)}`
+                            : ""}
                         </div>
-                        <ArrowRight size={16} style={{ opacity: 0.5 }} />
                       </div>
-                    </Card>
-                  </Link>
+                      <span className="paper-row-open">Open</span>
+                    </Link>
+                  </li>
                 ))}
-              </Space>
+              </ul>
             ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="Nothing saved to this email yet. Make a jar below, or open an existing jar link while you're signed in and we'll offer to add it here."
-              />
+              <p className="jar-empty mt-8">
+                Nothing saved to this email yet. Make a jar, or open an existing jar link while
+                you're signed in.
+              </p>
             )}
 
-            <Link to="/" className="block">
+            <Link to="/" className="mt-6 block">
               <Button type="primary" size="large" block icon={<Plus size={18} />}>
                 New jar
               </Button>
             </Link>
 
-            <Button type="text" block onClick={() => void forget()}>
+            <Button type="text" block className="mt-2" onClick={() => void forget()}>
               Sign out of this browser
             </Button>
           </div>

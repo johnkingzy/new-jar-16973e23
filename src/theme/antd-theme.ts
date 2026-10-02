@@ -17,35 +17,41 @@ import type { ThemeConfig } from "antd";
 
 export type ThemeMode = "light" | "dark";
 
-/** Cool off-white and near-black type, with the mid-blue CTA as primary. */
+/**
+ * Warm paper and ink. Ordinary buttons are ink. Money in and money out keep
+ * their own colours, and those are the only accents. Hex because antd derives
+ * its palettes from these values. Keep them in step with src/styles.css.
+ */
 const LIGHT = {
-  bgLayout: "#f5f7f9",
-  bgContainer: "#ffffff",
-  bgElevated: "#ffffff",
-  text: "#1e2228",
-  textSecondary: "#5d646f",
-  primary: "#336cfa",
-  moneyIn: "#009267",
-  moneyOut: "#c74d38",
-  warning: "#c79e41",
-  error: "#cc272e",
-  border: "rgba(30, 34, 40, 0.12)",
-  borderSecondary: "rgba(30, 34, 40, 0.08)",
+  bgLayout: "#f4efe6",
+  bgContainer: "#fbf8f3",
+  bgElevated: "#fbf8f3",
+  text: "#1c1915",
+  textSecondary: "#6b645c",
+  primary: "#1c1915",
+  onPrimary: "#fbf8f3",
+  moneyIn: "#0e7a56",
+  moneyOut: "#b54832",
+  warning: "#8a6112",
+  error: "#b54832",
+  border: "rgba(28, 25, 21, 0.12)",
+  borderSecondary: "rgba(28, 25, 21, 0.08)",
 } as const;
 
 const DARK = {
-  bgLayout: "#0c121a",
-  bgContainer: "#18202b",
-  bgElevated: "#141b26",
-  text: "#f3f5f9",
-  textSecondary: "#aab2be",
-  primary: "#336cfa",
-  moneyIn: "#60e7b4",
-  moneyOut: "#ff866e",
-  warning: "#f5cc58",
-  error: "#f75d59",
-  border: "rgba(255, 255, 255, 0.14)",
-  borderSecondary: "rgba(255, 255, 255, 0.08)",
+  bgLayout: "#141210",
+  bgContainer: "#1c1916",
+  bgElevated: "#24201c",
+  text: "#f3efe6",
+  textSecondary: "#b7aea4",
+  primary: "#f3efe6",
+  onPrimary: "#141210",
+  moneyIn: "#7ddec0",
+  moneyOut: "#ff9a86",
+  warning: "#e6c36a",
+  error: "#ff9a86",
+  border: "rgba(243, 239, 230, 0.14)",
+  borderSecondary: "rgba(243, 239, 230, 0.08)",
 } as const;
 
 /**
@@ -76,6 +82,8 @@ function baseTheme(mode: ThemeMode): ThemeConfig {
       colorError: c.error,
       colorWarning: c.warning,
       colorInfo: c.primary,
+      colorLink: c.text,
+      colorTextLightSolid: c.onPrimary,
 
       colorBgLayout: c.bgLayout,
       colorBgContainer: c.bgContainer,
@@ -90,20 +98,17 @@ function baseTheme(mode: ThemeMode): ThemeConfig {
       // Generous by antd's standards. This is a phone-first app where the main
       // actions are money in and money out, and 32px controls are a miss.
       controlHeight: 44,
-      borderRadius: 14,
-      borderRadiusLG: 20,
+      borderRadius: 12,
+      borderRadiusLG: 16,
       borderRadiusSM: 10,
       wireframe: false,
     },
     components: {
-      // Pills, matching the existing btn-jar look: radius at half the control
-      // height rather than an arbitrary large number, so multi-line buttons don't
-      // turn into lozenges.
-      Button: { borderRadius: 22, borderRadiusLG: 26, borderRadiusSM: 16 },
-      Card: { borderRadiusLG: 28 },
-      Modal: { borderRadiusLG: 28 },
-      Drawer: {},
-      Segmented: { borderRadius: 999 },
+      Button: { borderRadius: 12, borderRadiusLG: 12, borderRadiusSM: 10 },
+      Card: { borderRadiusLG: 16 },
+      Modal: { borderRadiusLG: 16 },
+      Drawer: { borderRadiusLG: 16 },
+      Segmented: { borderRadius: 10 },
       Tabs: {},
     },
   };

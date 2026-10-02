@@ -1,7 +1,19 @@
 import type { ReactNode } from "react";
-import { Clock, Ellipsis, FolderTree, Gauge, Minus, Plus, Rows3 } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import {
+  Clock,
+  Ellipsis,
+  FolderTree,
+  Gauge,
+  Minus,
+  Plus,
+  Rows3,
+  Settings,
+  Share2,
+  Users,
+} from "lucide-react";
 import { MoneyActionsContext, type MoneyActions } from "@/lib/jar-actions";
-import { JAR_SECTIONS, type JarSection } from "@/lib/jar-nav";
+import type { JarSection } from "@/lib/jar-nav";
 
 export function MoneyActionsProvider({
   value,
@@ -16,8 +28,11 @@ export function MoneyActionsProvider({
 const ICONS: Record<string, React.ReactNode> = {
   "": <Gauge size={18} strokeWidth={2.2} />,
   activity: <Rows3 size={18} strokeWidth={2.2} />,
+  people: <Users size={18} strokeWidth={2.2} />,
   upcoming: <Clock size={18} strokeWidth={2.2} />,
   jars: <FolderTree size={18} strokeWidth={2.2} />,
+  share: <Share2 size={18} strokeWidth={2.2} />,
+  settings: <Settings size={18} strokeWidth={2.2} />,
 };
 
 export function MoneyPills({
@@ -83,8 +98,11 @@ export function DesktopRail({
 }) {
   return (
     <nav className="dock-rail" aria-label="Jar">
-      <button type="button" className="dock-item mb-2" onClick={onHome}>
-        <span className="text-2xl leading-none">🏺</span>
+      <button type="button" className="dock-brand" onClick={onHome}>
+        <span className="jars-switch-glyph" aria-hidden>
+          <i />
+          <i />
+        </span>
         Jars
       </button>
       {sections.map((s) => (
@@ -104,19 +122,26 @@ export function DesktopRail({
 }
 
 export function PhoneDock({
+  sections,
   active,
   onGo,
   onMore,
 }: {
+  sections: JarSection[];
   active: string;
   onGo: (path: string) => void;
   onMore: () => void;
 }) {
-  const docked = JAR_SECTIONS.filter((s) => s.dock);
+  const docked = sections.filter((s) => s.dock);
   const moreActive = !docked.some((s) => s.path === active);
+  const reduceMotion = useReducedMotion();
 
   return (
-    <nav className="tab-dock" aria-label="Jar">
+    <nav
+      className="tab-dock"
+      aria-label="Jar"
+      style={{ gridTemplateColumns: `repeat(${docked.length + 1}, minmax(0, 1fr))` }}
+    >
       {docked.map((s) => (
         <button
           key={s.path}
@@ -127,11 +152,31 @@ export function PhoneDock({
         >
           {ICONS[s.path]}
           {s.label}
+          {active === s.path &&
+            (reduceMotion ? (
+              <span className="dock-underline" />
+            ) : (
+              <motion.span
+                className="dock-underline"
+                layoutId="dock-underline"
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              />
+            ))}
         </button>
       ))}
       <button type="button" className="dock-item" data-active={moreActive} onClick={onMore}>
         <Ellipsis size={18} strokeWidth={2.2} />
         More
+        {moreActive &&
+          (reduceMotion ? (
+            <span className="dock-underline" />
+          ) : (
+            <motion.span
+              className="dock-underline"
+              layoutId="dock-underline"
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            />
+          ))}
       </button>
     </nav>
   );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Tag, Tooltip, Typography } from "antd";
-import { Minus, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
+import { Pencil, Repeat, Trash2 } from "lucide-react";
 import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type EntryRecord } from "@/lib/jar-format";
 import type { Person } from "@/lib/pot-types";
@@ -51,15 +51,7 @@ export function EntryRow({
   return (
     <div className="jar-row">
       <div className="jar-row-main">
-        <span
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-          style={{
-            background: isIn ? "var(--color-money-in)" : "var(--color-money-out)",
-            color: isIn ? "var(--color-money-in-foreground)" : "var(--color-money-out-foreground)",
-          }}
-        >
-          {isIn ? <Plus size={16} /> : <Minus size={16} />}
-        </span>
+        <span className="jar-tick" data-dir={isIn ? "in" : "out"} aria-hidden />
         <div className="jar-row-body">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="jar-row-title">
@@ -81,7 +73,7 @@ export function EntryRow({
       <div className="jar-row-side">
         <span
           className="number-tabular whitespace-nowrap font-bold"
-          style={{ color: isIn ? "var(--color-money-in)" : "var(--color-money-out)" }}
+          style={{ color: isIn ? "var(--color-foreground)" : "var(--color-money-out)" }}
         >
           {isIn ? "+" : "−"}
           {formatCurrency(currencySymbol, entry.amount)}

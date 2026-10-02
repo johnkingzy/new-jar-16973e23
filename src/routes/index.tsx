@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState } from "react";
-import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
+import { useState } from "react";
 import { Button, Form, Input, Select } from "antd";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -10,70 +9,28 @@ import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
 import { CURRENCIES } from "@/lib/currencies";
 
-type Life = {
-  name: string;
-  amount: string;
-  balance: number;
-  status: "funded" | "low" | "owe";
-  headline: string;
-  beat: string;
-  whisper: string;
-  slipWho: string;
-  slipAmount: string;
-  photo: string;
-  alt: string;
-};
-
-const LIVES: Life[] = [
-  {
-    name: "July trip",
-    amount: "$1,240",
-    balance: 124000,
-    status: "funded",
-    headline: "$260 short of the flights.",
-    beat: "You dropped two hundred in on Sunday. They can see it on the glass.",
-    whisper: "On track · $260 to go",
-    slipWho: "You · deposit",
-    slipAmount: "+$200.00",
-    photo: "/landing/trip.jpg",
-    alt: "An open suitcase on a bed, with a glass jar of coins on the dresser.",
-  },
+const STORIES = [
   {
     name: "The cleaner",
+    line: "Friday. Sam takes forty-five.",
+    detail: "You don't text about it. It's on the glass.",
     amount: "$90",
-    balance: 9000,
-    status: "low",
-    headline: "Friday. Sam takes forty-five.",
-    beat: "You don't text about it. It's on the glass.",
-    whisper: "Next out Friday · Sam",
-    slipWho: "Sam · cleaner",
-    slipAmount: "−$45.00",
     photo: "/landing/cleaner.jpg",
     alt: "A kitchen counter after cleaning, keys and a glass jar of coins by the sink.",
   },
   {
     name: "Weekend",
-    amount: "$0",
-    balance: 0,
-    status: "funded",
-    headline: "Maya covered Friday.",
-    beat: "The jar went even. Nobody has to keep the score.",
-    whisper: "Even.",
-    slipWho: "Maya · Friday dinner",
-    slipAmount: "−$62.00",
+    line: "Maya covered Friday.",
+    detail: "The jar went even. Nobody has to keep the score.",
+    amount: "Even",
     photo: "/landing/dinner.jpg",
     alt: "A restaurant table after dinner, a glass jar of coins between two plates.",
   },
   {
     name: "Eating out",
+    line: "Eighty-two left, and it's the 11th.",
+    detail: "Tacos last night. The month still has a bottom you can see.",
     amount: "$82",
-    balance: 8200,
-    status: "low",
-    headline: "Eighty-two left, and it's the 11th.",
-    beat: "Tacos last night. The month still has a bottom you can see.",
-    whisper: "$82 left this month",
-    slipWho: "You · tacos",
-    slipAmount: "−$18.00",
     photo: "/landing/eating.jpg",
     alt: "Weeknight takeout on a small table next to a glass jar of coins.",
   },
@@ -106,7 +63,6 @@ function HomePage() {
   const createPotFn = useServerFn(createPot);
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
-  const [namingAt, setNamingAt] = useState<"hero" | "close" | null>(null);
   const [signIn, setSignIn] = useState(false);
 
   const handleCreate = async (values: { name: string; currency: string }) => {
@@ -132,48 +88,6 @@ function HomePage() {
     }
   };
 
-  const startNaming = (where: "hero" | "close") => {
-    setNamingAt(where);
-    window.requestAnimationFrame(() => {
-      const id = where === "close" ? "open-close" : "open";
-      document.getElementById(id)?.scrollIntoView({ block: "end" });
-      document.querySelector<HTMLInputElement>(`#${id} input`)?.focus();
-    });
-  };
-
-  const nameForm = (id: string) => (
-    <div className="landing-hero-form" id={id}>
-      <Form
-        form={form}
-        layout="vertical"
-        requiredMark={false}
-        initialValues={{ name: "", currency: "USD" }}
-        onFinish={(values) => void handleCreate(values)}
-      >
-        <Form.Item
-          name="name"
-          rules={[{ required: true, message: "What's it for?" }]}
-          className="!mb-2"
-        >
-          <Input size="large" placeholder="Rent, the cleaner, July" />
-        </Form.Item>
-        <Form.Item name="currency" className="!mb-3">
-          <Select
-            size="large"
-            options={CURRENCIES.map((c) => ({
-              label: `${c.code}  ${c.symbol}`,
-              value: c.code,
-            }))}
-          />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-          Name a jar
-        </Button>
-      </Form>
-      <p className="landing-note">No password. Copy the link to get back in.</p>
-    </div>
-  );
-
   return (
     <div className="landing">
       <header className="landing-bar">
@@ -184,63 +98,75 @@ function HomePage() {
               Your jars
             </Link>
           )}
-          <button type="button" className="landing-bar-link" onClick={() => startNaming("hero")}>
-            Name a jar
-          </button>
           <ThemeToggle />
         </div>
       </header>
 
-      <section className="landing-hero">
-        <div className="landing-hero-media">
-          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table." />
-        </div>
-        <div className="landing-hero-copy">
+      <section className="landing-open">
+        <div className="landing-open-copy">
           <h1 className="landing-title">
             A jar for money
             <br />
             you share.
           </h1>
           <p className="landing-lede">
-            You both know there's money. Neither of you can point at it.
+            You both know there's money. Neither of you can point at it. Name the jar. Send the
+            link. They see the same glass.
           </p>
-          {namingAt === "hero" ? (
-            nameForm("open")
-          ) : (
-            <button type="button" className="landing-cta" onClick={() => startNaming("hero")}>
-              Name a jar
-            </button>
-          )}
+          <div className="landing-hero-form" id="open">
+            <Form
+              form={form}
+              layout="vertical"
+              requiredMark={false}
+              initialValues={{ name: "", currency: "USD" }}
+              onFinish={(values) => void handleCreate(values)}
+            >
+              <Form.Item
+                name="name"
+                label="What's it for?"
+                rules={[{ required: true, message: "What's it for?" }]}
+                className="!mb-2"
+              >
+                <Input size="large" autoFocus placeholder="The cleaner, rent, July" />
+              </Form.Item>
+              <Form.Item name="currency" label="Currency" className="!mb-3">
+                <Select
+                  size="large"
+                  options={CURRENCIES.map((c) => ({
+                    label: `${c.code}  ${c.symbol}`,
+                    value: c.code,
+                  }))}
+                />
+              </Form.Item>
+              <Button type="primary" htmlType="submit" size="large" block loading={creating}>
+                Open the jar
+              </Button>
+            </Form>
+            <p className="landing-note">No password. Copy the link to get back in.</p>
+          </div>
+        </div>
+        <div className="landing-open-photo">
+          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table." />
         </div>
       </section>
 
-      <div className="landing-stack">
-        {LIVES.map((item, i) => (
-          <NightPanel key={item.name} life={item} place={i} />
-        ))}
-      </div>
-
-      <section className="landing-close">
-        <div className="landing-close-still">
-          <img src="/landing/empty.jpg" alt="An empty glass jar on a kitchen table." />
-        </div>
-        <div className="landing-close-copy">
-          <h2 className="landing-h2">Name yours.</h2>
-          <p className="landing-close-lede">
-            Drop money in or take it out, then send the link. They see what you see.
-          </p>
-          <WeekTape />
-          {namingAt === "close" ? (
-            nameForm("open-close")
-          ) : (
-            <button type="button" className="landing-cta" onClick={() => startNaming("close")}>
-              Name a jar
-            </button>
-          )}
-          {namingAt !== "close" && (
-            <p className="landing-note">The money stays where it already is. Copy the link to get back in.</p>
-          )}
-        </div>
+      <section className="landing-proof">
+        <h2 className="landing-h2">What the other person sees.</h2>
+        <p className="landing-lede">Not a spreadsheet. A sentence, a number, and who it's for.</p>
+        <ol className="landing-stories">
+          {STORIES.map((story) => (
+            <li key={story.name} className="landing-story">
+              <img src={story.photo} alt={story.alt} />
+              <div>
+                <p className="landing-story-name">{story.name}</p>
+                <p className="landing-story-line">{story.line}</p>
+                <p className="landing-story-detail">{story.detail}</p>
+              </div>
+              <p className="landing-story-amt number-tabular">{story.amount}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="landing-note">The money stays where it already is.</p>
       </section>
 
       <footer className="landing-foot">
@@ -248,8 +174,8 @@ function HomePage() {
           <details className="landing-help">
             <summary>What is this, exactly?</summary>
             <p>
-              A shared balance with a glass front. Anyone you send the link to can see what's in
-              it. You pick whether they can add entries. Nothing to install.
+              A shared balance with a glass front. Anyone you send the link to can see what's in it.
+              You pick whether they can add entries. Nothing to install.
             </p>
           </details>
           <details className="landing-help">
@@ -262,8 +188,8 @@ function HomePage() {
           <details className="landing-help">
             <summary>How do other people get in?</summary>
             <p>
-              Send them the link. You choose whether they can drop money in and take it out, or
-              only look.
+              Send them the link. You choose whether they can drop money in and take it out, or only
+              look.
             </p>
           </details>
         </div>
@@ -292,53 +218,5 @@ function HomePage() {
         )}
       </footer>
     </div>
-  );
-}
-
-function WeekTape() {
-  const reduceMotion = useReducedMotion();
-  return (
-    <ol className="landing-week">
-      {LIVES.map((item, i) => (
-        <motion.li
-          key={item.name}
-          initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.7 }}
-          transition={{ duration: 0.45, delay: i * 0.07, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <span>{item.name}</span>
-          <span className="landing-week-amt number-tabular">{item.amount}</span>
-        </motion.li>
-      ))}
-    </ol>
-  );
-}
-
-function NightPanel({ life, place }: { life: Life; place: number }) {
-  const ref = useRef<HTMLElement>(null);
-  const reduceMotion = useReducedMotion();
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start end", "end start"],
-  });
-  const scale = useTransform(scrollYProgress, [0, 1], [1.12, 1]);
-  const y = useTransform(scrollYProgress, [0, 1], ["-6%", "6%"]);
-
-  return (
-    <article ref={ref} className="landing-panel" data-place={place}>
-      <motion.div
-        className="landing-panel-bg"
-        {...(reduceMotion ? {} : { style: { scale, y } })}
-      >
-        <img src={life.photo} alt={life.alt} />
-      </motion.div>
-      <div className="landing-panel-copy">
-        <p className="landing-panel-name">{life.name}</p>
-        <h2 className="landing-h2">{life.headline}</h2>
-        <p className="landing-sub">{life.beat}</p>
-        <p className="landing-panel-amt number-tabular">{life.amount}</p>
-      </div>
-    </article>
   );
 }

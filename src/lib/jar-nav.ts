@@ -2,9 +2,8 @@
  * The sections a jar is split into.
  *
  * Defined once because three places render this list: the desktop sidebar, the
- * mobile nav drawer, and each section's own header. The shape mirrors what people
- * already know from other money apps — overview, transactions, recurring, accounts
- * — mapped onto what a jar actually holds.
+ * mobile nav drawer, and each section's own header. Home is the jar. History
+ * is the ledger. People is who the money is for. The rest sits under More.
  */
 export type JarSection = {
   /** Route path suffix. Empty string is the index route. */
@@ -27,27 +26,26 @@ export const JAR_SECTIONS: JarSection[] = [
   },
   {
     path: "activity",
-    label: "Activity",
+    label: "History",
     blurb: "Every entry, newest first.",
-    dock: true,
-  },
-  {
-    path: "upcoming",
-    label: "Coming",
-    blurb: "Repeats and anything dated ahead.",
-    dock: true,
-  },
-  {
-    path: "jars",
-    label: "Inside",
-    blurb: "Jars living in this one.",
     dock: true,
   },
   {
     path: "people",
     label: "People",
     blurb: "Who money is for, and who it comes from.",
+    dock: true,
     ownerOnly: true,
+  },
+  {
+    path: "upcoming",
+    label: "Coming",
+    blurb: "Repeats and anything dated ahead.",
+  },
+  {
+    path: "jars",
+    label: "Inside",
+    blurb: "Jars living in this one.",
   },
   {
     path: "share",
