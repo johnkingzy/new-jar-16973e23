@@ -151,10 +151,6 @@ function OverviewPage() {
             />
           </section>
         )}
-
-        {!last && !next && children.length === 0 && livePeople.length > 0 && (
-          <p className="jar-empty">The jar is empty. Drop something in, or take something out.</p>
-        )}
       </div>
 
       <EntryEditModal
