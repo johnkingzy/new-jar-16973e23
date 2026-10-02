@@ -2610,25 +2610,32 @@ body:has(.ant-drawer-open) .brain-pet {
 }
 .cover {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 32rem);
-  align-items: end;
-  column-gap: 3vw;
-  width: min(100%, 88rem);
-  min-height: calc(100svh - 4.25rem);
+  grid-template-columns: minmax(0, 1.15fr) minmax(16rem, min(36rem, 42vh));
+  align-items: center;
+  column-gap: clamp(1.5rem, 4vw, 4rem);
+  width: min(100% - 8vw, 92rem);
   margin: 0 auto;
-  padding: 1rem 6vw 6vh;
+  padding: clamp(3rem, 9vh, 6.5rem) 0 clamp(2.5rem, 6vh, 4rem);
 }
 .cover-form.ant-form {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
+  align-items: stretch;
+  justify-content: center;
+  width: 100%;
   min-width: 0;
   margin: 0;
 }
-.cover-name {
-  width: auto;
+.cover-name,
+.cover-name .ant-row,
+.cover-name .ant-form-item-control,
+.cover-name .ant-form-item-control-input,
+.cover-name .ant-form-item-control-input-content {
+  width: 100%;
   max-width: 100%;
+}
+.cover-name {
+  container-type: inline-size;
   margin: 0 !important;
 }
 .cover-name .ant-form-item-control-input {
@@ -2638,10 +2645,8 @@ body:has(.ant-drawer-open) .brain-pet {
 .cover-form .ant-input:hover,
 .cover-form .ant-input:focus,
 .cover-form .ant-input-focused {
-  field-sizing: content;
-  width: auto !important;
+  width: 100% !important;
   max-width: 100%;
-  min-width: 3ch;
   background: transparent !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -2649,7 +2654,10 @@ body:has(.ant-drawer-open) .brain-pet {
   outline: none !important;
   color: #14171a !important;
   font-weight: 560 !important;
-  font-size: clamp(3.6rem, 7.4vw, 7.6rem) !important;
+  font-size: clamp(2.8rem, 13cqi, 7.5rem) !important;
+  text-overflow: clip !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
   letter-spacing: -0.055em !important;
   line-height: 0.9 !important;
   height: auto !important;
@@ -2724,9 +2732,9 @@ body:has(.ant-drawer-open) .brain-pet {
 }
 .field {
   position: relative;
-  width: min(100% - 8vw, 88rem);
-  min-height: 34rem;
+  width: min(100% - 8vw, 92rem);
   margin: 0 auto 2rem;
+  padding: 2.75rem 1.5rem 2.25rem;
   overflow: hidden;
   background: #e8ebef;
   border-radius: 12px;
@@ -2735,7 +2743,7 @@ body:has(.ant-drawer-open) .brain-pet {
   position: relative;
   z-index: 2;
   margin: 0;
-  padding-top: 3.25rem;
+  padding-top: 0;
   font-size: clamp(4.5rem, 11vw, 8.5rem);
   font-weight: 560;
   letter-spacing: -0.06em;
@@ -2750,27 +2758,26 @@ body:has(.ant-drawer-open) .brain-pet {
   text-align: center;
 }
 .field-slots {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 18rem));
+  gap: 1.25rem;
+  align-items: end;
+  width: min(100%, 58rem);
+  margin: 2.5rem auto 0;
 }
-.field-slot {
-  position: absolute;
-  width: 16.5rem;
-}
-.field-slot.front {
-  left: 9%;
-  bottom: 12%;
-  z-index: 3;
+.field-slot,
+.field-slot.front,
+.field-slot.back,
+.field-slot.side {
+  position: relative;
+  width: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
 }
 .field-slot.back {
-  left: 40%;
-  bottom: 32%;
-  z-index: 1;
-}
-.field-slot.side {
-  right: 5%;
-  bottom: 16%;
-  z-index: 2;
+  align-self: start;
 }
 .field-card {
   padding: 1.05rem 1.15rem 0.95rem;
@@ -2779,11 +2786,7 @@ body:has(.ant-drawer-open) .brain-pet {
   box-shadow: 0 18px 50px rgb(20 23 26 / 8%);
   animation: field-drift 8s ease-in-out infinite;
 }
-.field-slot.back {
-  width: 14rem;
-}
 .field-slot.back .field-card {
-  opacity: 0.78;
   animation-duration: 11s;
   animation-direction: reverse;
 }
@@ -2811,8 +2814,9 @@ body:has(.ant-drawer-open) .brain-pet {
   font-style: normal;
 }
 .poster-foot {
-  width: min(100%, 36rem);
-  padding: 1.5rem 6vw 4rem;
+  width: min(100% - 8vw, 92rem);
+  margin: 0 auto;
+  padding: 0.25rem 0 4rem;
 }
 .poster-foot p {
   margin: 0;
@@ -2868,7 +2872,7 @@ body:has(.ant-drawer-open) .brain-pet {
   .cover-form .ant-input:hover,
   .cover-form .ant-input:focus,
   .cover-form .ant-input-focused {
-    font-size: clamp(3rem, 14vw, 4.2rem) !important;
+    font-size: clamp(2.6rem, 12cqi, 4.4rem) !important;
   }
   .field {
     width: calc(100% - 1.5rem);
@@ -2879,15 +2883,19 @@ body:has(.ant-drawer-open) .brain-pet {
     position: static;
     display: flex;
     flex-direction: column;
+    align-items: stretch;
     gap: 0.6rem;
-    padding: 1.6rem 1rem 0.2rem;
+    width: auto;
+    margin-top: 1.6rem;
+    padding: 0 1rem 0.2rem;
   }
   .field-slot,
   .field-slot.front,
   .field-slot.back,
   .field-slot.side {
     position: static;
-    width: auto;
+    align-self: stretch;
+    width: 100%;
     right: auto;
     left: auto;
   }
