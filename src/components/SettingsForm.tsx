@@ -32,11 +32,12 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
       }}
     >
       <Form.Item
+        className="settings-name"
         name="name"
-        label="Jar name"
+        label="Name"
         rules={[{ required: true, message: "The jar needs a name" }]}
       >
-        <Input size="large" autoFocus />
+        <Input autoFocus />
       </Form.Item>
       {currency && (
         <p className="jar-empty mb-4">Currency is {currency}. That's set when the jar is opened.</p>

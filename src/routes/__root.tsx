@@ -115,10 +115,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark jarDark">
+    <html lang="en" className="jar">
       <head>
         <HeadContent />
-        {/* Before first paint, so a light-mode user doesn't get a dark flash. */}
+        {/* Before first paint, so a stored dark preference doesn't flash light. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>

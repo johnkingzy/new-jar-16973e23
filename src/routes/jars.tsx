@@ -3,7 +3,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button, Result, Spin } from "antd";
-import { Plus, RefreshCw } from "lucide-react";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ClaimPendingJarPrompt } from "@/components/ClaimJarPrompt";
@@ -17,7 +16,6 @@ import {
   useAuthUser,
 } from "@/hooks/use-auth";
 import { claimJar, listMyJars, previewJar } from "@/lib/pots.functions";
-import { MiniJar } from "@/components/MiniJar";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 
 export const Route = createFileRoute("/jars")({
@@ -121,29 +119,30 @@ function JarsPage() {
   };
 
   return (
-    <div className="jar-app">
-      <div className="paper-page">
-        <div className="mb-8 flex items-start justify-between gap-3">
-          <div>
-            <Link to="/" className="text-sm text-muted-foreground underline underline-offset-4">
-              Home
-            </Link>
-            <h1 className="font-display mt-3 mb-1 text-4xl font-medium tracking-tight">
-              Your jars
-            </h1>
-            {email && <p className="mb-0 text-sm text-muted-foreground">Saved to {email}</p>}
-          </div>
-          <ThemeToggle />
-        </div>
+    <div className="jar-app jar-picture">
+      <header className="picture-bar">
+        <Link to="/" className="picture-mark">
+          Money Jar
+        </Link>
+        <ThemeToggle />
+      </header>
 
+      <section className="picture picture-solo" aria-label="Your jars">
+        <div className="picture-copy">
+          <h1 className="picture-name">Your jars</h1>
+          {email && <p className="picture-line">Saved to {email}</p>}
+        </div>
+      </section>
+
+      <div className="picture-field">
         {loading ? (
           <div className="jar-skel" aria-hidden>
             <div className="jar-skel-line" />
             <div className="jar-skel-line short" />
           </div>
         ) : !user ? (
-          <div>
-            <p className="mb-4 text-sm text-muted-foreground">
+          <div className="picture-gate">
+            <p className="jar-empty">
               Enter the email you saved them to. This browser stays signed in until you sign out.
             </p>
             <EmailCodeGate
@@ -176,54 +175,41 @@ function JarsPage() {
                 title="We couldn't load your jars"
                 subTitle="Nothing has been lost, we just couldn't reach them. Try again in a moment."
                 extra={
-                  <Button
-                    type="primary"
-                    size="large"
-                    icon={<RefreshCw size={16} />}
-                    loading={isFetching}
-                    onClick={() => void refetch()}
-                  >
+                  <Button type="primary" size="large" loading={isFetching} onClick={() => void refetch()}>
                     Try again
                   </Button>
                 }
               />
             ) : jars && jars.length > 0 ? (
-              <ul className="paper-list">
+              <ul className="inside-field">
                 {jars.map((jar) => (
                   <li key={jar.id}>
-                    <Link className="paper-row" to="/p/$token" params={{ token: jar.token }}>
-                      <MiniJar name="" amount="" fill={62} bare />
-                      <div className="min-w-0">
-                        <div className="paper-row-name">{jar.name}</div>
-                        <div className="paper-row-meta">
-                          {jar.role !== "owner" ? `${ROLE_LABEL[jar.role]} · ` : ""}
-                          {jar.currency}
-                          {formatCreated(jar.created_at)
-                            ? ` · ${formatCreated(jar.created_at)}`
-                            : ""}
-                        </div>
-                      </div>
-                      <span className="paper-row-open">Open</span>
+                    <Link className="inside-card inside-card-open" to="/p/$token" params={{ token: jar.token }}>
+                      <span className="inside-card-name">{jar.name}</span>
+                      <em>
+                        {jar.role !== "owner" ? `${ROLE_LABEL[jar.role]} · ` : "Owner · "}
+                        {jar.currency}
+                        {formatCreated(jar.created_at) ? ` · ${formatCreated(jar.created_at)}` : ""}
+                      </em>
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="jar-empty mt-8">
+              <p className="jar-empty">
                 Nothing saved to this email yet. Make a jar, or open an existing jar link while
                 you're signed in.
               </p>
             )}
 
-            <Link to="/" className="mt-6 block">
-              <Button type="primary" size="large" block icon={<Plus size={18} />}>
+            <div className="picture-field-foot">
+              <Link to="/" className="picture-text">
                 New jar
-              </Button>
-            </Link>
-
-            <Button type="text" block className="mt-2" onClick={() => void forget()}>
-              Sign out of this browser
-            </Button>
+              </Link>
+              <button type="button" className="picture-text" onClick={() => void forget()}>
+                Sign out of this browser
+              </button>
+            </div>
           </div>
         )}
       </div>

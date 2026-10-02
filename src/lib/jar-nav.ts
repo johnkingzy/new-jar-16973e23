@@ -1,9 +1,8 @@
 /**
  * The sections a jar is split into.
  *
- * Defined once because three places render this list: the desktop sidebar, the
- * mobile nav drawer, and each section's own header. Home is the jar. History
- * is the ledger. People is who the money is for. The rest sits under More.
+ * Defined once. The words sit under the glass on every jar screen. Home is the
+ * jar. History is the list. People is the names. The rest is the same field.
  */
 export type JarSection = {
   /** Route path suffix. Empty string is the index route. */
@@ -49,7 +48,7 @@ export const JAR_SECTIONS: JarSection[] = [
   },
   {
     path: "share",
-    label: "Sharing",
+    label: "Share",
     blurb: "Links you've handed out, and what each one can do.",
     ownerOnly: true,
   },

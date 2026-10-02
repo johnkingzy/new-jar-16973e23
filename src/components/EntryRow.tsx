@@ -73,7 +73,7 @@ export function EntryRow({
       <div className="jar-row-side">
         <span
           className="number-tabular whitespace-nowrap font-bold"
-          style={{ color: isIn ? "var(--color-foreground)" : "var(--color-money-out)" }}
+          style={{ color: isIn ? "var(--color-money-in)" : "var(--color-money-out)" }}
         >
           {isIn ? "+" : "−"}
           {formatCurrency(currencySymbol, entry.amount)}

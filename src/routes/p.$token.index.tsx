@@ -3,13 +3,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { JarVisualization } from "@/components/JarVisualization";
-import { MoneyPills } from "@/components/JarDock";
-import { useMoneyActions } from "@/lib/jar-actions";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
 import {
-  computeStatus,
   formatCurrency,
   formatDay,
   settledEntries,
@@ -23,7 +19,6 @@ export const Route = createFileRoute("/p/$token/")({
 
 function OverviewPage() {
   const { data, token, scopeId, canEdit, isOwner } = useJarSection();
-  const money = useMoneyActions();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
 
@@ -37,7 +32,6 @@ function OverviewPage() {
 
   const { pot, people, entries, upcoming, totals, children, links } = data;
   const commitments = summariseUpcoming(totals.balance, upcoming);
-  const status = computeStatus(totals.balance, commitments);
   const settled = settledEntries(entries);
   const last = settled[0];
   const next = commitments.next;
@@ -45,37 +39,12 @@ function OverviewPage() {
   const livePeople = people.filter((p) => !p.archived);
   const handedOut = links.some((link) => !link.revoked && link.role !== "owner");
   const unshared = isOwner && !handedOut;
-
-  const whisper =
-    status === "owe"
-      ? next
-        ? `Short. Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${person ? ` · ${person.name}` : ""}`
-        : "Short."
-      : next
-        ? `Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${person ? ` · ${person.name}` : ""}${next.jarName ? ` · ${next.jarName}` : ""}`
-        : settled.length === 0
-          ? "Empty. Drop something in."
-          : null;
-
-  const balanceLabel = `${totals.balance < 0 ? "−" : ""}${formatCurrency(pot.currency_symbol, totals.balance)}`;
+  const quiet = livePeople.length > 0 && !unshared && !next && children.length === 0 && !last;
 
   return (
-    <div className="overview-page">
-      <div className="jar-altar">
-        <h1 className="jar-verdict">{whisper ?? pot.name}</h1>
-        <p className="jar-balance number-tabular">{balanceLabel}</p>
-        <div className="jar-altar-jar">
-          <JarVisualization
-            balance={totals.balance}
-            status={status}
-            currencySymbol={pot.currency_symbol}
-            showReadout={false}
-          />
-        </div>
-        {canEdit && <MoneyPills hands onIn={money.openIn} onOut={money.openOut} />}
-      </div>
-
-      <div className="jar-reading">
+    <>
+    <div className="jar-reading">
+      {quiet && <p className="jar-empty">Nothing moved yet.</p>}
         {livePeople.length === 0 && isOwner && (
           <Link className="jar-next" to="/p/$token/people" params={{ token }} search={(s) => s}>
             <div>
@@ -170,6 +139,6 @@ function OverviewPage() {
           setDeleting(null);
         }}
       />
-    </div>
+    </>
   );
 }

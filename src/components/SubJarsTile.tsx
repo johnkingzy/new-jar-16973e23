@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Button } from "antd";
-import { Plus, Trash2, Unlink } from "lucide-react";
+import { Trash2, Unlink } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MiniJar } from "@/components/MiniJar";
 import { SubJarDialog, type SubJarCreateValues } from "@/components/SubJarDialog";
 import { formatCurrency } from "@/lib/jar-format";
 import type { LinkableJar, PotNode } from "@/lib/jar-types";
@@ -57,45 +56,33 @@ export function SubJarsTile({
   };
 
   return (
-    <div className="people-page">
+    <div>
       {isOwner && (
-        <Button
-          type="primary"
-          size="large"
-          icon={<Plus size={16} />}
-          onClick={() => setDialogOpen(true)}
-        >
+        <button type="button" className="picture-text" onClick={() => setDialogOpen(true)}>
           Start a jar
-        </Button>
+        </button>
       )}
 
       {children.length === 0 ? (
-        <p className="jar-empty mt-8">
+        <p className="jar-empty">
           Nothing in here yet. Rent, a trip, anything that should have its own glass.
         </p>
       ) : (
-        <ul className="paper-list">
+        <ul className="inside-field">
           {children.map((child) => (
-            <li key={child.id} className="inside-row">
-              <button type="button" className="inside-open" onClick={() => onOpen(child.id)}>
-                <MiniJar
-                  bare
-                  name={child.name}
-                  amount=""
-                  fill={child.rollup > 0 ? 62 : 12}
-                  muted={child.rollup <= 0}
-                />
-                <span className="min-w-0">
-                  <span className="paper-row-name">{child.name}</span>
-                  <span className="paper-row-meta">
-                    {child.childCount > 0 ? `${child.childCount} inside` : "Its own in and out"}
-                  </span>
-                </span>
+            <li key={child.id} className="inside-card">
+              <button type="button" className="inside-card-open" onClick={() => onOpen(child.id)}>
+                <span className="inside-card-name">{child.name}</span>
+                <strong className="inside-card-amt number-tabular">
+                  {child.rollup < 0 ? "−" : ""}
+                  {formatCurrency(currencySymbol, child.rollup)}
+                </strong>
+                <em>
+                  {child.childCount > 0
+                    ? `${child.childCount} inside`
+                    : "Its own in and out"}
+                </em>
               </button>
-              <span className="ledger-amt number-tabular">
-                {child.rollup < 0 ? "−" : ""}
-                {formatCurrency(currencySymbol, child.rollup)}
-              </span>
               {isOwner && (
                 <span className="inside-actions">
                   <Button
