@@ -1,31 +1,28 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Input, Typography } from "antd";
 import { MailCheck } from "lucide-react";
-import {
-  resendCooldownRemaining,
-  sendEmailCode,
-  verifyEmailCode,
-  watchForSession,
-} from "@/hooks/use-auth";
+import { resendCooldownRemaining, sendEmailCode, watchForSession } from "@/hooks/use-auth";
 
-type EmailCodeGateProps = {
+type EmailLinkGateProps = {
   onVerified: (email: string) => void | Promise<void>;
   initialEmail?: string;
   sendLabel?: string;
-  verifyLabel?: string;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * Link-only sign-in. The email carries a tappable link (no code to type), and
+ * this component watches for the session that link creates — often in another
+ * tab — so the waiting screen carries on by itself.
+ */
 export function EmailCodeGate({
   onVerified,
   initialEmail = "",
-  sendLabel = "Send my code",
-  verifyLabel = "Confirm",
-}: EmailCodeGateProps) {
+  sendLabel = "Email me a sign-in link",
+}: EmailLinkGateProps) {
   const [email, setEmail] = useState(initialEmail);
-  const [code, setCode] = useState("");
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [step, setStep] = useState<"email" | "sent">("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -33,7 +30,7 @@ export function EmailCodeGate({
   const emailFieldId = useId();
 
   useEffect(() => {
-    if (step !== "code") return;
+    if (step !== "sent") return;
     setCooldown(resendCooldownRemaining());
     const id = window.setInterval(() => {
       setCooldown(resendCooldownRemaining());
@@ -41,11 +38,11 @@ export function EmailCodeGate({
     return () => window.clearInterval(id);
   }, [step]);
 
-  // The same email offers a link, and plenty of people will tap it instead of
-  // typing six digits. When they do, carry on here rather than leaving this
-  // waiting for a code that has already been spent.
+  // Tapping the emailed link signs in on /auth/callback, often in a different
+  // tab. When that happens, carry on here rather than leaving this screen
+  // waiting forever.
   useEffect(() => {
-    if (step !== "code") return;
+    if (step !== "sent") return;
     return watchForSession(email, () => {
       if (inFlight.current) return;
       inFlight.current = true;
@@ -75,35 +72,17 @@ export function EmailCodeGate({
     try {
       const sentTo = await sendEmailCode(trimmed);
       setEmail(sentTo);
-      setStep("code");
-      setCode("");
+      setStep("sent");
       setCooldown(resendCooldownRemaining());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't send a code.");
+      setError(err instanceof Error ? err.message : "Couldn't send the email.");
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   };
 
-  const verify = async (value = code) => {
-    if (value.length < 6 || inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await verifyEmailCode(email, value);
-      await onVerified(email);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "That code didn't match.");
-      setCode("");
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
-    }
-  };
-
-  if (step === "code") {
+  if (step === "sent") {
     return (
       <div className="space-y-4">
         <div
@@ -113,8 +92,8 @@ export function EmailCodeGate({
           <MailCheck size={16} className="mt-0.5 shrink-0" />
           <div className="min-w-0 space-y-1">
             <Typography.Paragraph type="secondary" className="mb-0 text-sm">
-              Check <Typography.Text strong>{email}</Typography.Text>. Type the 6-digit code below,
-              or tap the link in that email and we'll carry on from here.
+              Check <Typography.Text strong>{email}</Typography.Text> and tap the sign-in link in
+              that email. This screen will carry on by itself once you do.
             </Typography.Paragraph>
             <Button
               type="link"
@@ -122,7 +101,6 @@ export function EmailCodeGate({
               className="h-auto p-0"
               onClick={() => {
                 setStep("email");
-                setCode("");
                 setError(null);
               }}
             >
@@ -131,20 +109,11 @@ export function EmailCodeGate({
           </div>
         </div>
 
-        <div className="flex justify-center">
-          <Input.OTP
-            length={6}
-            value={code}
-            autoFocus
-            disabled={busy}
-            size="large"
-            formatter={(value) => value.replace(/\D/g, "")}
-            onChange={(value) => {
-              setCode(value);
-              if (value.length === 6) void verify(value);
-            }}
-          />
-        </div>
+        {busy && (
+          <Typography.Text type="secondary" className="block text-center text-sm">
+            Signing you in…
+          </Typography.Text>
+        )}
 
         {error && (
           <Typography.Text type="danger" className="block text-center text-sm">
@@ -152,19 +121,8 @@ export function EmailCodeGate({
           </Typography.Text>
         )}
 
-        <Button
-          type="primary"
-          size="large"
-          block
-          disabled={code.length < 6}
-          loading={busy}
-          onClick={() => void verify()}
-        >
-          {verifyLabel}
-        </Button>
-
         <Button type="link" block disabled={busy || cooldown > 0} onClick={() => void send(email)}>
-          {cooldown > 0 ? `Send a new code in ${cooldown}s` : "Send a new code"}
+          {cooldown > 0 ? `Send a new link in ${cooldown}s` : "Send a new link"}
         </Button>
       </div>
     );
@@ -210,7 +168,7 @@ export function EmailCodeGate({
         {sendLabel}
       </Button>
       <Typography.Paragraph type="secondary" className="mb-0 text-center text-xs">
-        No password. We email you a 6-digit code and a sign-in link. Use whichever is easier.
+        No password, no code. We email you a link — tap it and you're in.
       </Typography.Paragraph>
     </form>
   );

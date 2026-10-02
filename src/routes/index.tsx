@@ -272,8 +272,7 @@ function HomePage() {
             {signIn ? (
               <div className="landing-signin">
                 <EmailCodeGate
-                  sendLabel="Find my jars"
-                  verifyLabel="Show my jars"
+                  sendLabel="Email me my jars"
                   onVerified={() => navigate({ to: "/jars" })}
                 />
                 <button
