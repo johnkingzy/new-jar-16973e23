@@ -88,6 +88,7 @@ function HomePage() {
         <Form
           className="cover-form"
           form={form}
+          layout="vertical"
           requiredMark={false}
           initialValues={{ name: "", currency: "USD" }}
           onFinish={(values) => void handleCreate(values)}
@@ -95,9 +96,11 @@ function HomePage() {
           <Form.Item
             name="name"
             className="cover-name"
+            label="Name"
+            htmlFor="jar-name"
             rules={[{ required: true, message: "Name it" }]}
           >
-            <Input variant="borderless" placeholder="The cleaner" aria-label="Jar name" />
+            <Input id="jar-name" variant="borderless" placeholder="The cleaner" />
           </Form.Item>
           <div className="cover-actions">
             <Button className="cover-go" htmlType="submit" loading={creating}>

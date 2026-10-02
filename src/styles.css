@@ -2638,6 +2638,15 @@ body:has(.ant-drawer-open) .brain-pet {
   container-type: inline-size;
   margin: 0 !important;
 }
+.cover-name .ant-form-item-label {
+  padding: 0 0 0.45rem !important;
+}
+.cover-name .ant-form-item-label > label {
+  color: #5c656e !important;
+  font-size: 0.95rem !important;
+  font-weight: 560 !important;
+  height: auto !important;
+}
 .cover-name .ant-form-item-control-input {
   min-height: 0;
 }
@@ -2647,25 +2656,32 @@ body:has(.ant-drawer-open) .brain-pet {
 .cover-form .ant-input-focused {
   width: 100% !important;
   max-width: 100%;
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
+  background: #fff !important;
+  border: 1px solid rgb(20 23 26 / 18%) !important;
+  border-radius: 12px !important;
   box-shadow: none !important;
   outline: none !important;
   color: #14171a !important;
   font-weight: 560 !important;
-  font-size: clamp(2.8rem, 13cqi, 7.5rem) !important;
+  font-size: clamp(2.4rem, 11cqi, 5.5rem) !important;
   text-overflow: clip !important;
   overflow: hidden !important;
   white-space: nowrap !important;
-  letter-spacing: -0.055em !important;
-  line-height: 0.9 !important;
+  letter-spacing: -0.045em !important;
+  line-height: 1.05 !important;
   height: auto !important;
   min-height: 0 !important;
-  padding: 0 !important;
+  padding: 0.45rem 0.9rem !important;
+}
+.cover-form .ant-input:hover {
+  border-color: rgb(20 23 26 / 40%) !important;
+}
+.cover-form .ant-input:focus,
+.cover-form .ant-input-focused {
+  border-color: #14171a !important;
 }
 .cover-form .ant-input::placeholder {
-  color: #14171a !important;
+  color: #5c656e !important;
   opacity: 1;
 }
 .cover-form .ant-form-item-explain-error {
