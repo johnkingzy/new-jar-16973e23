@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Form, Input, Select } from "antd";
+import { useReducedMotion } from "framer-motion";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { JarVisualization } from "@/components/JarVisualization";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
@@ -28,6 +30,63 @@ export const Route = createFileRoute("/")({
   }),
   component: HomePage,
 });
+
+type SettlePhase = "in" | "out" | "settled";
+
+function dollars(minor: number) {
+  return `$${Math.round(Math.abs(minor) / 100)}`;
+}
+
+/** Drop in, let the glass settle, take out, let it settle again. */
+function HeroSettle() {
+  const reduced = useReducedMotion();
+  const [balance, setBalance] = useState(4500);
+  const [phase, setPhase] = useState<SettlePhase>(reduced ? "settled" : "in");
+
+  useEffect(() => {
+    if (reduced) {
+      setBalance(9000);
+      setPhase("settled");
+      return;
+    }
+    const steps: Array<{ phase: SettlePhase; balance?: number; ms: number }> = [
+      { phase: "in", ms: 450 },
+      { phase: "in", balance: 9000, ms: 1900 },
+      { phase: "settled", ms: 1300 },
+      { phase: "out", ms: 450 },
+      { phase: "out", balance: 4500, ms: 1900 },
+      { phase: "settled", ms: 1300 },
+    ];
+    let index = 0;
+    let timer = 0;
+    const run = () => {
+      const step = steps[index % steps.length]!;
+      setPhase(step.phase);
+      if (step.balance != null) setBalance(step.balance);
+      index += 1;
+      timer = window.setTimeout(run, step.ms);
+    };
+    timer = window.setTimeout(run, 600);
+    return () => window.clearTimeout(timer);
+  }, [reduced]);
+
+  const verb = phase === "in" ? "Drop in" : phase === "out" ? "Take out" : "Settled";
+  const figure = phase === "settled" ? dollars(balance) : phase === "in" ? "+$45" : "$45";
+
+  return (
+    <div className="cover-demo" aria-live="polite">
+      <p className={`cover-verb ${phase}`}>{verb}</p>
+      <p className={`cover-delta number-tabular ${phase}`}>{figure}</p>
+      <JarVisualization
+        balance={reduced ? 9000 : balance}
+        target={12000}
+        status="funded"
+        currencySymbol="$"
+        showReadout={false}
+      />
+    </div>
+  );
+}
 
 function HomePage() {
   const navigate = useNavigate();
@@ -151,9 +210,7 @@ function HomePage() {
             </div>
           )}
         </div>
-        <figure className="cover-photo">
-          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table" />
-        </figure>
+        <HeroSettle />
       </section>
 
       <section className="field" aria-label="Friday">
