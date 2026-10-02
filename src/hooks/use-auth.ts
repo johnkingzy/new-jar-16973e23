@@ -108,10 +108,9 @@ export function useAuthUser() {
 /**
  * Calls back once this browser has a session for `email`.
  *
- * This is what makes the emailed link and the emailed code the same flow rather
- * than two: tapping the link signs in on `/auth/callback` (often in a different
- * tab), and without this the tab that asked for the code would sit there waiting
- * for something the user has already done.
+ * Tapping the emailed link signs in on `/auth/callback` (often in a different
+ * tab), and without this the tab that asked for the link would sit there
+ * waiting for something the user has already done.
  *
  * Scoped to one address on purpose. Continuing on any session would hijack the
  * flow for whoever was already signed in on this browser, which is the opposite
@@ -192,10 +191,9 @@ export async function sendEmailCode(email: string) {
     email: trimmed,
     options: {
       shouldCreateUser: true,
-      // The email carries both a 6-digit code and a tappable link, and either is
-      // enough. The link lands on /auth/callback, which finishes the session; the
-      // tab that asked is watching for that (see watchForSession) so both routes
-      // end in the same place.
+      // The email carries a tappable link. It lands on /auth/callback, which
+      // finishes the session; the tab that asked is watching for that (see
+      // watchForSession) so it carries on by itself.
       ...(redirectTo ? { emailRedirectTo: redirectTo } : {}),
     },
   });
@@ -208,7 +206,7 @@ export async function sendEmailCode(email: string) {
     if (msg.includes("invalid") && msg.includes("email")) {
       throw new Error("That email address doesn't look valid.");
     }
-    throw new Error("Couldn't send a code to that email.");
+    throw new Error("Couldn't send a sign-in link to that email.");
   }
 
   markCodeSent();
