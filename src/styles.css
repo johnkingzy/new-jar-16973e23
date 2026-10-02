@@ -2322,3 +2322,265 @@ body:has(.ant-drawer-open) .brain-pet {
 .entry-amount .ant-input-number-focused {
   border-bottom-color: var(--color-foreground) !important;
 }
+
+/* Landing. The photograph is the page. */
+.stage {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  align-items: flex-end;
+  color: #f6f7f8;
+  overflow: hidden;
+}
+.stage-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 28%;
+}
+.stage-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(8 10 12 / 28%) 0%,
+    rgb(8 10 12 / 0%) 34%,
+    rgb(8 10 12 / 55%) 62%,
+    rgb(8 10 12 / 82%) 100%
+  );
+}
+.stage-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 5vw;
+}
+.stage-mark {
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 45%);
+}
+.stage-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.1rem 0.35rem 0.1rem 0.7rem;
+  border-radius: 12px;
+  background: rgb(10 12 14 / 42%);
+}
+.stage-jars {
+  color: #f6f7f8;
+  font-size: 0.88rem;
+  text-decoration: none;
+}
+.stage-tools .ant-btn {
+  color: #f6f7f8 !important;
+}
+.stage-copy {
+  position: relative;
+  z-index: 2;
+  width: min(100%, 52rem);
+  padding: 0 5vw 3.5rem;
+}
+.stage-copy h1 {
+  margin: 0;
+  max-width: 11ch;
+  font-size: clamp(3.3rem, 7vw, 5.8rem);
+  font-weight: 560;
+  letter-spacing: -0.05em;
+  line-height: 0.92;
+}
+.stage-form.ant-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.85rem;
+  margin-top: 1.6rem;
+}
+.stage-name {
+  flex: 1;
+  margin: 0 !important;
+}
+.stage-cur {
+  width: 4.6rem;
+  margin: 0 !important;
+}
+.stage-form .ant-form-item-explain {
+  position: absolute;
+}
+.stage-form .ant-input,
+.stage-form .ant-input:hover,
+.stage-form .ant-input:focus,
+.stage-form .ant-input-focused {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgb(255 255 255 / 70%) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #fff !important;
+  font-size: 1.2rem !important;
+  min-height: 0 !important;
+  height: 2.6rem !important;
+  padding: 0.2rem 0 !important;
+  outline: none !important;
+}
+.stage-form .ant-input::placeholder {
+  color: rgb(255 255 255 / 58%);
+}
+.stage-form .ant-select-selector {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgb(255 255 255 / 55%) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  height: 2.6rem !important;
+  padding: 0 !important;
+}
+.stage-form .ant-select-selection-item,
+.stage-form .ant-select-arrow {
+  color: #fff !important;
+}
+.stage-go.ant-btn {
+  height: 2.6rem !important;
+  padding: 0 1.05rem !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: #f6f7f8 !important;
+  color: #121416 !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+.scene-wide {
+  position: relative;
+  min-height: 82vh;
+  background: #121416;
+}
+.scene-wide img {
+  width: 100%;
+  height: 82vh;
+  object-fit: cover;
+  object-position: center 40%;
+}
+.scene-wide .scene-amt {
+  position: absolute;
+  top: 1.5rem;
+  right: 5vw;
+  margin: 0;
+  color: #f6f7f8;
+  font-size: clamp(4.2rem, 9vw, 7.5rem);
+  font-weight: 560;
+  letter-spacing: -0.06em;
+  line-height: 0.85;
+  text-shadow: 0 8px 30px rgb(0 0 0 / 35%);
+}
+.scene-wide .scene-copy {
+  position: absolute;
+  left: 5vw;
+  bottom: 2.2rem;
+  max-width: 26rem;
+  color: #f6f7f8;
+}
+.scene-wide h2,
+.scene-split h2,
+.scene-note h2 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.8rem, 3.4vw, 2.8rem);
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+.scene-wide p,
+.scene-split .scene-copy p,
+.scene-note p {
+  margin: 0;
+  max-width: 36rem;
+}
+.scene-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  min-height: 78vh;
+  background: #171a1e;
+  color: #f6f7f8;
+}
+.scene-split .scene-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 3rem 5vw;
+}
+.scene-split .scene-amt {
+  margin: 0 0 1rem;
+  font-size: clamp(3.4rem, 6vw, 5.5rem);
+  font-weight: 560;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+}
+.scene-split img {
+  width: 100%;
+  height: 100%;
+  min-height: 22rem;
+  object-fit: cover;
+}
+.scene-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 2.5rem;
+  align-items: end;
+  padding: 5.5rem 5vw 4.5rem;
+}
+.scene-note .scene-amt {
+  margin: 0 0 0.6rem;
+  font-size: clamp(3.2rem, 6vw, 5rem);
+  font-weight: 560;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+}
+.scene-note img {
+  width: 18rem;
+  height: 23rem;
+  object-fit: cover;
+  justify-self: end;
+}
+.stage-foot {
+  padding: 1rem 5vw 4rem;
+  display: grid;
+  gap: 0.7rem;
+  max-width: 36rem;
+}
+.stage-foot p {
+  margin: 0;
+  color: var(--color-muted-foreground);
+}
+@media (max-width: 800px) {
+  .stage-copy h1 {
+    font-size: clamp(2.8rem, 12vw, 3.6rem);
+  }
+  .stage-form.ant-form {
+    flex-wrap: wrap;
+  }
+  .stage-name {
+    flex: 1 1 100%;
+  }
+  .scene-split {
+    grid-template-columns: 1fr;
+  }
+  .scene-split img {
+    min-height: 18rem;
+    order: -1;
+  }
+  .scene-note {
+    grid-template-columns: 1fr;
+    padding-top: 3rem;
+  }
+  .scene-note img {
+    width: 100%;
+    height: 16rem;
+  }
+}

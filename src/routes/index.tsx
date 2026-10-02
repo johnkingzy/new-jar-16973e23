@@ -88,107 +88,102 @@ function HomePage() {
     }
   };
 
+  const [lead, second, third] = STORIES;
+
   return (
     <div className="landing">
-      <header className="landing-bar">
-        <span className="landing-mark">Money Jar</span>
-        <div className="landing-bar-right">
-          {!loading && user && (
-            <Link to="/jars" className="landing-bar-link">
-              Your jars
-            </Link>
-          )}
-          <ThemeToggle />
-        </div>
-      </header>
-
-      <section className="landing-open">
-        <div className="landing-open-copy">
-          <h1 className="landing-title">
+      <section className="stage">
+        <img
+          className="stage-photo"
+          src="/landing/table.jpg"
+          alt="A glass jar of coins on a sunlit kitchen table."
+        />
+        <div className="stage-shade" />
+        <header className="stage-bar">
+          <span className="stage-mark">Money Jar</span>
+          <div className="stage-tools">
+            {!loading && user && (
+              <Link to="/jars" className="stage-jars">
+                Your jars
+              </Link>
+            )}
+            <ThemeToggle />
+          </div>
+        </header>
+        <div className="stage-copy">
+          <h1>
             A jar for money
             <br />
             you share.
           </h1>
-          <p className="landing-lede">Name the jar. Send the link. You both see the same glass.</p>
-          <div className="landing-hero-form" id="open">
-            <Form
-              form={form}
-              layout="vertical"
-              requiredMark={false}
-              initialValues={{ name: "", currency: "USD" }}
-              onFinish={(values) => void handleCreate(values)}
+          <Form
+            className="stage-form"
+            form={form}
+            requiredMark={false}
+            initialValues={{ name: "", currency: "USD" }}
+            onFinish={(values) => void handleCreate(values)}
+          >
+            <Form.Item
+              name="name"
+              className="stage-name"
+              rules={[{ required: true, message: "Name it" }]}
             >
-              <Form.Item
-                name="name"
-                label="What's it for?"
-                rules={[{ required: true, message: "What's it for?" }]}
-                className="!mb-2"
-              >
-                <Input size="large" autoFocus placeholder="The cleaner, rent, July" />
-              </Form.Item>
-              <Form.Item name="currency" label="Currency" className="!mb-3">
-                <Select
-                  size="large"
-                  options={CURRENCIES.map((c) => ({
-                    label: `${c.code}  ${c.symbol}`,
-                    value: c.code,
-                  }))}
-                />
-              </Form.Item>
-              <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-                Open the jar
-              </Button>
-            </Form>
+              <Input autoFocus variant="borderless" placeholder="The cleaner, rent, July" />
+            </Form.Item>
+            <Form.Item name="currency" className="stage-cur">
+              <Select
+                variant="borderless"
+                popupMatchSelectWidth={148}
+                options={CURRENCIES.map((c) => ({
+                  label: c.code,
+                  value: c.code,
+                }))}
+              />
+            </Form.Item>
+            <Button className="stage-go" htmlType="submit" loading={creating}>
+              Open
+            </Button>
+          </Form>
+        </div>
+      </section>
+
+      {lead && (
+        <article className="scene-wide">
+          <img src={lead.photo} alt={lead.alt} />
+          <p className="scene-amt number-tabular">{lead.amount}</p>
+          <div className="scene-copy">
+            <h2>{lead.line}</h2>
+            <p>{lead.detail}</p>
           </div>
-        </div>
-        <div className="landing-open-photo">
-          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table." />
-        </div>
-      </section>
+        </article>
+      )}
 
-      <section className="landing-proof">
-        <h2 className="landing-h2">What the other person sees.</h2>
-        <p className="landing-lede">Not a spreadsheet. A sentence, a number, and who it's for.</p>
-        <ol className="landing-stories">
-          {STORIES.map((story) => (
-            <li key={story.name} className="landing-story">
-              <img src={story.photo} alt={story.alt} />
-              <div>
-                <p className="landing-story-name">{story.name}</p>
-                <p className="landing-story-line">{story.line}</p>
-                <p className="landing-story-detail">{story.detail}</p>
-              </div>
-              <p className="landing-story-amt number-tabular">{story.amount}</p>
-            </li>
-          ))}
-        </ol>
-        <p className="landing-note">The money stays where it already is.</p>
-      </section>
+      {second && (
+        <article className="scene-split">
+          <div className="scene-copy">
+            <p className="scene-amt number-tabular">{second.amount}</p>
+            <h2>{second.line}</h2>
+            <p>{second.detail}</p>
+          </div>
+          <img src={second.photo} alt={second.alt} />
+        </article>
+      )}
 
-      <footer className="landing-foot">
-        <div className="landing-help-list">
-          <details className="landing-help">
-            <summary>What is this, exactly?</summary>
-            <p>
-              A shared balance with a glass front. Anyone you send the link to can see what's in it.
-              You pick whether they can add entries. Nothing to install.
-            </p>
-          </details>
-          <details className="landing-help">
-            <summary>Do I need an account?</summary>
-            <p>
-              No. Name the jar and you're in. Copy the link. You can save it to an email later if
-              you want.
-            </p>
-          </details>
-          <details className="landing-help">
-            <summary>How do other people get in?</summary>
-            <p>
-              Send them the link. You choose whether they can drop money in and take it out, or only
-              look.
-            </p>
-          </details>
-        </div>
+      {third && (
+        <article className="scene-note">
+          <div>
+            <p className="scene-amt number-tabular">{third.amount}</p>
+            <h2>{third.line}</h2>
+            <p>{third.detail}</p>
+          </div>
+          <img src={third.photo} alt={third.alt} />
+        </article>
+      )}
+
+      <footer className="stage-foot">
+        <p>A shared balance with a glass front. Send the link. Nothing to install.</p>
+        <p>No account. Name the jar and you're in. Save it to an email later if you want.</p>
+        <p>The money stays where it already is.</p>
         {!user && (
           <div className="landing-account">
             {signIn ? (
