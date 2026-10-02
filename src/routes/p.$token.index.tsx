@@ -79,7 +79,6 @@ function OverviewPage() {
         {livePeople.length === 0 && isOwner && (
           <Link className="jar-next" to="/p/$token/people" params={{ token }} search={(s) => s}>
             <div>
-              <p className="jar-next-kicker">First</p>
               <h2>Who shares this?</h2>
               <p>Every drop in is from someone. Every take out is for someone.</p>
             </div>
@@ -90,7 +89,6 @@ function OverviewPage() {
         {livePeople.length > 0 && unshared && (
           <Link className="jar-next" to="/p/$token/share" params={{ token }} search={(s) => s}>
             <div>
-              <p className="jar-next-kicker">Send</p>
               <h2>Hand them the link.</h2>
               <p>They open the same glass. You choose what they can change.</p>
             </div>
@@ -101,7 +99,6 @@ function OverviewPage() {
         {next && (
           <Link className="jar-next" to="/p/$token/upcoming" params={{ token }} search={(s) => s}>
             <div>
-              <p className="jar-next-kicker">Next</p>
               <h2>
                 {person?.name ?? "Someone"}
                 {" · "}
@@ -123,7 +120,6 @@ function OverviewPage() {
         {children.length > 0 && (
           <Link className="jar-next" to="/p/$token/jars" params={{ token }} search={(s) => s}>
             <div>
-              <p className="jar-next-kicker">Inside</p>
               <h2>
                 {children.length === 1 ? children[0]!.name : `${children.length} jars in this one`}
               </h2>

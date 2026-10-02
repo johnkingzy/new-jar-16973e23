@@ -109,10 +109,7 @@ function HomePage() {
             <br />
             you share.
           </h1>
-          <p className="landing-lede">
-            You both know there's money. Neither of you can point at it. Name the jar. Send the
-            link. They see the same glass.
-          </p>
+          <p className="landing-lede">Name the jar. Send the link. You both see the same glass.</p>
           <div className="landing-hero-form" id="open">
             <Form
               form={form}
@@ -142,7 +139,6 @@ function HomePage() {
                 Open the jar
               </Button>
             </Form>
-            <p className="landing-note">No password. Copy the link to get back in.</p>
           </div>
         </div>
         <div className="landing-open-photo">

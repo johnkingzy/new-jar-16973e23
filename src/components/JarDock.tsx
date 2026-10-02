@@ -50,11 +50,9 @@ export function MoneyPills({
     return (
       <div className="jar-hands">
         <button type="button" className="jar-hand jar-hand-in" onClick={() => onIn()}>
-          <i aria-hidden />
           Drop in
         </button>
         <button type="button" className="jar-hand jar-hand-out" onClick={() => onOut()}>
-          <i aria-hidden />
           Take out
         </button>
       </div>

@@ -18,40 +18,40 @@ import type { ThemeConfig } from "antd";
 export type ThemeMode = "light" | "dark";
 
 /**
- * Warm paper and ink. Ordinary buttons are ink. Money in and money out keep
- * their own colours, and those are the only accents. Hex because antd derives
- * its palettes from these values. Keep them in step with src/styles.css.
+ * Cool silver and ink. Green is the only accent, and it means money arriving.
+ * Hex because antd derives its palettes from these values. Keep them in step
+ * with src/styles.css.
  */
 const LIGHT = {
-  bgLayout: "#f4efe6",
-  bgContainer: "#fbf8f3",
-  bgElevated: "#fbf8f3",
-  text: "#1c1915",
-  textSecondary: "#6b645c",
-  primary: "#1c1915",
-  onPrimary: "#fbf8f3",
-  moneyIn: "#0e7a56",
-  moneyOut: "#b54832",
-  warning: "#8a6112",
-  error: "#b54832",
-  border: "rgba(28, 25, 21, 0.12)",
-  borderSecondary: "rgba(28, 25, 21, 0.08)",
+  bgLayout: "#e7ebf0",
+  bgContainer: "#f5f7f9",
+  bgElevated: "#f5f7f9",
+  text: "#171a1e",
+  textSecondary: "#5c656e",
+  primary: "#171a1e",
+  onPrimary: "#f5f7f9",
+  moneyIn: "#14685a",
+  moneyOut: "#171a1e",
+  warning: "#5c656e",
+  error: "#8d3d38",
+  border: "rgba(23, 26, 30, 0.12)",
+  borderSecondary: "rgba(23, 26, 30, 0.08)",
 } as const;
 
 const DARK = {
-  bgLayout: "#141210",
-  bgContainer: "#1c1916",
-  bgElevated: "#24201c",
-  text: "#f3efe6",
-  textSecondary: "#b7aea4",
-  primary: "#f3efe6",
-  onPrimary: "#141210",
-  moneyIn: "#7ddec0",
-  moneyOut: "#ff9a86",
-  warning: "#e6c36a",
-  error: "#ff9a86",
-  border: "rgba(243, 239, 230, 0.14)",
-  borderSecondary: "rgba(243, 239, 230, 0.08)",
+  bgLayout: "#121416",
+  bgContainer: "#1a1d21",
+  bgElevated: "#22262b",
+  text: "#e8ebef",
+  textSecondary: "#a7b0b8",
+  primary: "#e8ebef",
+  onPrimary: "#121416",
+  moneyIn: "#8fd0c2",
+  moneyOut: "#e8ebef",
+  warning: "#a7b0b8",
+  error: "#e7a097",
+  border: "rgba(232, 235, 239, 0.14)",
+  borderSecondary: "rgba(232, 235, 239, 0.08)",
 } as const;
 
 /**
@@ -64,7 +64,7 @@ export const CSS_VAR_KEY: Record<ThemeMode, string> = {
   dark: "jarDark",
 };
 
-const FONT_STACK = '"DM Sans", ui-sans-serif, system-ui, sans-serif';
+const FONT_STACK = '"Outfit", ui-sans-serif, system-ui, sans-serif';
 
 function baseTheme(mode: ThemeMode): ThemeConfig {
   const c = mode === "dark" ? DARK : LIGHT;
