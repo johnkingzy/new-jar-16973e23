@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { useBrainStatus } from "@/hooks/use-brain";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 import type { PotNode } from "@/lib/jar-types";
 import { BrainPanel } from "./BrainPanel";
 import { BrainPetButton } from "./Pet";

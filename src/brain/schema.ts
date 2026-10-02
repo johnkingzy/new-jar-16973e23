@@ -80,25 +80,7 @@ export const skipProposalInput = tokenPotInput.extend({
   summary: z.string().max(240).optional(),
 });
 
-const isoDateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-
-export const confirmChangeInput = tokenPotInput.extend({
-  proposalId: z.string().uuid(),
-  kind: z.enum(["edit_entry", "delete_entry", "edit_repeat", "create_repeat", "cancel_repeat"]),
-  entryId: z.string().uuid().optional(),
-  ruleId: z.string().uuid().optional(),
-  potIdForWrite: z.string().uuid().optional(),
-  direction: z.enum(["in", "out"]).optional(),
-  amountMajor: z.number().finite().positive().optional(),
-  entryDate: isoDateField.optional(),
-  nextDate: isoDateField.optional(),
-  note: z.string().max(200).nullable().optional(),
-  personId: z.string().uuid().optional(),
-  frequency: z.enum(["weekly", "fortnightly", "monthly", "quarterly", "yearly"]).optional(),
-  paused: z.boolean().optional(),
-  endDate: isoDateField.nullable().optional(),
-  summary: z.string().max(240).optional(),
-});
+export { confirmChangeBodySchema as confirmChangeInput } from "./proposal-schema";
 
 /** Live AI SDK ids, DB uuids, and hydrated assistant persist ids (`a:{id}` / `a:{id}:{suffix}`). */
 export const brainMessageId = z

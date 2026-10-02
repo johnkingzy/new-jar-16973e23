@@ -1,7 +1,7 @@
 import { Modal } from "antd";
 import { EntryForm } from "@/components/EntryForm";
 import type { RecurrenceFrequency } from "@/lib/recurrence";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 
 export type RepeatEditValues = {
   ruleId: string;

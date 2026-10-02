@@ -75,3 +75,60 @@ export function computeJarTotals(
 export function toMinorUnits(major: number): number {
   return Math.round(major * 100);
 }
+
+export type PotNodeMoney = {
+  balance: number;
+  rollup: number;
+  allocated: number;
+};
+
+/**
+ * Per-jar settled balance, plus how much of it was moved into a direct child.
+ * `rollup` adds each jar's own balance onto itself and its ancestors, which is
+ * the inside-jar tile. Overview's external total stays on `computeJarTotals`.
+ */
+export function computePotNodeStats(
+  tree: TotalsTreeNode[],
+  entries: TotalsEntry[],
+  today: string,
+): Map<string, PotNodeMoney> {
+  const balance = new Map<string, number>();
+  const allocated = new Map<string, number>();
+  const parentOf = new Map<string, string | null>();
+  for (const node of tree) {
+    balance.set(node.id, 0);
+    allocated.set(node.id, 0);
+    parentOf.set(node.id, node.parent_pot_id);
+  }
+
+  for (const entry of entries) {
+    if (!balance.has(entry.pot_id) || entry.entry_date > today) continue;
+    const delta = entry.direction === "in" ? entry.amount : -entry.amount;
+    balance.set(entry.pot_id, (balance.get(entry.pot_id) ?? 0) + delta);
+    if (entry.direction === "out" && entry.transfer_pot_id) {
+      allocated.set(entry.pot_id, (allocated.get(entry.pot_id) ?? 0) + entry.amount);
+    }
+  }
+
+  const rollup = new Map<string, number>();
+  for (const node of tree) rollup.set(node.id, 0);
+  for (const node of tree) {
+    const own = balance.get(node.id) ?? 0;
+    let cursor: string | null = node.id;
+    for (let hops = 0; cursor && hops < 12; hops += 1) {
+      if (!rollup.has(cursor)) break;
+      rollup.set(cursor, (rollup.get(cursor) ?? 0) + own);
+      cursor = parentOf.get(cursor) ?? null;
+    }
+  }
+
+  const stats = new Map<string, PotNodeMoney>();
+  for (const node of tree) {
+    stats.set(node.id, {
+      balance: balance.get(node.id) ?? 0,
+      rollup: rollup.get(node.id) ?? 0,
+      allocated: allocated.get(node.id) ?? 0,
+    });
+  }
+  return stats;
+}

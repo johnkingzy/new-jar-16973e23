@@ -60,6 +60,7 @@ function createMockContext(role: "owner" | "editor" | "scoped_editor" | "viewer"
     },
     linkTreeIds: ["pot-1", "pot-2"],
     subtreeIds: new Set(["pot-1", "pot-2"]),
+    subtreeBrainIds: ["brain-1"],
   };
 }
 

@@ -29,6 +29,16 @@ export function formatCurrency(symbol: string, value: number) {
   })}`;
 }
 
+/** Same minor-unit formatting, with a sign when the direction is known. */
+export function formatSignedCurrency(
+  symbol: string,
+  value: number,
+  direction?: "in" | "out",
+) {
+  const sign = direction === "in" ? "+" : direction === "out" ? "−" : "";
+  return `${sign}${formatCurrency(symbol, value)}`;
+}
+
 export function todayISO() {
   return new Date().toISOString().split("T")[0] ?? "";
 }

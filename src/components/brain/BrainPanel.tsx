@@ -8,6 +8,7 @@ import { formatChatWhen } from "@/lib/chat-time";
 import { decideHydrate } from "@/brain/hydrate";
 import { useQueryClient } from "@tanstack/react-query";
 import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
+import type { ChangeProposal } from "@/brain/proposal-schema";
 import { SHARED_BRAIN_COPY, type BrainStatus } from "@/brain/types";
 import { FileUpload, FileUploadContent } from "@/components/prompt-kit/file-upload";
 import { SystemMessage } from "@/components/prompt-kit/system-message";
@@ -23,7 +24,7 @@ import {
   useBrainThreads,
 } from "@/hooks/use-brain";
 import { useNotify } from "@/hooks/use-notify";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 import type { PotNode } from "@/lib/jar-types";
 import { BRAIN_UPLOAD_ACCEPT, BrainComposer } from "./Composer";
 import { BrainMessageList } from "./MessageList";
@@ -53,18 +54,6 @@ function toUiMessages(
       ? (row.parts as ChatMessage["parts"])
       : [{ type: "text", text: "" }],
   }));
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function asNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-function asBool(value: unknown): boolean | undefined {
-  return typeof value === "boolean" ? value : undefined;
 }
 
 function asUuid(value: string): string | undefined {
@@ -516,62 +505,16 @@ export function BrainPanel({
                 },
               );
             }}
-            onConfirmChange={(proposalId, name, output) => {
-              const after = output["after"];
-              const afterRec =
-                after && typeof after === "object" && !Array.isArray(after)
-                  ? (after as Record<string, unknown>)
-                  : {};
-              const kindMap: Record<string, Exclude<ProposalKind, "entries" | "allocate">> = {
-                propose_edit_entry: "edit_entry",
-                propose_delete_entry: "delete_entry",
-                propose_edit_repeat: "edit_repeat",
-                propose_create_repeat: "create_repeat",
-                propose_cancel_repeat: "cancel_repeat",
-              };
-              const kind = kindMap[name];
-              const id = asUuid(proposalId);
-              if (!kind || !id) return;
-              const amountMajor =
-                asNumber(afterRec["amount_major"]) ?? asNumber(output["amount_major"]);
-              mutations.confirmChange.mutate(
-                {
-                  proposalId: id,
-                  kind,
-                  entryId: asString(output["entry_id"]),
-                  ruleId: asString(output["rule_id"]),
-                  potIdForWrite: asString(output["pot_id"]),
-                  direction:
-                    asString(output["direction"]) === "in" ||
-                    asString(afterRec["direction"]) === "in"
-                      ? "in"
-                      : asString(output["direction"]) === "out" ||
-                          asString(afterRec["direction"]) === "out"
-                        ? "out"
-                        : undefined,
-                  ...(amountMajor !== undefined ? { amountMajor } : {}),
-                  entryDate: asString(afterRec["entry_date"]) ?? asString(output["entry_date"]),
-                  nextDate: asString(afterRec["next_date"]),
-                  note:
-                    afterRec["note"] === null
-                      ? null
-                      : (asString(afterRec["note"]) ?? asString(output["note"])),
-                  personId: asString(afterRec["person_id"]) ?? asString(output["person_id"]),
-                  frequency: asString(afterRec["frequency"]) ?? asString(output["frequency"]),
-                  paused: asBool(afterRec["paused"]),
-                  endDate: output["end_date"] === null ? null : asString(output["end_date"]),
-                  summary: asString(output["summary"]),
-                },
-                {
-                  onSuccess: (result) =>
-                    rememberResolution({
-                      proposalId,
-                      kind,
-                      outcome: "confirmed",
-                      summary: result.summary,
-                    }),
-                },
-              );
+            onConfirmChange={(proposal: ChangeProposal) => {
+              mutations.confirmChange.mutate(proposal, {
+                onSuccess: (result) =>
+                  rememberResolution({
+                    proposalId: proposal.proposalId,
+                    kind: proposal.kind,
+                    outcome: "confirmed",
+                    summary: result.summary,
+                  }),
+              });
             }}
             onSkipChange={(proposalId, kind, summary) => {
               const id = asUuid(proposalId);

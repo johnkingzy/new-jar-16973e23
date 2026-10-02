@@ -1,15 +1,7 @@
-export type StagedFact = {
-  id: string;
-  person_id: string | null;
-  target_pot_id: string;
-  amount: number;
-  entry_date: string;
-  direction: "in" | "out";
-  note: string | null;
-  merchant: string | null;
-};
+import { formatSignedCurrency } from "@/lib/jar-format";
+import type { ChangeProposal, FactOverlay, StagedFact } from "@/brain/proposal-schema";
 
-export type FactOverlay = { personId?: string | undefined; targetPotId?: string | undefined };
+export type { FactOverlay, StagedFact };
 
 export function everyFactHasPerson(
   facts: { id: string; person_id: string | null }[],
@@ -18,70 +10,41 @@ export function everyFactHasPerson(
   return facts.every((fact) => Boolean(overlays[fact.id]?.personId ?? fact.person_id));
 }
 
-function money(symbol: string, amountMinor: number, direction?: "in" | "out") {
-  const sign = direction === "in" ? "+" : direction === "out" ? "−" : "";
-  return `${sign}${symbol}${(Math.abs(amountMinor) / 100).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 function personName(people: { id: string; name: string }[], id: string | null | undefined): string {
   if (!id) return "someone";
-  return people.find((p) => p.id === id)?.name ?? "someone";
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function str(value: unknown): string | null {
-  return typeof value === "string" ? value : null;
-}
-
-function asDir(value: unknown): "in" | "out" | undefined {
-  return value === "in" || value === "out" ? value : undefined;
+  return people.find((person) => person.id === id)?.name ?? "someone";
 }
 
 export function formatChangeLines(
-  kind: string,
-  output: Record<string, unknown>,
+  proposal: ChangeProposal,
   currencySymbol: string,
   people: { id: string; name: string }[],
 ): string[] {
-  const before = asRecord(output["before"]);
-  const after = asRecord(output["after"]);
-  if (kind === "edit_entry" && before && after) {
-    return [
-      `${money(currencySymbol, Number(before["amount"]), asDir(before["direction"]))} on ${String(before["entry_date"])} becomes ${money(currencySymbol, Number(after["amount"]), asDir(after["direction"]))} on ${String(after["entry_date"])}.`,
-      `Person: ${personName(people, str(before["person_id"]))} → ${personName(people, str(after["person_id"]))}.`,
-      after["note"] ? `Note: ${String(after["note"])}` : "No note.",
-    ];
+  switch (proposal.kind) {
+    case "edit_entry":
+      return [
+        `${formatSignedCurrency(currencySymbol, proposal.before.amount, proposal.before.direction)} on ${proposal.before.entry_date} becomes ${formatSignedCurrency(currencySymbol, proposal.after.amount, proposal.after.direction)} on ${proposal.after.entry_date}.`,
+        `Person: ${personName(people, proposal.before.person_id)} → ${personName(people, proposal.after.person_id)}.`,
+        proposal.after.note ? `Note: ${proposal.after.note}` : "No note.",
+      ];
+    case "delete_entry":
+      return [
+        `Remove ${formatSignedCurrency(currencySymbol, proposal.before.amount, proposal.before.direction)} on ${proposal.before.entry_date} (${personName(people, proposal.before.person_id)}).`,
+      ];
+    case "edit_repeat":
+      return [
+        `Repeat ${formatSignedCurrency(currencySymbol, proposal.before.amount)} ${proposal.before.frequency} becomes ${formatSignedCurrency(currencySymbol, proposal.after.amount)} ${proposal.after.frequency}.`,
+        `Next: ${proposal.before.next_date} → ${proposal.after.next_date}.`,
+        proposal.after.paused ? "Will pause." : "Will stay active.",
+      ];
+    case "create_repeat":
+      return [
+        `New ${proposal.frequency} ${proposal.direction} of ${formatSignedCurrency(currencySymbol, proposal.amount_minor)} starting ${proposal.entry_date}.`,
+        `Person: ${personName(people, proposal.person_id)}.`,
+      ];
+    case "cancel_repeat":
+      return [
+        `Stop the ${proposal.before.frequency} ${formatSignedCurrency(currencySymbol, proposal.before.amount)} repeat. Booked rows stay.`,
+      ];
   }
-  if (kind === "delete_entry" && before) {
-    return [
-      `Remove ${money(currencySymbol, Number(before["amount"]), asDir(before["direction"]))} on ${String(before["entry_date"])} (${personName(people, str(before["person_id"]))}).`,
-    ];
-  }
-  if (kind === "edit_repeat" && before && after) {
-    return [
-      `Repeat ${money(currencySymbol, Number(before["amount"]))} ${String(before["frequency"])} becomes ${money(currencySymbol, Number(after["amount"]))} ${String(after["frequency"])}.`,
-      `Next: ${String(before["next_date"])} → ${String(after["next_date"])}.`,
-      after["paused"] ? "Will pause." : "Will stay active.",
-    ];
-  }
-  if (kind === "create_repeat") {
-    return [
-      `New ${String(output["frequency"])} ${asDir(output["direction"]) === "in" ? "in" : "out"} of ${currencySymbol}${Number(output["amount_major"]).toFixed(2)} starting ${String(output["entry_date"])}.`,
-      `Person: ${personName(people, str(output["person_id"]))}.`,
-    ];
-  }
-  if (kind === "cancel_repeat" && before) {
-    return [
-      `Stop the ${String(before["frequency"])} ${money(currencySymbol, Number(before["amount"]))} repeat. Booked rows stay.`,
-    ];
-  }
-  return ["Proposed jar change."];
 }

@@ -9,7 +9,7 @@ import {
   RECURRENCE_FREQUENCIES,
   type RecurrenceFrequency,
 } from "@/lib/recurrence";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 
 const ADD_PERSON = "__add_person__";
 const HERE = "__here__";

@@ -39,7 +39,18 @@ export type BrainContext = {
   linkTreeIds: string[];
   /** Open jar plus descendants. Facts, ledger queries, confirm targets. */
   subtreeIds: Set<string>;
+  /** Brain rows for that same subtree. Always includes this jar's brain. */
+  subtreeBrainIds: string[];
 };
+
+async function loadSubtreeBrainIds(potIds: string[], ownBrainId: string): Promise<string[]> {
+  if (potIds.length === 0) return [ownBrainId];
+  const { data, error } = await supabaseAdmin.from("jar_brains").select("id").in("pot_id", potIds);
+  if (error) throw new Error("Couldn't load brains.");
+  const ids = (data ?? []).map((row) => row.id);
+  if (!ids.includes(ownBrainId)) ids.unshift(ownBrainId);
+  return ids;
+}
 
 async function getOrCreateBrain(potId: string): Promise<JarBrainRow> {
   const { data: existing, error: readError } = await supabaseAdmin
@@ -89,6 +100,7 @@ export async function requireBrainContext(
   const brain = await getOrCreateBrain(scope.id);
   if (brain.disabled_at) throw new BrainDisabledError();
 
+  const subtreeIds = collectSubtreeIds(tree, scope.id);
   return {
     userId,
     token,
@@ -97,7 +109,8 @@ export async function requireBrainContext(
     tree,
     brain,
     linkTreeIds: tree.map((p) => p.id),
-    subtreeIds: collectSubtreeIds(tree, scope.id),
+    subtreeIds,
+    subtreeBrainIds: await loadSubtreeBrainIds([...subtreeIds], brain.id),
   };
 }
 

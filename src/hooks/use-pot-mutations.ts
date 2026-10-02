@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useNotify } from "@/hooks/use-notify";
+import { toMinorUnits } from "@/lib/jar-totals";
 import {
   cancelRecurring,
   createSubJar,
@@ -96,7 +97,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   >({
     mutationFn: async (values: EntryValues) => {
       const { potId: childPotId, newSubJarName, amount, personId, ...rest } = values;
-      const minor = Math.round(amount * 100);
+      const minor = toMinorUnits(amount);
       if (childPotId || newSubJarName) {
         return allocateFn({
           data: {
@@ -171,7 +172,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
         data: {
           token,
           ruleId: values.ruleId,
-          amount: Math.round(values.amount * 100),
+          amount: toMinorUnits(values.amount),
           personId: values.personId,
           nextDate: values.entryDate,
           frequency: values.frequency,
@@ -194,7 +195,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           ...scope,
           entryId: values.id,
           ...(values.direction ? { direction: values.direction } : {}),
-          ...(values.amount !== undefined ? { amount: Math.round(values.amount * 100) } : {}),
+          ...(values.amount !== undefined ? { amount: toMinorUnits(values.amount) } : {}),
           ...(values.personId ? { personId: values.personId } : {}),
           ...(values.entryDate ? { entryDate: values.entryDate } : {}),
           ...(values.note !== undefined ? { note: values.note } : {}),

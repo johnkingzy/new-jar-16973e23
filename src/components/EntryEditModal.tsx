@@ -2,7 +2,7 @@ import { Modal } from "antd";
 import { EntryForm } from "@/components/EntryForm";
 import type { EntryRecord } from "@/lib/jar-format";
 import type { RecurrenceDraft } from "@/lib/jar-types";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 
 type EntryEdit = {
   id: string;

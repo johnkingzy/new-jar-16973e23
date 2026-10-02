@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import type { BrainFeedbackVote } from "@/brain/types";
 import type { ProposalKind } from "@/brain/proposal-kinds";
+import type { ChangeProposal } from "@/brain/proposal-schema";
 import {
   brainStatus,
   confirmAllocation,
@@ -179,23 +180,7 @@ export function useBrainMutations(token: string, potId: string | undefined) {
       onError: (err: Error) => notify.fail(err.message),
     }),
     confirmChange: useMutation({
-      mutationFn: (input: {
-        proposalId: string;
-        kind: Exclude<ProposalKind, "entries" | "allocate">;
-        entryId?: string | undefined;
-        ruleId?: string | undefined;
-        potIdForWrite?: string | undefined;
-        direction?: "in" | "out" | undefined;
-        amountMajor?: number | undefined;
-        entryDate?: string | undefined;
-        nextDate?: string | undefined;
-        note?: string | null | undefined;
-        personId?: string | undefined;
-        frequency?: string | undefined;
-        paused?: boolean | undefined;
-        endDate?: string | null | undefined;
-        summary?: string | undefined;
-      }) => changeFn({ data: { ...args, ...input } }),
+      mutationFn: (input: ChangeProposal) => changeFn({ data: { ...args, ...input } }),
       onSuccess: (result) => {
         invalidateBrain();
         notify.ok(result.summary);

@@ -2,11 +2,21 @@ import { tool } from "ai";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { summariseUpcoming, todayISO } from "@/lib/jar-format";
-import type { UpcomingItem } from "@/lib/jar-types";
 import { collectSubtreeIds, computeJarTotals, toMinorUnits } from "@/lib/jar-totals";
+import { buildUpcoming, type UpcomingRule } from "@/lib/jar-upcoming";
 import { applyDueRecurring, type Entry } from "@/lib/pots.server";
-import { isRecurrenceFrequency } from "@/lib/recurrence";
+import { isRecurrenceFrequency, type RecurrenceFrequency } from "@/lib/recurrence";
 import type { BrainContext } from "./access.server";
+import { matchPerson } from "./match-person";
+import {
+  allocateProposalSchema,
+  cancelRepeatProposalSchema,
+  createRepeatProposalSchema,
+  deleteEntryProposalSchema,
+  editEntryProposalSchema,
+  editRepeatProposalSchema,
+  entriesProposalSchema,
+} from "./proposal-schema";
 import { searchDocuments, wrapSearchMatches } from "./collections.server";
 import { assertEntryDate, isWeekendIso, resolveRelativeDate, type RelativeDate } from "./dates";
 import { insertChatFact } from "./facts.server";
@@ -18,20 +28,8 @@ import { recordUsage } from "./usage.server";
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const relative = z.enum(["today", "yesterday", "last_friday", "this_friday", "last_week_start"]);
 
-function isFinished(endDate: string | null, nextDate: string): boolean {
-  return Boolean(endDate && nextDate > endDate);
-}
-
-async function subtreeBrainIds(ctx: BrainContext): Promise<string[]> {
-  const cached = (ctx as unknown as { _cachedBrainIds?: string[] })._cachedBrainIds;
-  if (cached) return cached;
-  const ids = [...ctx.subtreeIds];
-  if (ids.length === 0) return [];
-  const { data, error } = await supabaseAdmin.from("jar_brains").select("id").in("pot_id", ids);
-  if (error) throw new Error("Couldn't load brains.");
-  const brainIds = (data ?? []).map((row) => row.id);
-  (ctx as unknown as { _cachedBrainIds?: string[] })._cachedBrainIds = brainIds;
-  return brainIds;
+function ruleFrequency(value: string): RecurrenceFrequency {
+  return isRecurrenceFrequency(value) ? value : "monthly";
 }
 
 async function loadSubtreeEntries(
@@ -43,10 +41,7 @@ async function loadSubtreeEntries(
   const scopeId = potId ?? ctx.scope.id;
   if (!ctx.subtreeIds.has(scopeId)) throw new Error("That jar isn't in scope.");
   const ids = [...ctx.subtreeIds];
-  let query = supabaseAdmin
-    .from("entries")
-    .select("*")
-    .in("pot_id", ids);
+  let query = supabaseAdmin.from("entries").select("*").in("pot_id", ids);
   if (opts?.date_from) query = query.gte("entry_date", opts.date_from);
   if (opts?.date_to) query = query.lte("entry_date", opts.date_to);
   const { data, error } = await query
@@ -202,7 +197,7 @@ export function buildJarTools(ctx: BrainContext) {
       limit: z.number().int().min(1).max(100).optional(),
     }),
     execute: async (input) => {
-      const brainIds = await subtreeBrainIds(ctx);
+      const brainIds = ctx.subtreeBrainIds;
       if (brainIds.length === 0) {
         return { rows: [], sql_sum_in: 0, sql_sum_out: 0, truncated: false };
       }
@@ -288,60 +283,33 @@ export function buildJarTools(ctx: BrainContext) {
       "Repeats and future-dated entries. Recurring items have ruleId (no entryId). jarName is only set when the item lives in a sub-jar. Paused items are listed but not owed.",
     inputSchema: z.object({}),
     execute: async () => {
-      await applyDueRecurring(ctx.linkTreeIds);
       const today = todayISO();
       const entries = await loadSubtreeEntries(ctx);
-      const { data: recurringRows } = await supabaseAdmin
+      const { data: recurringRows, error } = await supabaseAdmin
         .from("recurring_entries")
         .select("*")
         .in("pot_id", [...ctx.subtreeIds]);
-      const nameById = new Map(ctx.tree.map((n) => [n.id, n.name]));
-      const upcoming: UpcomingItem[] = [];
-      for (const entry of entries) {
-        if (!ctx.subtreeIds.has(entry.pot_id)) continue;
-        if (entry.entry_date <= today) continue;
-        const internal = Boolean(
-          entry.transfer_pot_id && ctx.subtreeIds.has(entry.transfer_pot_id),
-        );
-        if (internal && entry.pot_id !== ctx.scope.id) continue;
-        upcoming.push({
-          key: `entry:${entry.id}`,
-          kind: "entry",
-          entryId: entry.id,
-          ruleId: entry.recurring_entry_id,
-          potId: entry.pot_id,
-          jarName: entry.pot_id === ctx.scope.id ? null : (nameById.get(entry.pot_id) ?? null),
-          direction: entry.direction,
-          amount: entry.amount,
-          personId: entry.person_id,
-          note: entry.note,
-          date: entry.entry_date,
-          frequency: null,
-          paused: false,
-          isTransfer: Boolean(entry.transfer_pot_id),
-        });
-      }
-      for (const row of recurringRows ?? []) {
-        if (!ctx.subtreeIds.has(row.pot_id)) continue;
-        if (isFinished(row.end_date, row.next_date)) continue;
-        upcoming.push({
-          key: `rule:${row.id}`,
-          kind: "recurring",
-          entryId: null,
-          ruleId: row.id,
-          potId: row.pot_id,
-          jarName: row.pot_id === ctx.scope.id ? null : (nameById.get(row.pot_id) ?? null),
-          direction: row.direction,
-          amount: row.amount,
-          personId: row.person_id,
-          note: row.note,
-          date: row.paused && row.next_date < today ? today : row.next_date,
-          frequency: isRecurrenceFrequency(row.frequency) ? row.frequency : "monthly",
-          paused: row.paused,
-          isTransfer: false,
-        });
-      }
-      upcoming.sort((a, b) => a.date.localeCompare(b.date));
+      if (error) throw new Error("Couldn't load repeats.");
+      const rules: UpcomingRule[] = (recurringRows ?? []).map((row) => ({
+        id: row.id,
+        pot_id: row.pot_id,
+        direction: row.direction,
+        amount: row.amount,
+        person_id: row.person_id,
+        note: row.note,
+        frequency: ruleFrequency(row.frequency),
+        next_date: row.next_date,
+        end_date: row.end_date,
+        paused: row.paused,
+      }));
+      const upcoming = buildUpcoming({
+        entries,
+        rules,
+        scopeId: ctx.scope.id,
+        subtreeIds: ctx.subtreeIds,
+        nameById: new Map(ctx.tree.map((node) => [node.id, node.name])),
+        today,
+      });
       const { own } = computeJarTotals(ctx.scope.id, ctx.subtreeIds, entries, today);
       const commitments = summariseUpcoming(own.balance, upcoming);
       return {
@@ -360,7 +328,7 @@ export function buildJarTools(ctx: BrainContext) {
       source_id: z.string().uuid().optional(),
     }),
     execute: async (input) => {
-      const brainIds = await subtreeBrainIds(ctx);
+      const brainIds = ctx.subtreeBrainIds;
       const { data: brains, error: brainError } = await supabaseAdmin
         .from("jar_brains")
         .select("id, xai_collection_id")
@@ -446,7 +414,7 @@ export function buildJarTools(ctx: BrainContext) {
       source_id: z.string().uuid(),
     }),
     execute: async (input) => {
-      const brainIds = await subtreeBrainIds(ctx);
+      const brainIds = ctx.subtreeBrainIds;
       const { data, error } = await supabaseAdmin
         .from("brain_sources")
         .select("id, filename, status, index_status, fact_count, truncated, error")
@@ -500,7 +468,7 @@ export function buildJarTools(ctx: BrainContext) {
           }> = [];
 
           if (input.fact_ids?.length) {
-            const brainIds = await subtreeBrainIds(ctx);
+            const brainIds = ctx.subtreeBrainIds;
             const { data, error } = await supabaseAdmin
               .from("brain_facts")
               .select("id, person_id, target_pot_id, amount, entry_date, direction, note, merchant")
@@ -528,15 +496,9 @@ export function buildJarTools(ctx: BrainContext) {
               relative: input.new_entry.relative,
             });
             let personId = input.new_entry.person_id ?? input.person_id ?? null;
-            let needsName = false;
             if (!personId && input.new_entry.person_name) {
               const people = await listPeopleRows(ctx);
-              const needle = input.new_entry.person_name.trim().toLowerCase();
-              const exact = people.filter((p) => p.name.toLowerCase() === needle);
-              const prefix = people.filter((p) => p.name.toLowerCase().startsWith(needle));
-              const hits = exact.length === 1 ? exact : prefix.length === 1 ? prefix : [];
-              if (hits.length === 1) personId = hits[0]!.id;
-              else needsName = true;
+              personId = matchPerson(people, input.new_entry.person_name)?.id ?? null;
             }
             const targetPotId =
               input.new_entry.target_pot_id ?? input.target_pot_id ?? ctx.scope.id;
@@ -552,21 +514,20 @@ export function buildJarTools(ctx: BrainContext) {
               merchant: null,
             });
             facts.push(row);
-            if (needsName) overlays[row.id] = overlays[row.id] ?? {};
           }
 
-          const needs_person = facts.some((f) => {
-            const overlay = overlays[f.id];
-            return !(overlay?.personId ?? f.person_id);
+          const needs_person = facts.some((fact) => {
+            const overlay = overlays[fact.id];
+            return !(overlay?.personId ?? fact.person_id);
           });
 
-          return {
+          return entriesProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "entries" as const,
+            kind: "entries",
             facts,
             overlays,
             needs_person,
-          };
+          });
         },
       });
 
@@ -628,19 +589,16 @@ export function buildJarTools(ctx: BrainContext) {
           }
           let personId = input.person_id ?? null;
           if (!personId && input.person_name) {
-            const people = await listPeopleRows(ctx);
-            const needle = input.person_name.trim().toLowerCase();
-            const hits = people.filter((p) => p.name.toLowerCase() === needle);
-            if (hits.length === 1) personId = hits[0]!.id;
+            personId = matchPerson(await listPeopleRows(ctx), input.person_name)?.id ?? null;
           }
           const entryDate =
             input.relative || input.entry_date
               ? resolveDate({ entry_date: input.entry_date, relative: input.relative })
               : undefined;
           const amountMinor = input.amount !== undefined ? toMinorUnits(input.amount) : undefined;
-          return {
+          return editEntryProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "edit_entry" as const,
+            kind: "edit_entry",
             entry_id: entry.id,
             pot_id: entry.pot_id,
             before: {
@@ -659,7 +617,7 @@ export function buildJarTools(ctx: BrainContext) {
               direction: entry.direction,
             },
             summary: "Replace the booked row. One write, not a second line.",
-          };
+          });
         },
       });
 
@@ -673,9 +631,9 @@ export function buildJarTools(ctx: BrainContext) {
         }),
         execute: async (input) => {
           const entry = await loadScopedEntry(input.entry_id);
-          return {
+          return deleteEntryProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "delete_entry" as const,
+            kind: "delete_entry",
             entry_id: entry.id,
             pot_id: entry.pot_id,
             before: {
@@ -687,7 +645,7 @@ export function buildJarTools(ctx: BrainContext) {
               is_transfer: Boolean(entry.transfer_group),
             },
             summary: "Remove this booked row.",
-          };
+          });
         },
       });
 
@@ -713,15 +671,16 @@ export function buildJarTools(ctx: BrainContext) {
               ? resolveDate({ entry_date: input.next_date, relative: input.relative })
               : undefined;
           const amountMinor = input.amount !== undefined ? toMinorUnits(input.amount) : undefined;
-          return {
+          const frequency = ruleFrequency(rule.frequency);
+          return editRepeatProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "edit_repeat" as const,
+            kind: "edit_repeat",
             rule_id: rule.id,
             pot_id: rule.pot_id,
             before: {
               amount: rule.amount,
               next_date: rule.next_date,
-              frequency: rule.frequency,
+              frequency,
               paused: rule.paused,
               person_id: rule.person_id,
               note: rule.note,
@@ -731,14 +690,14 @@ export function buildJarTools(ctx: BrainContext) {
               amount: amountMinor ?? rule.amount,
               amount_major: amountMinor !== undefined ? input.amount : rule.amount / 100,
               next_date: nextDate ?? rule.next_date,
-              frequency: input.frequency ?? rule.frequency,
+              frequency: input.frequency ?? frequency,
               paused: input.paused ?? rule.paused,
               person_id: input.person_id ?? rule.person_id,
               note: input.note === undefined ? rule.note : input.note,
               direction: rule.direction,
             },
             summary: "Update the live repeat. Booked rows stay as they were.",
-          };
+          });
         },
       });
 
@@ -765,16 +724,13 @@ export function buildJarTools(ctx: BrainContext) {
           });
           let personId = input.person_id ?? null;
           if (!personId && input.person_name) {
-            const people = await listPeopleRows(ctx);
-            const needle = input.person_name.trim().toLowerCase();
-            const hits = people.filter((p) => p.name.toLowerCase() === needle);
-            if (hits.length === 1) personId = hits[0]!.id;
+            personId = matchPerson(await listPeopleRows(ctx), input.person_name)?.id ?? null;
           }
           const potId = input.target_pot_id ?? ctx.scope.id;
           if (!ctx.subtreeIds.has(potId)) throw new Error("That jar isn't in scope.");
-          return {
+          return createRepeatProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "create_repeat" as const,
+            kind: "create_repeat",
             pot_id: potId,
             direction: input.direction,
             amount_major: input.amount,
@@ -786,7 +742,7 @@ export function buildJarTools(ctx: BrainContext) {
             end_date: input.end_date ?? null,
             needs_person: !personId,
             summary: "Set up a new repeat.",
-          };
+          });
         },
       });
 
@@ -799,20 +755,20 @@ export function buildJarTools(ctx: BrainContext) {
         }),
         execute: async (input) => {
           const rule = await loadScopedRule(input.rule_id);
-          return {
+          return cancelRepeatProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "cancel_repeat" as const,
+            kind: "cancel_repeat",
             rule_id: rule.id,
             pot_id: rule.pot_id,
             before: {
               amount: rule.amount,
               next_date: rule.next_date,
-              frequency: rule.frequency,
+              frequency: ruleFrequency(rule.frequency),
               note: rule.note,
               direction: rule.direction,
             },
             summary: "Stop this repeat. Booked rows stay.",
-          };
+          });
         },
       });
 
@@ -843,16 +799,16 @@ export function buildJarTools(ctx: BrainContext) {
             entry_date: input.entry_date,
             relative: input.relative,
           });
-          return {
+          return allocateProposalSchema.parse({
             proposalId: crypto.randomUUID(),
-            kind: "allocate" as const,
+            kind: "allocate",
             to_pot_id: child.id,
             to_pot_name: child.name,
             amount_major: input.amount,
             amount_minor: amountMinor,
             entry_date: entryDate,
             note: input.note ?? null,
-          };
+          });
         },
       })
     : null;

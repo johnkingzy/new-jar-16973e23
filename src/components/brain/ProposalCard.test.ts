@@ -36,8 +36,11 @@ describe("everyFactHasPerson", () => {
 describe("formatChangeLines", () => {
   it("describes replacing a booked row", () => {
     const lines = formatChangeLines(
-      "edit_entry",
       {
+        proposalId: "11111111-1111-4111-8111-111111111111",
+        kind: "edit_entry",
+        entry_id: "22222222-2222-4222-8222-222222222222",
+        pot_id: "33333333-3333-4333-8333-333333333333",
         before: {
           amount: 678,
           entry_date: "2026-08-12",
@@ -51,7 +54,9 @@ describe("formatChangeLines", () => {
           direction: "out",
           person_id: "p1",
           note: "Intuit",
+          amount_major: 12.43,
         },
+        summary: "Updated.",
       },
       "C$",
       [{ id: "p1", name: "Sam" }],

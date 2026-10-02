@@ -26,13 +26,20 @@ import { SystemMessage } from "@/components/prompt-kit/system-message";
 import { ThinkingBar } from "@/components/prompt-kit/thinking-bar";
 import { Tool, type ToolPart } from "@/components/prompt-kit/tool";
 import { Button } from "@/components/ui/button";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 import type { PotNode } from "@/lib/jar-types";
 import type { BrainProposalResolution, ProposalKind } from "@/brain/proposal-kinds";
+import {
+  allocateProposalSchema,
+  changeProposalSchema,
+  entriesProposalSchema,
+  type ChangeProposal,
+  type FactOverlay,
+} from "@/brain/proposal-schema";
 import type { BrainFeedbackVote } from "@/brain/types";
 import { AllocateProposalCard, ChangeProposalCard, EntryProposalCard } from "./ProposalCard";
 import { formatChatWhen } from "@/lib/chat-time";
-import { formatChangeLines, type FactOverlay, type StagedFact } from "./proposal";
+import { formatChangeLines } from "./proposal";
 
 type ChatMessage = UIMessage<{ createdAt?: string }>;
 
@@ -66,34 +73,13 @@ const CHANGE_TOOLS = new Set([
   "propose_cancel_repeat",
 ]);
 
-const CHANGE_TITLES: Record<string, { title: string; confirm: string; kind: ProposalKind }> = {
-  propose_edit_entry: { title: "Replace booked row", confirm: "Confirm edit", kind: "edit_entry" },
-  propose_delete_entry: {
-    title: "Remove booked row",
-    confirm: "Confirm delete",
-    kind: "delete_entry",
-  },
-  propose_edit_repeat: { title: "Update repeat", confirm: "Confirm update", kind: "edit_repeat" },
-  propose_create_repeat: { title: "New repeat", confirm: "Confirm repeat", kind: "create_repeat" },
-  propose_cancel_repeat: { title: "Stop repeat", confirm: "Confirm stop", kind: "cancel_repeat" },
+const CHANGE_TITLES: Record<ChangeProposal["kind"], { title: string; confirm: string }> = {
+  edit_entry: { title: "Replace booked row", confirm: "Confirm edit" },
+  delete_entry: { title: "Remove booked row", confirm: "Confirm delete" },
+  edit_repeat: { title: "Update repeat", confirm: "Confirm update" },
+  create_repeat: { title: "New repeat", confirm: "Confirm repeat" },
+  cancel_repeat: { title: "Stop repeat", confirm: "Confirm stop" },
 };
-
-function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
-
-function proposalIdOf(output: Record<string, unknown> | null, toolCallId?: string): string {
-  const id = output?.["proposalId"];
-  if (typeof id === "string" && isUuid(id)) return id;
-  if (toolCallId && isUuid(toolCallId)) return toolCallId;
-  return "";
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
 
 function toolName(part: MessagePart): string | null {
   if (part.type === "dynamic-tool") return part.toolName;
@@ -261,7 +247,7 @@ function ProposalParts({
     },
   ) => void;
   onSkipAllocation: (proposalId: string) => void;
-  onConfirmChange: (proposalId: string, name: string, output: Record<string, unknown>) => void;
+  onConfirmChange: (proposal: ChangeProposal) => void;
   onSkipChange: (proposalId: string, kind: ProposalKind, summary: string) => void;
 }) {
   return (
@@ -269,71 +255,77 @@ function ProposalParts({
       {parts.map((part, i) => {
         const name = toolName(part);
         const mapped = toToolPart(part);
-        if (!name || !mapped || mapped.state !== "output-available") return null;
-        const output = mapped.output ?? null;
-        const proposalId = proposalIdOf(output, mapped.toolCallId);
-        const resolution = proposalId ? resolutions[proposalId] : undefined;
-        if (name === "propose_entries" && output && Array.isArray(output["facts"])) {
+        if (!name || !mapped || mapped.state !== "output-available" || !mapped.output) return null;
+        const output = mapped.output;
+        if (name === "propose_entries") {
+          const parsed = entriesProposalSchema.safeParse(output);
+          if (!parsed.success) return null;
+          const proposal = parsed.data;
           return (
             <EntryProposalCard
-              key={`propose-${i}`}
-              proposalId={proposalId || `legacy-entries-${i}`}
-              facts={output["facts"] as StagedFact[]}
-              overlays={(output["overlays"] as Record<string, FactOverlay>) ?? {}}
+              key={proposal.proposalId}
+              proposalId={proposal.proposalId}
+              facts={proposal.facts}
+              overlays={proposal.overlays}
               people={people}
               jars={jars}
               currencySymbol={currencySymbol}
               canEdit={canEdit}
               confirming={confirming}
-              resolution={resolution}
+              resolution={resolutions[proposal.proposalId]}
               onConfirm={onConfirmFacts}
               onSkip={onSkipFacts}
             />
           );
         }
-        if (name === "propose_allocation" && output && typeof output["to_pot_id"] === "string") {
+        if (name === "propose_allocation") {
+          const parsed = allocateProposalSchema.safeParse(output);
+          if (!parsed.success) return null;
+          const proposal = parsed.data;
           return (
             <AllocateProposalCard
-              key={`alloc-${i}`}
-              proposalId={proposalId || `legacy-alloc-${i}`}
-              toPotId={output["to_pot_id"] as string}
-              toPotName={String(output["to_pot_name"] ?? "")}
-              amountMajor={Number(output["amount_major"] ?? 0)}
-              entryDate={String(output["entry_date"] ?? "")}
-              note={typeof output["note"] === "string" ? output["note"] : null}
+              key={proposal.proposalId}
+              proposalId={proposal.proposalId}
+              toPotId={proposal.to_pot_id}
+              toPotName={proposal.to_pot_name}
+              amountMajor={proposal.amount_major}
+              entryDate={proposal.entry_date}
+              note={proposal.note}
               currencySymbol={currencySymbol}
               canAllocate={canAllocate}
               confirming={confirming}
-              resolution={resolution}
+              resolution={resolutions[proposal.proposalId]}
               onConfirm={() =>
-                onConfirmAllocation(proposalId, {
-                  toPotId: output["to_pot_id"] as string,
-                  amountMajor: Number(output["amount_major"] ?? 0),
-                  entryDate: String(output["entry_date"] ?? ""),
-                  note: typeof output["note"] === "string" ? output["note"] : undefined,
+                onConfirmAllocation(proposal.proposalId, {
+                  toPotId: proposal.to_pot_id,
+                  amountMajor: proposal.amount_major,
+                  entryDate: proposal.entry_date,
+                  ...(proposal.note ? { note: proposal.note } : {}),
                 })
               }
-              onSkip={() => onSkipAllocation(proposalId)}
+              onSkip={() => onSkipAllocation(proposal.proposalId)}
             />
           );
         }
-        if (CHANGE_TOOLS.has(name) && output) {
-          const meta = CHANGE_TITLES[name];
-          if (!meta) return null;
-          const needsPerson = Boolean(output["needs_person"]) && !output["person_id"];
-          const lines = formatChangeLines(meta.kind, output, currencySymbol, people);
+        if (CHANGE_TOOLS.has(name)) {
+          const parsed = changeProposalSchema.safeParse(output);
+          if (!parsed.success) return null;
+          const proposal = parsed.data;
+          const meta = CHANGE_TITLES[proposal.kind];
+          const needsPerson = proposal.kind === "create_repeat" && proposal.needs_person;
+          const lines = formatChangeLines(proposal, currencySymbol, people);
           if (needsPerson) lines.push("Name the person and ask again.");
           return (
             <ChangeProposalCard
-              key={`change-${i}`}
+              key={proposal.proposalId}
               title={meta.title}
               lines={lines}
               canWrite={canEdit && !needsPerson}
               confirming={confirming}
-              resolution={resolution}
+              resolution={resolutions[proposal.proposalId]}
               confirmLabel={meta.confirm}
-              onConfirm={() => onConfirmChange(proposalId, name, output)}
-              onSkip={() => onSkipChange(proposalId, meta.kind, "Skipped.")}
+              onConfirm={() => onConfirmChange(proposal)}
+              onSkip={() => onSkipChange(proposal.proposalId, proposal.kind, "Skipped.")}
             />
           );
         }
@@ -391,7 +383,7 @@ export function BrainMessageList({
     },
   ) => void;
   onSkipAllocation: (proposalId: string) => void;
-  onConfirmChange: (proposalId: string, name: string, output: Record<string, unknown>) => void;
+  onConfirmChange: (proposal: ChangeProposal) => void;
   onSkipChange: (proposalId: string, kind: ProposalKind, summary: string) => void;
   onFeedback: (messageId: string, vote: BrainFeedbackVote) => void;
   onSuggest: (text: string) => void;

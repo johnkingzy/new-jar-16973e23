@@ -8,7 +8,7 @@ import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type Commitments } from "@/lib/jar-format";
 import type { UpcomingItem } from "@/lib/jar-types";
 import { FREQUENCY_BADGE, isRecurrenceFrequency } from "@/lib/recurrence";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 
 interface JarUpcomingTileProps {
   items: UpcomingItem[];

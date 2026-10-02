@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Select, Space, Tag, Typography } from "antd";
-import { formatCurrency } from "@/lib/jar-format";
-import type { Person } from "@/lib/pots.server";
+import { formatSignedCurrency } from "@/lib/jar-format";
+import type { Person } from "@/lib/pot-types";
 import type { PotNode } from "@/lib/jar-types";
 import type { BrainProposalResolution } from "@/brain/proposal-kinds";
 import { everyFactHasPerson, type FactOverlay, type StagedFact } from "./proposal";
@@ -26,8 +26,7 @@ function useWhichAction(confirming: boolean) {
 }
 
 function money(symbol: string, amountMinor: number, direction?: "in" | "out") {
-  const sign = direction === "in" ? "+" : direction === "out" ? "−" : "";
-  return `${sign}${formatCurrency(symbol, amountMinor)}`;
+  return formatSignedCurrency(symbol, amountMinor, direction);
 }
 
 export function EntryProposalCard({

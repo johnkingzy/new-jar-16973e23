@@ -57,6 +57,7 @@ function createMockContext(role: "owner" | "editor" | "scoped_editor" | "viewer"
     },
     linkTreeIds: ["pot-1"],
     subtreeIds: new Set(["pot-1"]),
+    subtreeBrainIds: ["brain-1"],
   };
 }
 
@@ -81,7 +82,21 @@ describe("confirm.server - permission checks", () => {
   it("rejects confirmChange when role is viewer", async () => {
     const ctx = createMockContext("viewer");
     await expect(
-      confirmChange(ctx, { proposalId: "p1", kind: "delete_entry", entryId: "e1" }),
+      confirmChange(ctx, {
+        proposalId: "11111111-1111-4111-8111-111111111111",
+        kind: "delete_entry",
+        entry_id: "22222222-2222-4222-8222-222222222222",
+        pot_id: "33333333-3333-4333-8333-333333333333",
+        before: {
+          amount: 100,
+          entry_date: "2026-09-01",
+          note: null,
+          person_id: null,
+          direction: "out",
+          is_transfer: false,
+        },
+        summary: "Remove it.",
+      }),
     ).rejects.toThrow("Not allowed to change the jar");
   });
 

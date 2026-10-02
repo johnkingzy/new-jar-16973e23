@@ -3,7 +3,7 @@ import { Button, Card, Form, Input, Radio, Space, Tag, Typography } from "antd";
 import { Eye, PencilLine, Share2, UserCheck } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { ShareLinkDraft, ShareLinkSummary } from "@/lib/jar-types";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 
 /** Owner is deliberately absent: it isn't offered when creating a share link. */

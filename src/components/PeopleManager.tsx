@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { PersonDraft } from "@/lib/jar-types";
 import { personInitials } from "@/components/MiniJar";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 
 interface PeopleManagerProps {
   people: Person[];

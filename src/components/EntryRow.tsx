@@ -3,7 +3,7 @@ import { Tag, Tooltip, Typography } from "antd";
 import { Minus, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
 import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type EntryRecord } from "@/lib/jar-format";
-import type { Person } from "@/lib/pots.server";
+import type { Person } from "@/lib/pot-types";
 
 const NOTE_EXCERPT = 90;
 

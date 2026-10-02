@@ -9,9 +9,9 @@ import {
   updateRecurring,
 } from "@/lib/pots.server";
 import { toMinorUnits } from "@/lib/jar-totals";
-import { isRecurrenceFrequency } from "@/lib/recurrence";
 import type { BrainContext } from "./access.server";
 import { getProposalResolution, recordProposalResolution } from "./proposals.server";
+import type { ChangeProposal } from "./proposal-schema";
 import type { ProposalKind } from "./proposal-kinds";
 import { logBrainEvent } from "./usage.server";
 
@@ -356,32 +356,16 @@ export async function skipProposal(
 
 export async function confirmChange(
   ctx: BrainContext,
-  input: {
-    proposalId: string;
-    kind: Exclude<ProposalKind, "entries" | "allocate">;
-    entryId?: string | undefined;
-    ruleId?: string | undefined;
-    potIdForWrite?: string | undefined;
-    direction?: "in" | "out" | undefined;
-    amountMajor?: number | undefined;
-    entryDate?: string | undefined;
-    nextDate?: string | undefined;
-    note?: string | null | undefined;
-    personId?: string | undefined;
-    frequency?: string | undefined;
-    paused?: boolean | undefined;
-    endDate?: string | null | undefined;
-    summary?: string | undefined;
-  },
+  proposal: ChangeProposal,
 ): Promise<{ summary: string }> {
   if (!canWriteEntries(ctx)) throw new Error("Not allowed to change the jar");
-  const existing = await getProposalResolution(ctx, input.proposalId);
+  const existing = await getProposalResolution(ctx, proposal.proposalId);
   if (existing) return { summary: existing.summary };
 
-  const summary = await applyChange(ctx, input);
+  const summary = await applyChange(ctx, proposal);
   const recorded = await recordProposalResolution(ctx, {
-    proposalId: input.proposalId,
-    kind: input.kind,
+    proposalId: proposal.proposalId,
+    kind: proposal.kind,
     outcome: "confirmed",
     summary,
   });
@@ -389,94 +373,60 @@ export async function confirmChange(
     brain_id: ctx.brain.id,
     user_id: ctx.userId,
     pot_id: ctx.scope.id,
-    kind: input.kind,
+    kind: proposal.kind,
   });
   return { summary: recorded.summary };
 }
 
-async function applyChange(
-  ctx: BrainContext,
-  input: {
-    kind: Exclude<ProposalKind, "entries" | "allocate">;
-    entryId?: string | undefined;
-    ruleId?: string | undefined;
-    potIdForWrite?: string | undefined;
-    direction?: "in" | "out" | undefined;
-    amountMajor?: number | undefined;
-    entryDate?: string | undefined;
-    nextDate?: string | undefined;
-    note?: string | null | undefined;
-    personId?: string | undefined;
-    frequency?: string | undefined;
-    paused?: boolean | undefined;
-    endDate?: string | null | undefined;
-    summary?: string | undefined;
-  },
-): Promise<string> {
-  switch (input.kind) {
+async function applyChange(ctx: BrainContext, proposal: ChangeProposal): Promise<string> {
+  switch (proposal.kind) {
     case "edit_entry": {
-      if (!input.entryId) throw new Error("Need the booked row to edit.");
-      const amount = input.amountMajor !== undefined ? toMinorUnits(input.amountMajor) : undefined;
-      await updateEntry(ctx.token, input.entryId, {
-        potId: input.potIdForWrite ?? ctx.scope.id,
-        ...(amount !== undefined ? { amount } : {}),
-        ...(input.entryDate ? { entryDate: input.entryDate } : {}),
-        ...(input.note !== undefined ? { note: input.note ?? undefined } : {}),
-        ...(input.personId ? { personId: input.personId } : {}),
-        ...(input.direction ? { direction: input.direction } : {}),
+      await updateEntry(ctx.token, proposal.entry_id, {
+        potId: proposal.pot_id,
+        amount: proposal.after.amount,
+        entryDate: proposal.after.entry_date,
+        note: proposal.after.note,
+        ...(proposal.after.person_id ? { personId: proposal.after.person_id } : {}),
+        direction: proposal.after.direction,
       });
-      return input.summary?.trim() || "Updated the booked row.";
+      return proposal.summary.trim() || "Updated the booked row.";
     }
     case "delete_entry": {
-      if (!input.entryId) throw new Error("Need the booked row to delete.");
-      await deleteEntry(ctx.token, input.entryId, input.potIdForWrite ?? ctx.scope.id);
-      return input.summary?.trim() || "Removed the booked row.";
+      await deleteEntry(ctx.token, proposal.entry_id, proposal.pot_id);
+      return proposal.summary.trim() || "Removed the booked row.";
     }
     case "edit_repeat": {
-      if (!input.ruleId) throw new Error("Need the repeat to edit.");
-      const amount = input.amountMajor !== undefined ? toMinorUnits(input.amountMajor) : undefined;
-      const frequency =
-        input.frequency && isRecurrenceFrequency(input.frequency) ? input.frequency : undefined;
-      await updateRecurring(ctx.token, input.ruleId, {
-        ...(amount !== undefined ? { amount } : {}),
-        ...(input.nextDate ? { nextDate: input.nextDate } : {}),
-        ...(frequency ? { frequency } : {}),
-        ...(input.paused !== undefined ? { paused: input.paused } : {}),
-        ...(input.personId ? { personId: input.personId } : {}),
-        ...(input.note !== undefined ? { note: input.note } : {}),
-        ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+      await updateRecurring(ctx.token, proposal.rule_id, {
+        amount: proposal.after.amount,
+        nextDate: proposal.after.next_date,
+        frequency: proposal.after.frequency,
+        paused: proposal.after.paused,
+        ...(proposal.after.person_id ? { personId: proposal.after.person_id } : {}),
+        note: proposal.after.note,
       });
-      return input.summary?.trim() || "Updated the repeat.";
+      return proposal.summary.trim() || "Updated the repeat.";
     }
     case "create_repeat": {
-      if (
-        !input.direction ||
-        input.amountMajor === undefined ||
-        !input.entryDate ||
-        !input.personId
-      ) {
-        throw new Error("A new repeat needs a direction, amount, date, and person.");
+      if (!proposal.person_id) {
+        throw new Error("A new repeat needs a person.");
       }
-      const frequency =
-        input.frequency && isRecurrenceFrequency(input.frequency) ? input.frequency : "monthly";
       await createEntry(ctx.token, {
-        potId: input.potIdForWrite ?? ctx.scope.id,
-        direction: input.direction,
-        amount: toMinorUnits(input.amountMajor),
-        personId: input.personId,
-        entryDate: input.entryDate,
-        note: input.note ?? undefined,
+        potId: proposal.pot_id,
+        direction: proposal.direction,
+        amount: proposal.amount_minor,
+        personId: proposal.person_id,
+        entryDate: proposal.entry_date,
+        ...(proposal.note ? { note: proposal.note } : {}),
         recurrence: {
-          frequency,
-          ...(input.endDate ? { endDate: input.endDate } : {}),
+          frequency: proposal.frequency,
+          ...(proposal.end_date ? { endDate: proposal.end_date } : {}),
         },
       });
-      return input.summary?.trim() || "Set up the repeat.";
+      return proposal.summary.trim() || "Set up the repeat.";
     }
     case "cancel_repeat": {
-      if (!input.ruleId) throw new Error("Need the repeat to cancel.");
-      await cancelRecurring(ctx.token, input.ruleId);
-      return input.summary?.trim() || "Stopped the repeat.";
+      await cancelRecurring(ctx.token, proposal.rule_id);
+      return proposal.summary.trim() || "Stopped the repeat.";
     }
   }
 }

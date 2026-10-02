@@ -79,6 +79,7 @@ describe("buildSystemPrompt", () => {
       },
       linkTreeIds: ["pot-1", "pot-2"],
       subtreeIds: new Set(["pot-1", "pot-2"]),
+      subtreeBrainIds: ["brain-1"],
     };
 
     const prompt = await buildSystemPrompt(ctx);
