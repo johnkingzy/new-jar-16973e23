@@ -3,7 +3,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { Button, Form, Input, Select } from "antd";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
-import { JarVisualization } from "@/components/JarVisualization";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
@@ -65,9 +64,27 @@ function HomePage() {
   };
 
   const jars = [
-    { slot: "front", name: liveName, amount: "$90", line: "Sam, Friday" },
-    { slot: "back", name: "Weekend", amount: "Even", line: "Maya covered it" },
-    { slot: "side", name: "Eating out", amount: "$82", line: "The 11th" },
+    {
+      slot: "front",
+      name: liveName,
+      amount: "$90",
+      line: "Sam, Friday",
+      photo: "/landing/table.jpg",
+    },
+    {
+      slot: "back",
+      name: "Weekend",
+      amount: "Even",
+      line: "Maya covered it",
+      photo: "/landing/dinner.jpg",
+    },
+    {
+      slot: "side",
+      name: "Eating out",
+      amount: "$82",
+      line: "The 11th",
+      photo: "/landing/eating.jpg",
+    },
   ];
 
   return (
@@ -85,40 +102,58 @@ function HomePage() {
       </header>
 
       <section className="cover">
-        <Form
-          className="cover-form"
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          initialValues={{ name: "", currency: "USD" }}
-          onFinish={(values) => void handleCreate(values)}
-        >
-          <Form.Item
-            name="name"
-            className="cover-name"
-            label="Name"
-            htmlFor="jar-name"
-            rules={[{ required: true, message: "Name it" }]}
+        <div className="cover-copy">
+          <Form
+            className="cover-form"
+            form={form}
+            layout="vertical"
+            requiredMark={false}
+            initialValues={{ name: "", currency: "USD" }}
+            onFinish={(values) => void handleCreate(values)}
           >
-            <Input id="jar-name" variant="borderless" placeholder="The cleaner" />
-          </Form.Item>
-          <div className="cover-actions">
-            <Button className="cover-go" htmlType="submit" loading={creating}>
-              Open
-            </Button>
-            <Form.Item name="currency" className="cover-cur">
-              <Select
-                variant="borderless"
-                popupMatchSelectWidth={148}
-                aria-label="Currency"
-                options={CURRENCIES.map((c) => ({ label: c.code, value: c.code }))}
-              />
+            <Form.Item
+              name="name"
+              className="cover-name"
+              label="Name"
+              htmlFor="jar-name"
+              rules={[{ required: true, message: "Name it" }]}
+            >
+              <Input id="jar-name" variant="borderless" placeholder="The cleaner" />
             </Form.Item>
-          </div>
-        </Form>
-        <div className="cover-glass" aria-hidden>
-          <JarVisualization balance={9000} status="funded" currencySymbol="$" showReadout={false} />
+            <div className="cover-actions">
+              <Button className="cover-go" htmlType="submit" loading={creating}>
+                Open
+              </Button>
+              <Form.Item name="currency" className="cover-cur">
+                <Select
+                  variant="borderless"
+                  popupMatchSelectWidth={148}
+                  aria-label="Currency"
+                  options={CURRENCIES.map((c) => ({ label: c.code, value: c.code }))}
+                />
+              </Form.Item>
+            </div>
+          </Form>
+          {!user && !signIn && (
+            <button type="button" className="cover-return" onClick={() => setSignIn(true)}>
+              I already have a jar
+            </button>
+          )}
+          {!user && signIn && (
+            <div className="landing-signin cover-signin">
+              <EmailCodeGate
+                sendLabel="Find my jars"
+                onVerified={() => navigate({ to: "/jars" })}
+              />
+              <button type="button" className="cover-return" onClick={() => setSignIn(false)}>
+                Not now
+              </button>
+            </div>
+          )}
         </div>
+        <figure className="cover-photo">
+          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table" />
+        </figure>
       </section>
 
       <section className="field" aria-label="Friday">
@@ -128,6 +163,7 @@ function HomePage() {
           {jars.map((jar) => (
             <div className={`field-slot ${jar.slot}`} key={jar.slot}>
               <div className="field-card">
+                <img src={jar.photo} alt="" />
                 <span>{jar.name}</span>
                 <strong className="number-tabular">{jar.amount}</strong>
                 <em>{jar.line}</em>
@@ -139,29 +175,6 @@ function HomePage() {
 
       <footer className="poster-foot">
         <p>The money stays where it already is.</p>
-        {!user && (
-          <div className="landing-account">
-            {signIn ? (
-              <div className="landing-signin">
-                <EmailCodeGate
-                  sendLabel="Email me my jars"
-                  onVerified={() => navigate({ to: "/jars" })}
-                />
-                <button
-                  type="button"
-                  className="mt-3 text-xs font-semibold text-muted-foreground"
-                  onClick={() => setSignIn(false)}
-                >
-                  Not now
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="landing-quiet" onClick={() => setSignIn(true)}>
-                I already have jars on an email
-              </button>
-            )}
-          </div>
-        )}
       </footer>
     </div>
   );
