@@ -154,8 +154,7 @@ function JarsPage() {
               Enter the email you saved them to. This browser stays signed in until you sign out.
             </Typography.Paragraph>
             <EmailCodeGate
-              sendLabel="Send my code"
-              verifyLabel="Show my jars"
+              sendLabel="Email me a sign-in link"
               onVerified={() => {
                 queryClient.invalidateQueries({ queryKey: ["my-jars"] });
               }}

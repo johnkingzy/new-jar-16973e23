@@ -87,11 +87,7 @@ export function KeepJarDialog({
             Add your email and this jar gets saved to it. Come back any time by signing in with that
             address.
           </Typography.Paragraph>
-          <EmailCodeGate
-            sendLabel="Send my code"
-            verifyLabel="Save this jar"
-            onVerified={(email) => onLinked(email)}
-          />
+          <EmailCodeGate sendLabel="Email me a sign-in link" onVerified={(email) => onLinked(email)} />
           <Button type="link" block onClick={() => setMode("choose")}>
             Back
           </Button>
@@ -122,8 +118,7 @@ export function SaveJarBanner({
             {roleBlurb(role)}
           </Typography.Paragraph>
           <EmailCodeGate
-            sendLabel="Send my code"
-            verifyLabel="Save this jar"
+            sendLabel="Email me a sign-in link"
             onVerified={async (email) => {
               await onLinked(email);
               setEmailOpen(false);
