@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { Button, Card, Space, Typography } from "antd";
-import { Mail } from "lucide-react";
+import { Button } from "antd";
 import { roleBlurb, type ShareRole } from "@/lib/roles";
 
 /**
@@ -34,40 +33,20 @@ function PromptShell({
   onDismiss: () => void;
 }) {
   return (
-    <Card size="small">
-      <div
-        className={
-          stack
-            ? "flex flex-col gap-3"
-            : "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-        }
-      >
-        <div className="flex min-w-0 gap-3">
-          <span
-            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-            style={{ background: "var(--color-accent)" }}
-          >
-            <Mail size={16} />
-          </span>
-          <div className="min-w-0">
-            <Typography.Text strong className="block">
-              {title}
-            </Typography.Text>
-            <Typography.Paragraph type="secondary" className="mb-0 text-xs">
-              {body}
-            </Typography.Paragraph>
-          </div>
-        </div>
-        <Space className={stack ? "justify-end" : "shrink-0"}>
-          <Button disabled={pending} onClick={onDismiss}>
-            Not now
-          </Button>
-          <Button type="primary" loading={pending} onClick={onSave}>
-            {saveLabel}
-          </Button>
-        </Space>
+    <div className={stack ? "keep-strip is-stack" : "keep-strip"}>
+      <div className="min-w-0">
+        <p className="keep-title">{title}</p>
+        <p className="jar-empty">{body}</p>
       </div>
-    </Card>
+      <div className="keep-actions">
+        <Button disabled={pending} onClick={onDismiss}>
+          Not now
+        </Button>
+        <Button type="primary" loading={pending} onClick={onSave}>
+          {saveLabel}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -90,8 +69,8 @@ export function ClaimJarPrompt({
       title="Save this jar to your account?"
       body={
         <>
-          You're signed in as <Typography.Text strong>{email}</Typography.Text>, but this jar isn't
-          saved to your account yet. Save it so you can find it without the link. {roleBlurb(role)}
+          You're signed in as {email}, but this jar isn't saved to your account yet. Save it so you
+          can find it without the link. {roleBlurb(role)}
         </>
       }
       pending={pending}

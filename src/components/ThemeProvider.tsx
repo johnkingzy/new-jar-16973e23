@@ -4,13 +4,13 @@ import { antdTheme, type ThemeMode } from "@/theme/antd-theme";
 import { applyMode, ThemeContext, THEME_STORAGE_KEY } from "@/theme/theme-mode";
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  // Dark is the default and the server renders that. Reading storage in an effect
+  // Light is the default and the server renders that. Reading storage in an effect
   // keeps SSR and the first client render identical, which is what hydration needs.
-  const [mode, setMode] = useState<ThemeMode>("dark");
+  const [mode, setMode] = useState<ThemeMode>("light");
 
   useEffect(() => {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    const next: ThemeMode = stored === "light" ? "light" : "dark";
+    const next: ThemeMode = stored === "dark" ? "dark" : "light";
     setMode(next);
     applyMode(next);
   }, []);

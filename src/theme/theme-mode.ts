@@ -10,15 +10,15 @@ import type { ThemeMode } from "./antd-theme";
 export const THEME_STORAGE_KEY = "money-jar-theme";
 
 /**
- * Runs before first paint so the Tailwind layer doesn't flash light before the
- * stored preference is read. Inlined into the document head rather than imported,
- * because anything module-shaped arrives too late to matter.
+ * Runs before first paint so the Tailwind layer doesn't flash the wrong mode
+ * before the stored preference is read. Inlined into the document head rather
+ * than imported, because anything module-shaped arrives too late to matter.
  *
  * antd's own light/dark scope still follows React state, so a light-mode user sees
  * antd chrome settle on hydration. That's the behaviour the app already had. The
  * real fix is a cookie read during SSR; see docs/design-overhaul.md.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('${THEME_STORAGE_KEY}');var d=m!=='light';var r=document.documentElement;r.classList.toggle('dark',d);r.classList.toggle('jarDark',d);r.classList.toggle('jar',!d);r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('${THEME_STORAGE_KEY}');var d=m==='dark';var r=document.documentElement;r.classList.toggle('dark',d);r.classList.toggle('jarDark',d);r.classList.toggle('jar',!d);r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 export type ThemeContextValue = {
   mode: ThemeMode;

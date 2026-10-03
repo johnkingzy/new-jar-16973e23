@@ -1,83 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState } from "react";
-import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
+import { useEffect, useState } from "react";
 import { Button, Form, Input, Select } from "antd";
+import { useReducedMotion } from "framer-motion";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { JarVisualization } from "@/components/JarVisualization";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
 import { CURRENCIES } from "@/lib/currencies";
-
-type Life = {
-  name: string;
-  amount: string;
-  balance: number;
-  status: "funded" | "low" | "owe";
-  headline: string;
-  beat: string;
-  whisper: string;
-  slipWho: string;
-  slipAmount: string;
-  photo: string;
-  alt: string;
-};
-
-const LIVES: Life[] = [
-  {
-    name: "July trip",
-    amount: "$1,240",
-    balance: 124000,
-    status: "funded",
-    headline: "$260 short of the flights.",
-    beat: "You dropped two hundred in on Sunday. They can see it on the glass.",
-    whisper: "On track · $260 to go",
-    slipWho: "You · deposit",
-    slipAmount: "+$200.00",
-    photo: "/landing/trip.jpg",
-    alt: "An open suitcase on a bed, with a glass jar of coins on the dresser.",
-  },
-  {
-    name: "The cleaner",
-    amount: "$90",
-    balance: 9000,
-    status: "low",
-    headline: "Friday. Sam takes forty-five.",
-    beat: "You don't text about it. It's on the glass.",
-    whisper: "Next out Friday · Sam",
-    slipWho: "Sam · cleaner",
-    slipAmount: "−$45.00",
-    photo: "/landing/cleaner.jpg",
-    alt: "A kitchen counter after cleaning, keys and a glass jar of coins by the sink.",
-  },
-  {
-    name: "Weekend",
-    amount: "$0",
-    balance: 0,
-    status: "funded",
-    headline: "Maya covered Friday.",
-    beat: "The jar went even. Nobody has to keep the score.",
-    whisper: "Even.",
-    slipWho: "Maya · Friday dinner",
-    slipAmount: "−$62.00",
-    photo: "/landing/dinner.jpg",
-    alt: "A restaurant table after dinner, a glass jar of coins between two plates.",
-  },
-  {
-    name: "Eating out",
-    amount: "$82",
-    balance: 8200,
-    status: "low",
-    headline: "Eighty-two left, and it's the 11th.",
-    beat: "Tacos last night. The month still has a bottom you can see.",
-    whisper: "$82 left this month",
-    slipWho: "You · tacos",
-    slipAmount: "−$18.00",
-    photo: "/landing/eating.jpg",
-    alt: "Weeknight takeout on a small table next to a glass jar of coins.",
-  },
-];
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -99,6 +31,63 @@ export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
+type SettlePhase = "in" | "out" | "settled";
+
+function dollars(minor: number) {
+  return `$${Math.round(Math.abs(minor) / 100)}`;
+}
+
+/** Drop in, let the glass settle, take out, let it settle again. */
+function HeroSettle() {
+  const reduced = useReducedMotion();
+  const [balance, setBalance] = useState(4500);
+  const [phase, setPhase] = useState<SettlePhase>(reduced ? "settled" : "in");
+
+  useEffect(() => {
+    if (reduced) {
+      setBalance(9000);
+      setPhase("settled");
+      return;
+    }
+    const steps: Array<{ phase: SettlePhase; balance?: number; ms: number }> = [
+      { phase: "in", ms: 450 },
+      { phase: "in", balance: 9000, ms: 1900 },
+      { phase: "settled", ms: 1300 },
+      { phase: "out", ms: 450 },
+      { phase: "out", balance: 4500, ms: 1900 },
+      { phase: "settled", ms: 1300 },
+    ];
+    let index = 0;
+    let timer = 0;
+    const run = () => {
+      const step = steps[index % steps.length]!;
+      setPhase(step.phase);
+      if (step.balance != null) setBalance(step.balance);
+      index += 1;
+      timer = window.setTimeout(run, step.ms);
+    };
+    timer = window.setTimeout(run, 600);
+    return () => window.clearTimeout(timer);
+  }, [reduced]);
+
+  const verb = phase === "in" ? "Drop in" : phase === "out" ? "Take out" : "Settled";
+  const figure = phase === "settled" ? dollars(balance) : phase === "in" ? "+$45" : "$45";
+
+  return (
+    <div className="cover-demo" aria-live="polite">
+      <p className={`cover-verb ${phase}`}>{verb}</p>
+      <p className={`cover-delta number-tabular ${phase}`}>{figure}</p>
+      <JarVisualization
+        balance={reduced ? 9000 : balance}
+        target={12000}
+        status="funded"
+        currencySymbol="$"
+        showReadout={false}
+      />
+    </div>
+  );
+}
+
 function HomePage() {
   const navigate = useNavigate();
   const notify = useNotify();
@@ -106,8 +95,9 @@ function HomePage() {
   const createPotFn = useServerFn(createPot);
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
-  const [namingAt, setNamingAt] = useState<"hero" | "close" | null>(null);
   const [signIn, setSignIn] = useState(false);
+  const typed = Form.useWatch("name", form) ?? "";
+  const liveName = typed.trim() || "The cleaner";
 
   const handleCreate = async (values: { name: string; currency: string }) => {
     const name = values.name.trim();
@@ -132,213 +122,117 @@ function HomePage() {
     }
   };
 
-  const startNaming = (where: "hero" | "close") => {
-    setNamingAt(where);
-    window.requestAnimationFrame(() => {
-      const id = where === "close" ? "open-close" : "open";
-      document.getElementById(id)?.scrollIntoView({ block: "end" });
-      document.querySelector<HTMLInputElement>(`#${id} input`)?.focus();
-    });
-  };
-
-  const nameForm = (id: string) => (
-    <div className="landing-hero-form" id={id}>
-      <Form
-        form={form}
-        layout="vertical"
-        requiredMark={false}
-        initialValues={{ name: "", currency: "USD" }}
-        onFinish={(values) => void handleCreate(values)}
-      >
-        <Form.Item
-          name="name"
-          rules={[{ required: true, message: "What's it for?" }]}
-          className="!mb-2"
-        >
-          <Input size="large" placeholder="Rent, the cleaner, July" />
-        </Form.Item>
-        <Form.Item name="currency" className="!mb-3">
-          <Select
-            size="large"
-            options={CURRENCIES.map((c) => ({
-              label: `${c.code}  ${c.symbol}`,
-              value: c.code,
-            }))}
-          />
-        </Form.Item>
-        <Button type="primary" htmlType="submit" size="large" block loading={creating}>
-          Name a jar
-        </Button>
-      </Form>
-      <p className="landing-note">No password. Copy the link to get back in.</p>
-    </div>
-  );
+  const jars = [
+    {
+      slot: "front",
+      name: liveName,
+      amount: "$90",
+      line: "Sam, Friday",
+      photo: "/landing/table.jpg",
+    },
+    {
+      slot: "back",
+      name: "Weekend",
+      amount: "Even",
+      line: "Maya covered it",
+      photo: "/landing/dinner.jpg",
+    },
+    {
+      slot: "side",
+      name: "Eating out",
+      amount: "$82",
+      line: "The 11th",
+      photo: "/landing/eating.jpg",
+    },
+  ];
 
   return (
-    <div className="landing">
-      <header className="landing-bar">
-        <span className="landing-mark">Money Jar</span>
-        <div className="landing-bar-right">
+    <div className="poster">
+      <header className="poster-bar">
+        <span>Money Jar</span>
+        <div className="poster-tools">
           {!loading && user && (
-            <Link to="/jars" className="landing-bar-link">
+            <Link to="/jars" className="poster-jars">
               Your jars
             </Link>
           )}
-          <button type="button" className="landing-bar-link" onClick={() => startNaming("hero")}>
-            Name a jar
-          </button>
           <ThemeToggle />
         </div>
       </header>
 
-      <section className="landing-hero">
-        <div className="landing-hero-media">
-          <img src="/landing/table.jpg" alt="A glass jar of coins on a kitchen table." />
-        </div>
-        <div className="landing-hero-copy">
-          <h1 className="landing-title">
-            A jar for money
-            <br />
-            you share.
-          </h1>
-          <p className="landing-lede">
-            You both know there's money. Neither of you can point at it.
-          </p>
-          {namingAt === "hero" ? (
-            nameForm("open")
-          ) : (
-            <button type="button" className="landing-cta" onClick={() => startNaming("hero")}>
-              Name a jar
-            </button>
-          )}
-        </div>
-      </section>
-
-      <div className="landing-stack">
-        {LIVES.map((item, i) => (
-          <NightPanel key={item.name} life={item} place={i} />
-        ))}
-      </div>
-
-      <section className="landing-close">
-        <div className="landing-close-still">
-          <img src="/landing/empty.jpg" alt="An empty glass jar on a kitchen table." />
-        </div>
-        <div className="landing-close-copy">
-          <h2 className="landing-h2">Name yours.</h2>
-          <p className="landing-close-lede">
-            Drop money in or take it out, then send the link. They see what you see.
-          </p>
-          <WeekTape />
-          {namingAt === "close" ? (
-            nameForm("open-close")
-          ) : (
-            <button type="button" className="landing-cta" onClick={() => startNaming("close")}>
-              Name a jar
-            </button>
-          )}
-          {namingAt !== "close" && (
-            <p className="landing-note">The money stays where it already is. Copy the link to get back in.</p>
-          )}
-        </div>
-      </section>
-
-      <footer className="landing-foot">
-        <div className="landing-help-list">
-          <details className="landing-help">
-            <summary>What is this, exactly?</summary>
-            <p>
-              A shared balance with a glass front. Anyone you send the link to can see what's in
-              it. You pick whether they can add entries. Nothing to install.
-            </p>
-          </details>
-          <details className="landing-help">
-            <summary>Do I need an account?</summary>
-            <p>
-              No. Name the jar and you're in. Copy the link. You can save it to an email later if
-              you want.
-            </p>
-          </details>
-          <details className="landing-help">
-            <summary>How do other people get in?</summary>
-            <p>
-              Send them the link. You choose whether they can drop money in and take it out, or
-              only look.
-            </p>
-          </details>
-        </div>
-        {!user && (
-          <div className="landing-account">
-            {signIn ? (
-              <div className="landing-signin">
-                <EmailCodeGate
-                  sendLabel="Email me my jars"
-                  onVerified={() => navigate({ to: "/jars" })}
+      <section className="cover">
+        <div className="cover-copy">
+          <Form
+            className="cover-form"
+            form={form}
+            layout="vertical"
+            requiredMark={false}
+            initialValues={{ name: "", currency: "USD" }}
+            onFinish={(values) => void handleCreate(values)}
+          >
+            <Form.Item
+              name="name"
+              className="cover-name"
+              label="Name"
+              htmlFor="jar-name"
+              rules={[{ required: true, message: "Name it" }]}
+            >
+              <Input id="jar-name" variant="borderless" placeholder="The cleaner" />
+            </Form.Item>
+            <div className="cover-actions">
+              <Button className="cover-go" htmlType="submit" loading={creating}>
+                Open
+              </Button>
+              <Form.Item name="currency" className="cover-cur">
+                <Select
+                  variant="borderless"
+                  popupMatchSelectWidth={148}
+                  aria-label="Currency"
+                  options={CURRENCIES.map((c) => ({ label: c.code, value: c.code }))}
                 />
-                <button
-                  type="button"
-                  className="mt-3 text-xs font-semibold text-muted-foreground"
-                  onClick={() => setSignIn(false)}
-                >
-                  Not now
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="landing-quiet" onClick={() => setSignIn(true)}>
-                I already have jars on an email
+              </Form.Item>
+            </div>
+          </Form>
+          {!user && !signIn && (
+            <button type="button" className="cover-return" onClick={() => setSignIn(true)}>
+              I already have a jar
+            </button>
+          )}
+          {!user && signIn && (
+            <div className="landing-signin cover-signin">
+              <EmailCodeGate
+                sendLabel="Find my jars"
+                onVerified={() => navigate({ to: "/jars" })}
+              />
+              <button type="button" className="cover-return" onClick={() => setSignIn(false)}>
+                Not now
               </button>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
+        <HeroSettle />
+      </section>
+
+      <section className="field" aria-label="Friday">
+        <p className="field-figure number-tabular">$90</p>
+        <p className="field-line">Friday. Sam takes forty-five.</p>
+        <div className="field-slots">
+          {jars.map((jar) => (
+            <div className={`field-slot ${jar.slot}`} key={jar.slot}>
+              <div className="field-card">
+                <img src={jar.photo} alt="" />
+                <span>{jar.name}</span>
+                <strong className="number-tabular">{jar.amount}</strong>
+                <em>{jar.line}</em>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <footer className="poster-foot">
+        <p>The money stays where it already is.</p>
       </footer>
     </div>
-  );
-}
-
-function WeekTape() {
-  const reduceMotion = useReducedMotion();
-  return (
-    <ol className="landing-week">
-      {LIVES.map((item, i) => (
-        <motion.li
-          key={item.name}
-          initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.7 }}
-          transition={{ duration: 0.45, delay: i * 0.07, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <span>{item.name}</span>
-          <span className="landing-week-amt number-tabular">{item.amount}</span>
-        </motion.li>
-      ))}
-    </ol>
-  );
-}
-
-function NightPanel({ life, place }: { life: Life; place: number }) {
-  const ref = useRef<HTMLElement>(null);
-  const reduceMotion = useReducedMotion();
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start end", "end start"],
-  });
-  const scale = useTransform(scrollYProgress, [0, 1], [1.12, 1]);
-  const y = useTransform(scrollYProgress, [0, 1], ["-6%", "6%"]);
-
-  return (
-    <article ref={ref} className="landing-panel" data-place={place}>
-      <motion.div
-        className="landing-panel-bg"
-        {...(reduceMotion ? {} : { style: { scale, y } })}
-      >
-        <img src={life.photo} alt={life.alt} />
-      </motion.div>
-      <div className="landing-panel-copy">
-        <p className="landing-panel-name">{life.name}</p>
-        <h2 className="landing-h2">{life.headline}</h2>
-        <p className="landing-sub">{life.beat}</p>
-        <p className="landing-panel-amt number-tabular">{life.amount}</p>
-      </div>
-    </article>
   );
 }

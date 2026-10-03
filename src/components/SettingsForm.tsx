@@ -1,4 +1,4 @@
-import { Button, Card, Form, Input, Typography } from "antd";
+import { Button, Form, Input } from "antd";
 import type { PotSettings, PotSettingsDraft } from "@/lib/jar-types";
 
 interface SettingsFormProps {
@@ -20,6 +20,7 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
 
   return (
     <Form
+      className="people-page"
       form={form}
       layout="vertical"
       requiredMark={false}
@@ -30,32 +31,25 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         onSave({ name: next });
       }}
     >
-      <div className="form-stack">
-        <Card size="small">
-          <Form.Item
-            name="name"
-            label="Jar name"
-            rules={[{ required: true, message: "The jar needs a name" }]}
-          >
-            <Input size="large" />
-          </Form.Item>
-          {currency && (
-            <Typography.Paragraph type="secondary" className="mb-0 text-xs">
-              Currency is {currency}. That's set when the jar is created.
-            </Typography.Paragraph>
-          )}
-        </Card>
-
-        <Button
-          type="primary"
-          htmlType="submit"
-          size="large"
-          block
-          disabled={!trimmed || trimmed === pot.name}
-        >
-          Save settings
-        </Button>
-      </div>
+      <Form.Item
+        className="settings-name"
+        name="name"
+        label="Name"
+        rules={[{ required: true, message: "The jar needs a name" }]}
+      >
+        <Input autoFocus />
+      </Form.Item>
+      {currency && (
+        <p className="jar-empty mb-4">Currency is {currency}. That's set when the jar is opened.</p>
+      )}
+      <Button
+        type="primary"
+        htmlType="submit"
+        size="large"
+        disabled={!trimmed || trimmed === pot.name}
+      >
+        Save name
+      </Button>
     </Form>
   );
 }

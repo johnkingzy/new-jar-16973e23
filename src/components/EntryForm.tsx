@@ -12,6 +12,43 @@ import {
 import type { Person } from "@/lib/pot-types";
 
 const ADD_PERSON = "__add_person__";
+
+function PersonPicks({
+  value,
+  onChange,
+  options,
+  label,
+  onAdd,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+  options: { label: string; value: string }[];
+  label: string;
+  onAdd?: (() => void) | undefined;
+}) {
+  return (
+    <div className="person-picks" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          className="person-pick"
+          data-on={value === option.value}
+          onClick={() => onChange?.(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+      {onAdd && (
+        <button type="button" className="person-pick" onClick={onAdd}>
+          Add a person
+        </button>
+      )}
+    </div>
+  );
+}
 const HERE = "__here__";
 const NEW_JAR = "__new__";
 const DATE_FORMAT = "YYYY-MM-DD";
@@ -200,7 +237,12 @@ export function EntryForm({
         </Form.Item>
       )}
 
-      <Form.Item name="amount" label="Amount" rules={[{ required: true, message: "How much?" }]}>
+      <Form.Item
+        className="entry-amount"
+        name="amount"
+        label="Amount"
+        rules={[{ required: true, message: "How much?" }]}
+      >
         <InputNumber<number>
           size="large"
           min={0.01}
@@ -274,22 +316,7 @@ export function EntryForm({
           label={isIn ? "From" : "For"}
           rules={[{ required: true, message: isIn ? "Who is this from?" : "Who is this for?" }]}
         >
-          <Select
-            size="large"
-            placeholder="Select a person"
-            optionFilterProp="label"
-            getPopupContainer={() => document.body}
-            onChange={(value) => {
-              if (value === ADD_PERSON) {
-                form.setFieldValue("personId", initialValues?.personId ?? people[0]?.id);
-                onAddPerson?.();
-              }
-            }}
-            options={[
-              ...personOptions,
-              ...(onAddPerson ? [{ value: ADD_PERSON, label: "Add a person" }] : []),
-            ]}
-          />
+          <PersonPicks options={personOptions} label={isIn ? "From" : "For"} onAdd={onAddPerson} />
         </Form.Item>
       )}
 

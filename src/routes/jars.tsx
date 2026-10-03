@@ -2,8 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Button, Card, Empty, Result, Space, Spin, Tag, Typography } from "antd";
-import { ArrowRight, Plus, RefreshCw } from "lucide-react";
+import { Button, Result, Spin } from "antd";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ClaimPendingJarPrompt } from "@/components/ClaimJarPrompt";
@@ -17,15 +16,11 @@ import {
   useAuthUser,
 } from "@/hooks/use-auth";
 import { claimJar, listMyJars, previewJar } from "@/lib/pots.functions";
-import { MiniJar } from "@/components/MiniJar";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 
 export const Route = createFileRoute("/jars")({
   head: () => ({
-    meta: [
-      { title: "Your jars — Money Jar" },
-      { name: "description", content: "Jars saved to your email." },
-    ],
+    meta: [{ title: "Your jars" }, { name: "description", content: "Jars saved to your email." }],
   }),
   component: JarsPage,
 });
@@ -124,44 +119,41 @@ function JarsPage() {
   };
 
   return (
-    <div className="jar-app">
-      <div className="mx-auto max-w-md px-5 py-8 sm:py-12">
-        <div className="mb-8 flex items-start justify-between gap-3">
-          <div>
-            <Link to="/" className="text-sm font-bold text-muted-foreground">
-              Home
-            </Link>
-            <h1 className="font-display mt-3 mb-1 text-4xl font-bold tracking-tight">Your jars</h1>
-            {email && (
-              <Typography.Paragraph type="secondary" className="mb-0">
-                Saved to {email}
-              </Typography.Paragraph>
-            )}
-          </div>
-          <ThemeToggle />
-        </div>
+    <div className="jar-app jar-picture">
+      <header className="picture-bar">
+        <Link to="/" className="picture-mark">
+          Money Jar
+        </Link>
+        <ThemeToggle />
+      </header>
 
+      <section className="picture picture-solo" aria-label="Your jars">
+        <div className="picture-copy">
+          <h1 className="picture-name">Your jars</h1>
+          {email && <p className="picture-line">Saved to {email}</p>}
+        </div>
+      </section>
+
+      <div className="picture-field">
         {loading ? (
-          <Card className="py-8 text-center mb-2">
-            <Spin />
-            <Typography.Paragraph type="secondary" className="mt-3 mb-0">
-              One moment...
-            </Typography.Paragraph>
-          </Card>
+          <div className="jar-skel" aria-hidden>
+            <div className="jar-skel-line" />
+            <div className="jar-skel-line short" />
+          </div>
         ) : !user ? (
-          <Card>
-            <Typography.Paragraph type="secondary">
+          <div className="picture-gate">
+            <p className="jar-empty">
               Enter the email you saved them to. This browser stays signed in until you sign out.
-            </Typography.Paragraph>
+            </p>
             <EmailCodeGate
               sendLabel="Email me a sign-in link"
               onVerified={() => {
                 queryClient.invalidateQueries({ queryKey: ["my-jars"] });
               }}
             />
-          </Card>
+          </div>
         ) : (
-          <div className="space-y-4">
+          <div>
             {pendingJar && (
               <ClaimPendingJarPrompt
                 name={pendingJar.name}
@@ -173,71 +165,51 @@ function JarsPage() {
             )}
 
             {isLoading ? (
-              <Card className="py-8 text-center mb-2">
+              <div className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
                 <Spin />
-                <Typography.Paragraph type="secondary" className="mt-3 mb-0">
-                  Loading your jars...
-                </Typography.Paragraph>
-              </Card>
+                Loading your jars
+              </div>
             ) : error && !jars ? (
               <Result
                 status="warning"
                 title="We couldn't load your jars"
                 subTitle="Nothing has been lost, we just couldn't reach them. Try again in a moment."
                 extra={
-                  <Button
-                    type="primary"
-                    size="large"
-                    icon={<RefreshCw size={16} />}
-                    loading={isFetching}
-                    onClick={() => void refetch()}
-                  >
+                  <Button type="primary" size="large" loading={isFetching} onClick={() => void refetch()}>
                     Try again
                   </Button>
                 }
               />
             ) : jars && jars.length > 0 ? (
-              <Space direction="vertical" size="middle" className="w-full">
+              <ul className="inside-field">
                 {jars.map((jar) => (
-                  <Link key={jar.id} to="/p/$token" params={{ token: jar.token }} className="block">
-                    <Card size="small" hoverable>
-                      <div className="flex items-center gap-3">
-                        <MiniJar name="" amount="" fill={62} bare />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Typography.Text strong className="jar-row-title">
-                              {jar.name}
-                            </Typography.Text>
-                            {jar.role !== "owner" && (
-                              <Tag className="m-0">{ROLE_LABEL[jar.role]}</Tag>
-                            )}
-                          </div>
-                          <Typography.Text type="secondary" className="text-xs">
-                            {jar.currency} · {formatCreated(jar.created_at)}
-                          </Typography.Text>
-                        </div>
-                        <ArrowRight size={16} style={{ opacity: 0.5 }} />
-                      </div>
-                    </Card>
-                  </Link>
+                  <li key={jar.id}>
+                    <Link className="inside-card inside-card-open" to="/p/$token" params={{ token: jar.token }}>
+                      <span className="inside-card-name">{jar.name}</span>
+                      <em>
+                        {jar.role !== "owner" ? `${ROLE_LABEL[jar.role]} · ` : "Owner · "}
+                        {jar.currency}
+                        {formatCreated(jar.created_at) ? ` · ${formatCreated(jar.created_at)}` : ""}
+                      </em>
+                    </Link>
+                  </li>
                 ))}
-              </Space>
+              </ul>
             ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="Nothing saved to this email yet. Make a jar below, or open an existing jar link while you're signed in and we'll offer to add it here."
-              />
+              <p className="jar-empty">
+                Nothing saved to this email yet. Make a jar, or open an existing jar link while
+                you're signed in.
+              </p>
             )}
 
-            <Link to="/" className="block">
-              <Button type="primary" size="large" block icon={<Plus size={18} />}>
+            <div className="picture-field-foot">
+              <Link to="/" className="picture-text">
                 New jar
-              </Button>
-            </Link>
-
-            <Button type="text" block onClick={() => void forget()}>
-              Sign out of this browser
-            </Button>
+              </Link>
+              <button type="button" className="picture-text" onClick={() => void forget()}>
+                Sign out of this browser
+              </button>
+            </div>
           </div>
         )}
       </div>

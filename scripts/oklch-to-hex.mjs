@@ -6,7 +6,10 @@
  * the tokens get committed as hex, generated here rather than eyeballed.
  *
  * Run: node scripts/oklch-to-hex.mjs
- * Keep it: re-run whenever styles.css changes so the two can't drift silently.
+ *
+ * The live palette is hex, written by hand in src/styles.css and
+ * src/theme/antd-theme.ts. The tuples below are the older cool palette this
+ * script used to feed. Don't paste its output over the current theme.
  */
 
 function oklchToHex(L, C, hDeg) {

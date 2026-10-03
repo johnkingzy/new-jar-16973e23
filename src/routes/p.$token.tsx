@@ -9,16 +9,24 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Button, Drawer, Result, Skeleton, Space, Tag } from "antd";
-import { ArrowLeft, Settings, Share2, Users } from "lucide-react";
+import { Button, Drawer, Result } from "antd";
+import { ArrowLeft } from "lucide-react";
 import { EntryForm } from "@/components/EntryForm";
 import { JarBrain } from "@/components/brain/JarBrain";
-import { DesktopRail, MoneyActionsProvider, MoneyPills, PhoneDock } from "@/components/JarDock";
+import { JarVisualization } from "@/components/JarVisualization";
+import { MoneyActionsProvider, MoneyPills } from "@/components/JarDock";
 import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
 import { ClaimJarPrompt } from "@/components/ClaimJarPrompt";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { claimJar } from "@/lib/pots.functions";
-import { JAR_SECTIONS, sectionFor } from "@/lib/jar-nav";
+import { JAR_SECTIONS } from "@/lib/jar-nav";
+import {
+  computeStatus,
+  formatCurrency,
+  formatDay,
+  settledEntries,
+  summariseUpcoming,
+} from "@/lib/jar-format";
 import { describeRole, ROLE_LABEL } from "@/lib/roles";
 import { usePotData } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
@@ -67,7 +75,6 @@ function JarShell() {
 
   const { data, isLoading, error, scopeId } = usePotData();
 
-  const [moreOpen, setMoreOpen] = useState(false);
   const [entryDrawer, setEntryDrawer] = useState<null | { dir: "in" | "out"; intoPotId?: string }>(
     null,
   );
@@ -93,7 +100,6 @@ function JarShell() {
   const activeSection = location.pathname.replace(`/p/${token}`, "").replace(/^\//, "");
 
   const go = (path: string) => {
-    setMoreOpen(false);
     void navigate({
       to: path ? `/p/$token/${path}` : "/p/$token",
       params: { token },
@@ -149,8 +155,12 @@ function JarShell() {
 
   if (isLoading) {
     return (
-      <div className="jar-app mx-auto w-full max-w-3xl p-8">
-        <Skeleton active paragraph={{ rows: 8 }} />
+      <div className="jar-app jar-picture">
+        <div className="jar-skel" aria-hidden>
+          <div className="jar-skel-blob" />
+          <div className="jar-skel-line" />
+          <div className="jar-skel-line short" />
+        </div>
       </div>
     );
   }
@@ -181,9 +191,22 @@ function JarShell() {
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
   const claimDeclined = claimDismissed || hasDeclinedClaim(token);
-  const section = sectionFor(activeSection);
   const visibleSections = JAR_SECTIONS.filter((s) => !s.ownerOnly || isOwner);
-  const onOverview = activeSection === "";
+  const commitments = summariseUpcoming(data.totals.balance, data.upcoming);
+  const status = computeStatus(data.totals.balance, commitments);
+  const next = commitments.next;
+  const nextPerson = next ? people.find((p) => p.id === next.personId) : undefined;
+  const line =
+    status === "owe"
+      ? next
+        ? `Short. Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${nextPerson ? ` · ${nextPerson.name}` : ""}`
+        : "Short."
+      : next
+        ? `Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${nextPerson ? ` · ${nextPerson.name}` : ""}${next.jarName ? ` · ${next.jarName}` : ""}`
+        : settledEntries(data.entries).length === 0
+          ? "Empty. Drop something in."
+          : null;
+  const balanceLabel = `${data.totals.balance < 0 ? "−" : ""}${formatCurrency(pot.currency_symbol, data.totals.balance)}`;
 
   const money = {
     openIn: (intoPotId?: string) =>
@@ -194,103 +217,99 @@ function JarShell() {
 
   return (
     <MoneyActionsProvider value={money}>
-      <div className="jar-app flex">
-        <DesktopRail
-          sections={visibleSections}
-          active={activeSection}
-          onGo={go}
-          onHome={() => void navigate({ to: user ? "/jars" : "/" })}
-        />
-
-        <div className="jar-stage">
-          <header className="jar-top">
-            <Link
-              to={user ? "/jars" : "/"}
-              className="jars-switch"
-              aria-label={user ? "Your jars" : "Home"}
-              title={user ? "Your jars" : "Home"}
-            >
-              <span className="jars-switch-glyph" aria-hidden>
-                <i />
-                <i />
-              </span>
+      <div className="jar-app jar-picture">
+        <header className="picture-bar">
+          <Link to={user ? "/jars" : "/"} className="picture-mark">
+            Money Jar
+          </Link>
+          <div className="picture-tools">
+            <Link to="/" className="picture-quiet">
+              New jar
             </Link>
+            {canClaim && claimDeclined && (
+              <Button loading={claiming} onClick={() => void confirmClaim()}>
+                Save
+              </Button>
+            )}
+            <ThemeToggle />
+          </div>
+        </header>
+
+        <section className="picture" aria-label={pot.name}>
+          <div className="picture-copy">
             {scopeId && (
               <button
                 type="button"
-                className="jar-back-btn"
-                aria-label={`Back to ${rootPot.name}`}
+                className="picture-back"
                 onClick={() => {
                   const parent = ancestors[ancestors.length - 1];
                   openJar(parent && parent.id !== rootPot.id ? parent.id : undefined);
                 }}
               >
-                <ArrowLeft size={18} />
+                Back to {rootPot.name}
               </button>
             )}
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-display text-lg font-bold leading-tight">
-                {pot.name}
-              </div>
-              <div className="truncate text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-                {scopeId ? `in ${rootPot.name}` : ROLE_LABEL[permission]}
-                {" · "}
-                {pot.currency}
-              </div>
+            <h1 className="picture-name">{pot.name}</h1>
+            <p className="picture-balance number-tabular">{balanceLabel}</p>
+            <p className="picture-meta">
+              {scopeId ? `In ${rootPot.name}` : ROLE_LABEL[permission]}
+              {" · "}
+              {pot.currency}
+            </p>
+            {line && <p className="picture-line">{line}</p>}
+            <nav className="picture-words" aria-label="Jar">
+              {visibleSections.map((s) => (
+                <button
+                  key={s.path || "jar"}
+                  type="button"
+                  data-active={activeSection === s.path}
+                  aria-current={activeSection === s.path ? "page" : undefined}
+                  onClick={() => go(s.path)}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </nav>
+          </div>
+          <div className="picture-glass">
+            <JarVisualization
+              balance={data.totals.balance}
+              status={status}
+              currencySymbol={pot.currency_symbol}
+              showReadout={false}
+            />
+            {canEdit && <MoneyPills hands onIn={money.openIn} onOut={money.openOut} />}
+          </div>
+        </section>
+
+        <div className="picture-field">
+          <Outlet />
+
+          {!authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen && (
+            <div className="mt-8">
+              <SaveJarBanner
+                token={token}
+                role={permission}
+                onLinked={(address) => void linkJarToEmail(address)}
+              />
             </div>
+          )}
 
-            <div className="flex shrink-0 items-center gap-1">
-              {canClaim && claimDeclined && (
-                <Button loading={claiming} onClick={() => void confirmClaim()}>
-                  Save
-                </Button>
-              )}
-              <ThemeToggle />
-              {canEdit && (
-                <div className={onOverview ? "jar-header-pills is-overview" : "jar-header-pills"}>
-                  <MoneyPills compact onIn={money.openIn} onOut={money.openOut} />
-                </div>
-              )}
+          {canClaim && user?.email && !keepOpen && !claimDeclined && (
+            <div className="mt-8">
+              <ClaimJarPrompt
+                email={user.email}
+                role={permission}
+                pending={claiming}
+                onSave={() => void confirmClaim()}
+                onDismiss={() => {
+                  declineClaim(token);
+                  setClaimDismissed(true);
+                }}
+              />
             </div>
-          </header>
-
-          <main className="jar-main">
-            {!authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen && (
-              <div className="mb-4">
-                <SaveJarBanner
-                  token={token}
-                  role={permission}
-                  onLinked={(address) => void linkJarToEmail(address)}
-                />
-              </div>
-            )}
-
-            {canClaim && user?.email && !keepOpen && !claimDeclined && (
-              <div className="mb-4">
-                <ClaimJarPrompt
-                  email={user.email}
-                  role={permission}
-                  pending={claiming}
-                  onSave={() => void confirmClaim()}
-                  onDismiss={() => {
-                    declineClaim(token);
-                    setClaimDismissed(true);
-                  }}
-                />
-              </div>
-            )}
-
-            {section && section.path !== "" && (
-              <h1 className="font-display mb-5 mt-0 text-3xl font-bold tracking-tight">
-                {section.label}
-              </h1>
-            )}
-
-            <Outlet />
-          </main>
+          )}
         </div>
-
-        <PhoneDock active={activeSection} onGo={go} onMore={() => setMoreOpen(true)} />
 
         <JarBrain
           token={token}
@@ -308,67 +327,19 @@ function JarShell() {
         <Drawer
           className="jar-drawer"
           rootClassName="jar-drawer"
-          open={moreOpen}
-          onClose={() => setMoreOpen(false)}
-          placement="bottom"
-          height="auto"
-          title={rootPot.name}
-        >
-          <div className="space-y-1 pb-4">
-            {visibleSections
-              .filter((s) => !s.dock)
-              .map((s) => (
-                <Button
-                  key={s.path}
-                  type="text"
-                  size="large"
-                  block
-                  className="justify-start"
-                  icon={
-                    s.path === "people" ? (
-                      <Users size={16} />
-                    ) : s.path === "share" ? (
-                      <Share2 size={16} />
-                    ) : (
-                      <Settings size={16} />
-                    )
-                  }
-                  onClick={() => go(s.path)}
-                >
-                  {s.label}
-                </Button>
-              ))}
-            {user && (
-              <Link to="/jars" className="block">
-                <Button type="text" size="large" block className="justify-start">
-                  Your jars
-                </Button>
-              </Link>
-            )}
-            <Link to="/" className="block">
-              <Button type="text" size="large" block className="justify-start">
-                New jar
-              </Button>
-            </Link>
-          </div>
-        </Drawer>
-
-        <Drawer
-          className="jar-drawer"
-          rootClassName="jar-drawer"
           open={entryDrawer !== null}
           onClose={() => setEntryDrawer(null)}
           placement="bottom"
           height="auto"
           title={
-            <Space>
+            <span className="entry-drawer-title">
               {entryDrawer?.dir === "out" ? "Take out" : "Drop in"}
-              <Tag color={entryDrawer?.dir === "out" ? "red" : "green"}>
+              <span className="entry-drawer-where">
                 {entryDrawer?.intoPotId
                   ? (data.children.find((c) => c.id === entryDrawer.intoPotId)?.name ?? pot.name)
                   : pot.name}
-              </Tag>
-            </Space>
+              </span>
+            </span>
           }
         >
           <div className="mx-auto w-full max-w-md pb-2">
@@ -377,7 +348,7 @@ function JarShell() {
                 key={`${entryDrawer.dir}:${entryDrawer.intoPotId ?? "here"}`}
                 people={people}
                 currencySymbol={pot.currency_symbol}
-                submitLabel={entryDrawer.dir === "out" ? "Take out" : "Add to jar"}
+                submitLabel={entryDrawer.dir === "out" ? "Take out" : "Drop in"}
                 defaultDirection={entryDrawer.dir}
                 lockDirection
                 allowRecurring

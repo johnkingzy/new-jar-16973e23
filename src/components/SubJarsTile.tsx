@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Button, Card, Empty, Space, Tooltip, Typography } from "antd";
-import { ChevronRight, Plus, Trash2, Unlink } from "lucide-react";
+import { Button } from "antd";
+import { Trash2, Unlink } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SubJarDialog, type SubJarCreateValues } from "@/components/SubJarDialog";
 import { formatCurrency } from "@/lib/jar-format";
@@ -9,7 +9,7 @@ import type { LinkableJar, PotNode } from "@/lib/jar-types";
 interface SubJarsTileProps {
   children: PotNode[];
   currencySymbol: string;
-  /** Currency code of the jar these sub-jars live in — default for new ones. */
+  /** Currency code of the jar these sub-jars live in. Default for new ones. */
   currency: string;
   /** Name of the jar these sub-jars live in. */
   parentName: string;
@@ -56,88 +56,55 @@ export function SubJarsTile({
   };
 
   return (
-    <Card
-      size="small"
-      {...(isOwner
-        ? {
-            actions: [
-              <Button
-                key="add"
-                type="text"
-                block
-                icon={<Plus size={16} />}
-                onClick={() => setDialogOpen(true)}
-              >
-                Add a sub-jar
-              </Button>,
-            ],
-          }
-        : {})}
-    >
-      {children.length === 0 ? (
-        <Empty
-          image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description="Start a jar inside this one for Rent, a trip, anything with its own in and out. Drop in and take out from here, or open it."
-        />
-      ) : (
-        <div className="space-y-2">
-          {children.map((child) => (
-            <div key={child.id} className="jar-row">
-              <button
-                type="button"
-                onClick={() => onOpen(child.id)}
-                className="jar-row-main text-left"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-base">
-                  🫙
-                </span>
-                <span className="jar-row-body">
-                  <span className="jar-row-title">{child.name}</span>
-                  <Typography.Text type="secondary" className="block text-xs">
-                    {child.childCount > 0
-                      ? `${child.childCount} inside · ${formatCurrency(currencySymbol, child.rollup)} total`
-                      : "No sub-jars"}
-                  </Typography.Text>
-                </span>
-              </button>
+    <div>
+      {isOwner && (
+        <button type="button" className="picture-text" onClick={() => setDialogOpen(true)}>
+          Start a jar
+        </button>
+      )}
 
-              <div className="jar-row-side">
-                <span className="number-tabular whitespace-nowrap font-bold">
+      {children.length === 0 ? (
+        <p className="jar-empty">
+          Nothing in here yet. Rent, a trip, anything that should have its own glass.
+        </p>
+      ) : (
+        <ul className="inside-field">
+          {children.map((child) => (
+            <li key={child.id} className="inside-card">
+              <button type="button" className="inside-card-open" onClick={() => onOpen(child.id)}>
+                <span className="inside-card-name">{child.name}</span>
+                <strong className="inside-card-amt number-tabular">
                   {child.rollup < 0 ? "−" : ""}
                   {formatCurrency(currencySymbol, child.rollup)}
+                </strong>
+                <em>
+                  {child.childCount > 0
+                    ? `${child.childCount} inside`
+                    : "Its own in and out"}
+                </em>
+              </button>
+              {isOwner && (
+                <span className="inside-actions">
+                  <Button
+                    type="text"
+                    aria-label={`Take ${child.name} out of ${parentName}`}
+                    title="Take it out. The jar keeps working on its own."
+                    onClick={() => setPending({ kind: "unlink", jar: child })}
+                    icon={<Unlink size={16} />}
+                  />
+                  <Button
+                    type="text"
+                    danger
+                    aria-label={`Delete ${child.name}`}
+                    title="Delete this jar and its entries"
+                    onClick={() => setPending({ kind: "delete", jar: child })}
+                    icon={<Trash2 size={16} />}
+                  />
                 </span>
-                <Space size={0}>
-                  {isOwner && (
-                    <>
-                      <Tooltip title="Take it out — the jar keeps working on its own">
-                        <Button
-                          type="text"
-                          shape="circle"
-                          size="small"
-                          aria-label={`Unlink ${child.name}`}
-                          onClick={() => setPending({ kind: "unlink", jar: child })}
-                          icon={<Unlink size={15} />}
-                        />
-                      </Tooltip>
-                      <Tooltip title="Delete this jar and its entries">
-                        <Button
-                          type="text"
-                          shape="circle"
-                          size="small"
-                          danger
-                          aria-label={`Delete ${child.name}`}
-                          onClick={() => setPending({ kind: "delete", jar: child })}
-                          icon={<Trash2 size={15} />}
-                        />
-                      </Tooltip>
-                    </>
-                  )}
-                  <ChevronRight size={16} style={{ opacity: 0.5 }} />
-                </Space>
-              </div>
-            </div>
+              )}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       {isOwner && (
@@ -162,8 +129,6 @@ export function SubJarsTile({
         />
       )}
 
-      {/* Both actions remove the jar from this list and only one is recoverable, so
-          they get to say which is which before anything happens. */}
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}
@@ -190,6 +155,6 @@ export function SubJarsTile({
         destructive={pending?.kind === "delete"}
         onConfirm={confirm}
       />
-    </Card>
+    </div>
   );
 }

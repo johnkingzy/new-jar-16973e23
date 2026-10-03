@@ -1,32 +1,55 @@
 import { useState } from "react";
-import { Button, Card, Form, Input, Radio, Space, Tag, Typography } from "antd";
-import { Eye, PencilLine, Share2, UserCheck } from "lucide-react";
+import { Button, Form, Input } from "antd";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { ShareLinkDraft, ShareLinkSummary } from "@/lib/jar-types";
 import type { Person } from "@/lib/pot-types";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 
 /** Owner is deliberately absent: it isn't offered when creating a share link. */
-const ROLE_OPTIONS: { value: ShareRole; title: string; blurb: string; icon: React.ReactNode }[] = [
+const ROLE_OPTIONS: { value: ShareRole; title: string; blurb: string }[] = [
   {
     value: "viewer",
     title: "Just look",
-    blurb: "Sees balance and history. No buttons.",
-    icon: <Eye size={16} />,
+    blurb: "Sees the glass and the history. No buttons.",
   },
   {
     value: "editor",
     title: "Add and edit",
-    blurb: "The everyday collaborator.",
-    icon: <PencilLine size={16} />,
+    blurb: "Can drop money in and take it out.",
   },
   {
     value: "scoped_editor",
     title: "Only entries for…",
     blurb: "Limited to the people you pick.",
-    icon: <UserCheck size={16} />,
   },
 ];
+
+function RolePicks({
+  value,
+  onChange,
+}: {
+  value?: ShareRole;
+  onChange?: (value: ShareRole) => void;
+}) {
+  return (
+    <div className="role-picks" role="radiogroup" aria-label="They can">
+      {ROLE_OPTIONS.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          role="radio"
+          aria-checked={value === opt.value}
+          className="role-pick"
+          data-on={value === opt.value}
+          onClick={() => onChange?.(opt.value)}
+        >
+          <span>{opt.title}</span>
+          <small>{opt.blurb}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 interface ShareManagerProps {
   links: ShareLinkSummary[];
@@ -41,142 +64,108 @@ export function ShareManager({ links, people, onCreate, onRevoke }: ShareManager
   const [allowedPersonIds, setAllowedPersonIds] = useState<string[]>([]);
   const [revoking, setRevoking] = useState<ShareLinkSummary | null>(null);
 
-  const live = links.filter((l) => !l.revoked);
+  const live = links.filter((l) => !l.revoked && l.role !== "owner");
   const scopedEmpty = role === "scoped_editor" && allowedPersonIds.length === 0;
 
   return (
-    <div className="space-y-5">
-      <Card size="small">
-        <Form
-          form={form}
-          layout="vertical"
-          requiredMark={false}
-          initialValues={{ label: "", role: "viewer" as ShareRole }}
-          onFinish={(values) => {
-            const label = values.label.trim();
-            if (!label) return;
-            if (values.role === "scoped_editor" && allowedPersonIds.length === 0) return;
-            onCreate({
-              label,
-              role: values.role,
-              allowedPersonIds: values.role === "scoped_editor" ? allowedPersonIds : undefined,
-            });
-            form.resetFields();
-            setAllowedPersonIds([]);
-          }}
+    <div className="people-page">
+      <Form
+        form={form}
+        layout="vertical"
+        requiredMark={false}
+        initialValues={{ label: "", role: "viewer" as ShareRole }}
+        onFinish={(values) => {
+          const label = values.label.trim();
+          if (!label) return;
+          if (values.role === "scoped_editor" && allowedPersonIds.length === 0) return;
+          onCreate({
+            label,
+            role: values.role,
+            allowedPersonIds: values.role === "scoped_editor" ? allowedPersonIds : undefined,
+          });
+          form.resetFields();
+          setAllowedPersonIds([]);
+        }}
+      >
+        <Form.Item
+          name="label"
+          label="Who's this for?"
+          rules={[{ required: true, message: "A name for the link" }]}
         >
-          <Form.Item
-            name="label"
-            label="Who's this for?"
-            rules={[{ required: true, message: "A name for the link" }]}
-          >
-            <Input size="large" placeholder="e.g. Sam" />
-          </Form.Item>
+          <Input size="large" autoFocus placeholder="Sam" />
+        </Form.Item>
 
-          <Form.Item name="role" label="They can…">
-            <Radio.Group className="w-full">
-              <Space direction="vertical" className="w-full">
-                {ROLE_OPTIONS.map((opt) => (
-                  <Radio
-                    key={opt.value}
-                    value={opt.value}
-                    className="w-full rounded-2xl px-3 py-2"
-                    style={{ background: "var(--color-card)" }}
-                  >
-                    <span className="flex items-start gap-3">
-                      <span className="mt-0.5">{opt.icon}</span>
-                      <span>
-                        <span className="block font-semibold">{opt.title}</span>
-                        <Typography.Text type="secondary" className="text-xs">
-                          {opt.blurb}
-                        </Typography.Text>
-                      </span>
-                    </span>
-                  </Radio>
-                ))}
-              </Space>
-            </Radio.Group>
-          </Form.Item>
+        <Form.Item name="role" label="They can">
+          <RolePicks />
+        </Form.Item>
 
-          {role === "scoped_editor" && (
-            <div
-              className="mb-4 space-y-2 rounded-2xl p-3"
-              style={{ background: "var(--color-secondary)" }}
-            >
-              <Typography.Text
-                type="secondary"
-                className="text-xs font-bold uppercase tracking-widest"
-              >
-                Can log entries for
-              </Typography.Text>
-              <div className="flex flex-wrap gap-2">
+        {role === "scoped_editor" && (
+          <div className="share-scope">
+            <p className="jar-next-kicker">Can log entries for</p>
+            {people.length === 0 ? (
+              <p className="jar-empty">Add people first.</p>
+            ) : (
+              <div className="person-picks" role="group" aria-label="Can log entries for">
                 {people.map((p) => {
                   const on = allowedPersonIds.includes(p.id);
                   return (
-                    <Tag.CheckableTag
+                    <button
                       key={p.id}
-                      checked={on}
-                      onChange={() =>
+                      type="button"
+                      className="person-pick"
+                      aria-pressed={on}
+                      data-on={on}
+                      onClick={() =>
                         setAllowedPersonIds((prev) =>
                           on ? prev.filter((id) => id !== p.id) : [...prev, p.id],
                         )
                       }
                     >
                       {p.name}
-                    </Tag.CheckableTag>
+                    </button>
                   );
                 })}
-                {people.length === 0 && (
-                  <Typography.Text type="secondary" className="text-xs">
-                    Add people first.
-                  </Typography.Text>
-                )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
+        )}
 
-          <Button
-            type="primary"
-            htmlType="submit"
-            size="large"
-            block
-            disabled={scopedEmpty}
-            icon={<Share2 size={16} />}
-          >
-            Create link
-          </Button>
-        </Form>
-      </Card>
+        <Button type="primary" htmlType="submit" size="large" disabled={scopedEmpty}>
+          Create link
+        </Button>
+      </Form>
 
-      {live.length > 0 && (
-        <div className="space-y-3">
-          <Typography.Paragraph type="secondary" className="mb-0 text-xs">
-            We copy the URL when you create the link. After that we only store a hash, so it can't
-            be shown again. Revoke it here if it shouldn't work any more.
-          </Typography.Paragraph>
-          {live.map((l) => (
-            <Card key={l.id} size="small">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <Typography.Text strong className="block truncate">
-                    {l.label ?? "Link"}
-                  </Typography.Text>
-                  <Typography.Text type="secondary" className="text-xs">
+      {live.length === 0 ? (
+        <p className="jar-empty mt-8">
+          No links yet. Whoever you send one to opens the same glass.
+        </p>
+      ) : (
+        <>
+          <p className="jar-empty mt-8">
+            The address is copied once, when you create the link. After that we only keep a hash.
+            Revoke it here if it should stop working.
+          </p>
+          <ul className="paper-list">
+            {live.map((l) => (
+              <li key={l.id} className="people-row">
+                <div className="min-w-0 flex-1">
+                  <div className="paper-row-name">{l.label ?? "Link"}</div>
+                  <div className="paper-row-meta">
                     {ROLE_LABEL[l.role]}
                     {l.role === "scoped_editor" && l.allowed_person_ids.length > 0
                       ? ` · ${l.allowed_person_ids.length} ${
                           l.allowed_person_ids.length === 1 ? "person" : "people"
                         }`
                       : ""}
-                  </Typography.Text>
+                  </div>
                 </div>
-                <Button type="link" danger onClick={() => setRevoking(l)}>
+                <Button type="text" danger onClick={() => setRevoking(l)}>
                   Revoke
                 </Button>
-              </div>
-            </Card>
-          ))}
-        </div>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <ConfirmDialog

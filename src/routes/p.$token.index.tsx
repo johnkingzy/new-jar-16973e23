@@ -2,16 +2,11 @@ import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
-import { SubJarRow } from "@/components/SubJarRow";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { JarVisualization } from "@/components/JarVisualization";
-import { JarUpcomingTile } from "@/components/JarUpcomingTile";
-import { MoneyPills } from "@/components/JarDock";
-import { useMoneyActions } from "@/lib/jar-actions";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
 import {
-  computeStatus,
+  formatCurrency,
   formatDay,
   settledEntries,
   summariseUpcoming,
@@ -23,8 +18,7 @@ export const Route = createFileRoute("/p/$token/")({
 });
 
 function OverviewPage() {
-  const { data, token, scopeId, canEdit, openJar } = useJarSection();
-  const money = useMoneyActions();
+  const { data, token, scopeId, canEdit, isOwner } = useJarSection();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
 
@@ -36,113 +30,91 @@ function OverviewPage() {
 
   if (!data) return null;
 
-  const { pot, people, entries, upcoming, totals, children } = data;
+  const { pot, people, entries, upcoming, totals, children, links } = data;
   const commitments = summariseUpcoming(totals.balance, upcoming);
-  const status = computeStatus(totals.balance, commitments);
   const settled = settledEntries(entries);
-  const preview = settled.slice(0, 4);
+  const last = settled[0];
   const next = commitments.next;
   const person = next ? people.find((p) => p.id === next.personId) : undefined;
-
-  const whisper =
-    status === "owe"
-      ? next
-        ? `Short. Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${person ? ` · ${person.name}` : ""}`
-        : "Short."
-      : next
-        ? `Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${person ? ` · ${person.name}` : ""}${next.jarName ? ` · ${next.jarName}` : ""}`
-        : settled.length === 0
-          ? "Empty. Drop something in."
-          : null;
+  const livePeople = people.filter((p) => !p.archived);
+  const handedOut = links.some((link) => !link.revoked && link.role !== "owner");
+  const unshared = isOwner && !handedOut;
+  const quiet = livePeople.length > 0 && !unshared && !next && children.length === 0 && !last;
 
   return (
-    <div className="overview-page">
-      <div className="jar-altar">
-        <JarVisualization
-          balance={totals.balance}
-          status={status}
-          currencySymbol={pot.currency_symbol}
-        />
-        {whisper && <p className="jar-whisper">{whisper}</p>}
-        {canEdit && <MoneyPills hands onIn={money.openIn} onOut={money.openOut} />}
-      </div>
-
-      <div className="jar-tape">
-        {children.length > 0 && (
-          <section>
-            <div className="tape-label">
-              <span>Inside</span>
-              <Link to="/p/$token/jars" params={{ token }} search={(s) => s}>
-                All
-              </Link>
+    <>
+    <div className="jar-reading">
+      {quiet && <p className="jar-empty">Nothing moved yet.</p>}
+        {livePeople.length === 0 && isOwner && (
+          <Link className="jar-next" to="/p/$token/people" params={{ token }} search={(s) => s}>
+            <div>
+              <h2>Who shares this?</h2>
+              <p>Every drop in is from someone. Every take out is for someone.</p>
             </div>
-            <div className="space-y-2">
-              {children.map((child) => (
-                <SubJarRow
-                  key={child.id}
-                  jar={child}
-                  currencySymbol={pot.currency_symbol}
-                  canEdit={canEdit}
-                  onOpen={() => openJar(child.id)}
-                  onIn={() => money.openIn(child.id)}
-                  onOut={() => money.openOut(child.id)}
-                />
-              ))}
-            </div>
-          </section>
+            <span className="jar-next-go">Add a person</span>
+          </Link>
         )}
 
-        {upcoming.length > 0 && (
-          <section>
+        {livePeople.length > 0 && unshared && (
+          <Link className="jar-next" to="/p/$token/share" params={{ token }} search={(s) => s}>
+            <div>
+              <h2>Hand them the link.</h2>
+              <p>They open the same glass. You choose what they can change.</p>
+            </div>
+            <span className="jar-next-go">Share</span>
+          </Link>
+        )}
+
+        {next && (
+          <Link className="jar-next" to="/p/$token/upcoming" params={{ token }} search={(s) => s}>
+            <div>
+              <h2>
+                {person?.name ?? "Someone"}
+                {" · "}
+                {formatDay(next.date)}
+              </h2>
+              <p>
+                {next.note?.trim() ||
+                  (next.direction === "out" ? "Leaving the jar." : "Coming into the jar.")}
+                {next.jarName ? ` · ${next.jarName}` : ""}
+              </p>
+            </div>
+            <span className="jar-next-amt number-tabular" data-dir={next.direction}>
+              {next.direction === "out" ? "−" : "+"}
+              {formatCurrency(pot.currency_symbol, next.amount)}
+            </span>
+          </Link>
+        )}
+
+        {children.length > 0 && (
+          <Link className="jar-next" to="/p/$token/jars" params={{ token }} search={(s) => s}>
+            <div>
+              <h2>
+                {children.length === 1 ? children[0]!.name : `${children.length} jars in this one`}
+              </h2>
+              <p>Open one to see its own glass.</p>
+            </div>
+            <span className="jar-next-go">Open</span>
+          </Link>
+        )}
+
+        {last && (
+          <section className="jar-last">
             <div className="tape-label">
-              <span>Not in the glass yet</span>
-              <Link to="/p/$token/upcoming" params={{ token }} search={(s) => s}>
-                All
+              <span>Last</span>
+              <Link to="/p/$token/activity" params={{ token }} search={(s) => s}>
+                History
               </Link>
             </div>
-            <JarUpcomingTile
-              compact
-              items={upcoming}
-              commitments={commitments}
+            <EntryRow
+              entry={last}
               people={people}
               currencySymbol={pot.currency_symbol}
               canEdit={canEdit}
-              onEdit={(id) => setEditing(entries.find((e) => e.id === id) ?? null)}
-              onDelete={(id) => setDeleting(entries.find((e) => e.id === id) ?? null)}
-              onTogglePause={(ruleId, paused) =>
-                mutations.setRecurringPaused.mutate({ ruleId, paused })
-              }
-              onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
-              onSaveRepeat={(values) => mutations.updateRecurring.mutate(values)}
+              onEdit={() => setEditing(last)}
+              onDelete={() => setDeleting(last)}
             />
           </section>
-        )}
-
-        {preview.length > 0 && (
-          <section>
-            <div className="tape-label">
-              <span>Already in</span>
-              <Link to="/p/$token/activity" params={{ token }} search={(s) => s}>
-                All
-              </Link>
-            </div>
-            <div className="space-y-2">
-              {preview.map((entry) => (
-                <EntryRow
-                  key={entry.id}
-                  entry={entry}
-                  people={people}
-                  currencySymbol={pot.currency_symbol}
-                  canEdit={canEdit}
-                  onEdit={() => setEditing(entry)}
-                  onDelete={() => setDeleting(entry)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-        {preview.length === 0 && upcoming.length === 0 && children.length === 0 && (
-          <p className="jar-empty">The jar is empty. Drop something in, or take something out.</p>
         )}
       </div>
 
@@ -167,6 +139,6 @@ function OverviewPage() {
           setDeleting(null);
         }}
       />
-    </div>
+    </>
   );
 }

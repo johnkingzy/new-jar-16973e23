@@ -69,7 +69,9 @@ export function JarVisualization({
       ? Math.min(100, Math.max(0, (balance / target) * 100))
       : Math.min(100, Math.max(6, balance > 0 ? 70 : 6));
 
-  const [coins, setCoins] = useState<{ id: number; x: number; delay: number }[]>([]);
+  const [coins, setCoins] = useState<{ id: number; x: number; delay: number; dir: "in" | "out" }[]>(
+    [],
+  );
   const coinIdRef = useRef(0);
   const prevBalance = useRef(balance);
 
@@ -93,13 +95,17 @@ export function JarVisualization({
     tilt.set(delta >= 0 ? 5 : -5);
     const settle = setTimeout(() => tilt.set(0), 90);
 
-    // Plink coins when money goes in
-    const count = delta > 0 ? 3 : 1;
+    // Coins fall in on a drop, and rise back out on a take.
+    const dir = delta > 0 ? "in" : "out";
+    const count = delta > 0 ? 3 : 2;
     const created: number[] = [];
     for (let i = 0; i < count; i++) {
       const id = ++coinIdRef.current;
       created.push(id);
-      setCoins((prev) => [...prev.slice(-8), { id, x: 30 + Math.random() * 40, delay: i * 0.12 }]);
+      setCoins((prev) => [
+        ...prev.slice(-8),
+        { id, x: 34 + Math.random() * 32, delay: i * 0.12, dir },
+      ]);
     }
     const timer = setTimeout(() => {
       setCoins((prev) => prev.filter((c) => !created.includes(c.id)));
@@ -248,15 +254,28 @@ export function JarVisualization({
             key={coin.id}
             className="pointer-events-none absolute left-0 top-0 z-20 h-7 w-7"
             style={{ left: `${coin.x}%` }}
-            initial={{ y: -30, opacity: 0, scale: 0.6, rotate: 0 }}
-            animate={{
-              y: [-30, 150, 138, 148],
-              opacity: [0, 1, 1, 0],
-              scale: [0.6, 1.05, 0.9, 0.75],
-              rotate: [0, 220, 300, 340],
-            }}
+            initial={
+              coin.dir === "out"
+                ? { y: 120, opacity: 0, scale: 0.7, rotate: 0 }
+                : { y: -30, opacity: 0, scale: 0.6, rotate: 0 }
+            }
+            animate={
+              coin.dir === "out"
+                ? {
+                    y: [120, 48, -40],
+                    opacity: [0, 1, 0],
+                    scale: [0.7, 1, 0.55],
+                    rotate: [0, -90, -180],
+                  }
+                : {
+                    y: [-30, 150, 138, 148],
+                    opacity: [0, 1, 1, 0],
+                    scale: [0.6, 1.05, 0.9, 0.75],
+                    rotate: [0, 220, 300, 340],
+                  }
+            }
             exit={{ opacity: 0 }}
-            transition={{ duration: 1.1, delay: coin.delay, ease: [0.4, 0, 0.5, 1] }}
+            transition={{ duration: 1.15, delay: coin.delay, ease: [0.4, 0, 0.5, 1] }}
           >
             <div
               className="h-full w-full rounded-full"
