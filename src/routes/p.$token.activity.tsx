@@ -1,13 +1,24 @@
 import { useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
-import { DatePicker, Input, Segmented, Select } from "antd";
+import { DatePicker, Input, Select } from "antd";
+import { Search } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
+import { JarUpcomingTile } from "@/components/JarUpcomingTile";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
-import { formatHeadingDay, settledEntries, type EntryRecord } from "@/lib/jar-format";
+import {
+  formatCurrency,
+  formatHeadingDay,
+  settledEntries,
+  summariseUpcoming,
+  type EntryRecord,
+} from "@/lib/jar-format";
+
+/** How many dated-ahead rows History shows before View all. */
+const UPCOMING_PREVIEW = 4;
 
 export const Route = createFileRoute("/p/$token/activity")({
   component: ActivityPage,
@@ -23,16 +34,55 @@ function groupByDate(entries: EntryRecord[]) {
   return groups;
 }
 
+function signedAmount(symbol: string, value: number) {
+  const text = formatCurrency(symbol, value);
+  return value < 0 ? `−${text}` : text;
+}
+
+function FlowSummary({ inn, out, symbol }: { inn: number; out: number; symbol: string }) {
+  const left = inn - out;
+  const total = inn + out;
+  const inPct = total > 0 ? (inn / total) * 100 : 0;
+  return (
+    <div className="flow-summary">
+      <div className="flow-summary-stats">
+        <div className="is-in">
+          <span>In</span>
+          <strong>{formatCurrency(symbol, inn)}</strong>
+        </div>
+        <div className="is-out">
+          <span>Out</span>
+          <strong>{formatCurrency(symbol, out)}</strong>
+        </div>
+        <div>
+          <span>Left</span>
+          <strong>{signedAmount(symbol, left)}</strong>
+        </div>
+      </div>
+      {total > 0 && (
+        <div className="flow-track" aria-hidden>
+          <span className="is-in" style={{ width: `${inPct}%` }} />
+          <span className="is-out" style={{ width: `${100 - inPct}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DIRECTIONS = [
+  { label: "All", value: "all" },
+  { label: "Added", value: "in" },
+  { label: "Taken", value: "out" },
+] as const;
+
 function ActivityPage() {
   const { data, token, scopeId, canEdit } = useJarSection();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
   const [personId, setPersonId] = useState<string>("all");
   const [direction, setDirection] = useState<"all" | "in" | "out">("all");
-  const [from, setFrom] = useState<Dayjs | null>(null);
-  const [to, setTo] = useState<Dayjs | null>(null);
+  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [query, setQuery] = useState("");
-  const [narrow, setNarrow] = useState(false);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,
@@ -44,8 +94,8 @@ function ActivityPage() {
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const fromDay = from?.format("YYYY-MM-DD");
-    const toDay = to?.format("YYYY-MM-DD");
+    const fromDay = range?.[0]?.format("YYYY-MM-DD");
+    const toDay = range?.[1]?.format("YYYY-MM-DD");
     return settled.filter((entry) => {
       if (personId !== "all" && entry.person_id !== personId) return false;
       if (direction !== "all" && entry.direction !== direction) return false;
@@ -54,67 +104,107 @@ function ActivityPage() {
       if (needle && !(entry.note ?? "").toLowerCase().includes(needle)) return false;
       return true;
     });
-  }, [settled, personId, direction, from, to, query]);
+  }, [settled, personId, direction, range, query]);
 
   const groups = useMemo(() => groupByDate(filtered), [filtered]);
+  const flow = useMemo(() => {
+    let inn = 0;
+    let out = 0;
+    for (const entry of filtered) {
+      if (entry.direction === "in") inn += entry.amount;
+      else out += entry.amount;
+    }
+    return { inn, out };
+  }, [filtered]);
 
   if (!data) return null;
 
+  const upcoming = data.upcoming;
+  const preview = upcoming.slice(0, UPCOMING_PREVIEW);
+  const showPerson = data.people.length >= 2;
+  const commitments = summariseUpcoming(data.totals.balance, data.upcoming);
+
   return (
     <div>
+      {preview.length > 0 && (
+        <section className="history-upcoming" aria-label="Upcoming">
+          <div className="tape-label">
+            <h2>Upcoming</h2>
+            {upcoming.length > UPCOMING_PREVIEW && (
+              <Link to="/p/$token/upcoming" params={{ token }} search={(s) => s}>
+                View all
+              </Link>
+            )}
+          </div>
+          <JarUpcomingTile
+            items={preview}
+            commitments={commitments}
+            people={data.people}
+            currencySymbol={data.pot.currency_symbol}
+            canEdit={canEdit}
+            showVerdict={upcoming.length <= UPCOMING_PREVIEW}
+            showNote={false}
+            onEdit={(id) => setEditing(data.entries.find((e) => e.id === id) ?? null)}
+            onDelete={(id) => setDeleting(data.entries.find((e) => e.id === id) ?? null)}
+            onTogglePause={(ruleId, paused) =>
+              mutations.setRecurringPaused.mutate({ ruleId, paused })
+            }
+            onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
+            onSaveRepeat={(values) => mutations.updateRecurring.mutate(values)}
+          />
+        </section>
+      )}
+
       {settled.length > 0 && (
         <>
-          <div className="activity-tools">
-            <Segmented
-              value={direction}
-              onChange={(value) => setDirection(value as "all" | "in" | "out")}
-              options={[
-                { label: "All", value: "all" },
-                { label: "In", value: "in" },
-                { label: "Out", value: "out" },
-              ]}
-            />
-            <button
-              type="button"
-              className="tape-narrow activity-dates-toggle"
-              onClick={() => setNarrow((n) => !n)}
-            >
-              {narrow ? "Hide dates" : "Dates"}
-            </button>
-          </div>
-          <div
-            className={
-              narrow ? "activity-extra activity-filters is-open" : "activity-extra activity-filters"
-            }
-          >
-            <Input.Search
-              allowClear
-              placeholder="Search notes"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <Select
-              value={personId}
-              onChange={setPersonId}
-              options={[
-                { value: "all", label: "Everyone" },
-                ...data.people.map((p) => ({ value: p.id, label: p.name })),
-              ]}
-            />
-            <DatePicker
-              value={from}
-              onChange={(next) => setFrom(next)}
-              placeholder="From"
-              allowClear
-              inputReadOnly
-            />
-            <DatePicker
-              value={to}
-              onChange={(next) => setTo(next)}
-              placeholder="To"
-              allowClear
-              inputReadOnly
-            />
+          <FlowSummary inn={flow.inn} out={flow.out} symbol={data.pot.currency_symbol} />
+          <div className="history-find">
+            <div className="history-search">
+              <Input
+                allowClear
+                aria-label="Search notes"
+                placeholder="Search notes"
+                prefix={<Search size={16} aria-hidden />}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <div className="find-pills" role="group" aria-label="Direction">
+              {DIRECTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className="find-pill"
+                  data-on={direction === option.value || undefined}
+                  aria-pressed={direction === option.value}
+                  onClick={() => setDirection(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {showPerson && (
+              <div className="history-person">
+                <Select
+                  value={personId}
+                  aria-label="Person"
+                  onChange={setPersonId}
+                  options={[
+                    { value: "all", label: "Everyone" },
+                    ...data.people.map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                />
+              </div>
+            )}
+            <div className="history-dates" role="group" aria-label="Dates">
+              <DatePicker.RangePicker
+                value={range}
+                onChange={(next) => setRange(next)}
+                placeholder={["From", "To"]}
+                allowClear
+                inputReadOnly
+              />
+            </div>
           </div>
         </>
       )}

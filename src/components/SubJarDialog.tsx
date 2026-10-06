@@ -140,7 +140,7 @@ export function SubJarDialog({
                         key={jar.id}
                         type="button"
                         onClick={() => setPicked(jar.id)}
-                        className="flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
+                        className="flex w-full min-h-11 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
                         style={{
                           background: "var(--color-card)",
                           outline: isPicked
@@ -155,7 +155,7 @@ export function SubJarDialog({
                           <span className="block truncate font-semibold leading-tight">
                             {jar.name}
                           </span>
-                          <span className="block text-[11px] font-semibold uppercase tracking-wider opacity-70">
+                          <span className="text-muted-foreground block text-sm">
                             {jar.currency}
                           </span>
                         </span>

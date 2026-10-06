@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "framer-motion";
+import {
+  motion,
+  AnimatePresence,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "framer-motion";
+import { glassFill } from "@/lib/jar-format";
 
 interface JarVisualizationProps {
   balance: number;
+  /** Money that has come in. The glass is this balance as a share of it. */
+  inflow?: number | undefined;
   target?: number | null;
   status: "funded" | "low" | "owe";
   currencySymbol: string;
@@ -28,7 +38,7 @@ function FitLine({ text, className }: { text: string; className: string }) {
     if (!el || !max) return;
     el.style.fontSize = "";
     let size = parseFloat(getComputedStyle(el).fontSize);
-    while (el.scrollWidth > max && size > 11) {
+    while (el.scrollWidth > max && size > 16) {
       size -= 0.5;
       el.style.fontSize = `${size}px`;
     }
@@ -52,6 +62,7 @@ function FitLine({ text, className }: { text: string; className: string }) {
 
 export function JarVisualization({
   balance,
+  inflow = 0,
   target,
   status,
   currencySymbol,
@@ -63,11 +74,9 @@ export function JarVisualization({
   const clipId = `jar-inner-${uid}`;
   const liquidId = `liquidGrad-${uid}`;
   const glassId = `glassGrad-${uid}`;
+  const reduce = useReducedMotion();
 
-  const fillPercent =
-    target && target > 0
-      ? Math.min(100, Math.max(0, (balance / target) * 100))
-      : Math.min(100, Math.max(6, balance > 0 ? 70 : 6));
+  const fillPercent = glassFill(balance, inflow, target);
 
   const [coins, setCoins] = useState<{ id: number; x: number; delay: number; dir: "in" | "out" }[]>(
     [],
@@ -89,7 +98,7 @@ export function JarVisualization({
   useEffect(() => {
     const delta = balance - prevBalance.current;
     prevBalance.current = balance;
-    if (delta === 0) return;
+    if (delta === 0 || reduce) return;
 
     // Slosh: kick the liquid, spring settles it
     tilt.set(delta >= 0 ? 5 : -5);
@@ -115,7 +124,7 @@ export function JarVisualization({
       clearTimeout(timer);
       clearTimeout(settle);
     };
-  }, [balance, tilt]);
+  }, [balance, tilt, reduce]);
 
   const statusColor =
     status === "funded"
@@ -131,20 +140,41 @@ export function JarVisualization({
     maximumFractionDigits: 2,
   })}`;
 
+  const levelLabel =
+    balance < 0
+      ? "Jar, overdrawn"
+      : inflow > 0
+        ? `Jar, ${Math.round(Math.min(100, Math.max(0, (balance / inflow) * 100)))} percent of what went in`
+        : balance > 0
+          ? "Jar, holding money"
+          : "Jar, empty";
+
   return (
-    <div className="jar-visual relative mx-auto aspect-square w-full">
+    <div
+      className="jar-visual relative mx-auto aspect-square w-full"
+      role="img"
+      aria-label={levelLabel}
+    >
       {/* Soft glow backdrop */}
       <motion.div
         className="absolute inset-4 rounded-full blur-3xl"
-        animate={{
-          backgroundColor: statusColor,
-          opacity: [0.18, 0.32, 0.18],
-          scale: [0.95, 1.03, 0.95],
-        }}
-        transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+        animate={
+          reduce
+            ? { backgroundColor: statusColor, opacity: 0.22, scale: 1 }
+            : {
+                backgroundColor: statusColor,
+                opacity: [0.18, 0.32, 0.18],
+                scale: [0.95, 1.03, 0.95],
+              }
+        }
+        transition={reduce ? { duration: 0 } : { duration: 5, repeat: Infinity, ease: "easeInOut" }}
       />
 
-      <svg viewBox="0 0 200 240" className="relative z-10 h-full w-full drop-shadow-2xl">
+      <svg
+        viewBox="0 0 200 240"
+        className="relative z-10 h-full w-full drop-shadow-2xl"
+        aria-hidden="true"
+      >
         <defs>
           <clipPath id={clipId}>
             <path d={JAR_PATH} />
@@ -177,36 +207,41 @@ export function JarVisualization({
               fill={`url(#${liquidId})`}
               opacity={0.55}
               initial={{ x: -150 }}
-              animate={{ x: [-150, -75] }}
-              transition={{ duration: 4.5, repeat: Infinity, ease: "linear" }}
+              animate={reduce ? { x: -110 } : { x: [-150, -75] }}
+              transition={
+                reduce ? { duration: 0 } : { duration: 4.5, repeat: Infinity, ease: "linear" }
+              }
             />
             {/* front wave */}
             <motion.path
               d={WAVE_PATH}
               fill={`url(#${liquidId})`}
               initial={{ x: -75 }}
-              animate={{ x: [-75, -150] }}
-              transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
+              animate={reduce ? { x: -75 } : { x: [-75, -150] }}
+              transition={
+                reduce ? { duration: 0 } : { duration: 3, repeat: Infinity, ease: "linear" }
+              }
             />
           </motion.g>
 
           {/* Bubbles */}
-          {[...Array(7)].map((_, i) => (
-            <motion.circle
-              key={i}
-              r={1.5 + (i % 3)}
-              cx={35 + i * 21}
-              fill="white"
-              fillOpacity="0.4"
-              animate={{ y: [225, 55], opacity: [0, 0.6, 0] }}
-              transition={{
-                duration: 3.4 + i * 0.5,
-                repeat: Infinity,
-                delay: i * 0.45,
-                ease: "easeOut",
-              }}
-            />
-          ))}
+          {!reduce &&
+            [...Array(7)].map((_, i) => (
+              <motion.circle
+                key={i}
+                r={1.5 + (i % 3)}
+                cx={35 + i * 21}
+                fill="white"
+                fillOpacity="0.4"
+                animate={{ y: [225, 55], opacity: [0, 0.6, 0] }}
+                transition={{
+                  duration: 3.4 + i * 0.5,
+                  repeat: Infinity,
+                  delay: i * 0.45,
+                  ease: "easeOut",
+                }}
+              />
+            ))}
         </g>
 
         {/* Glass body */}
@@ -299,7 +334,7 @@ export function JarVisualization({
             className="jar-readout text-center"
           >
             <div
-              className={`text-[11px] font-semibold uppercase tracking-widest drop-shadow-md ${onLiquid ? "text-[var(--color-jar-on-liquid)]/80" : "text-muted-foreground"}`}
+              className={`text-sm font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
             >
               {isOwe ? "Shortfall" : "In the jar"}
             </div>
@@ -309,7 +344,7 @@ export function JarVisualization({
             />
             {pendingBalance != null && pendingBalance !== balance && (
               <div
-                className={`mt-1 text-[11px] font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]/70" : "text-muted-foreground"}`}
+                className={`mt-1 text-sm font-semibold ${onLiquid ? "text-[var(--color-jar-on-liquid)]" : "text-foreground"}`}
               >
                 {currencySymbol}
                 {(pendingBalance / 100).toLocaleString(undefined, {

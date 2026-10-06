@@ -452,8 +452,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  min-height: 2.55rem;
-  min-width: 2.55rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
   flex: 1;
   border: 0;
   border-radius: 12px;
@@ -535,13 +535,14 @@
   justify-content: center;
   gap: 0.15rem;
   width: 100%;
+  min-height: 2.75rem;
   border: 0;
   background: transparent;
   color: var(--color-muted-foreground);
   border-radius: 10px;
   padding: 0.55rem 0.2rem;
   cursor: pointer;
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -584,8 +585,9 @@
 }
 .tab-dock .dock-item {
   min-width: 0;
+  min-height: 2.75rem;
   padding: 0.45rem 0.05rem;
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 @media (min-width: 1024px) {
@@ -1266,32 +1268,6 @@
 .activity-list {
   display: block;
 }
-.activity-filters {
-  display: grid;
-  gap: 0.65rem;
-}
-.activity-filters .ant-input-affix-wrapper,
-.activity-filters .ant-select,
-.activity-filters .ant-picker {
-  width: 100%;
-}
-@media (min-width: 1024px) {
-  .activity-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .activity-filters .ant-input-affix-wrapper {
-    width: 220px;
-  }
-  .activity-filters .ant-select {
-    min-width: 160px;
-    width: auto;
-  }
-  .activity-filters .ant-picker {
-    width: auto;
-  }
-}
 
 .jar-visual {
   position: relative;
@@ -1501,8 +1477,17 @@
   text-transform: none;
   color: var(--color-foreground);
 }
+.tape-label h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 650;
+}
 .tape-label a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   font-size: 0.85rem;
+  font-weight: 650;
   letter-spacing: 0;
   text-transform: none;
   color: var(--color-muted-foreground);
@@ -1848,37 +1833,11 @@
   margin: 0;
   padding: 0.65rem 0 0.25rem;
   background: var(--color-background);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-muted-foreground);
 }
-.activity-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-}
-.activity-extra {
-  display: none;
-}
-.activity-extra.is-open {
-  display: grid;
-  gap: 0.65rem;
-  margin-bottom: 1rem;
-}
-@media (min-width: 1024px) {
-  .activity-dates-toggle {
-    display: none;
-  }
-  .activity-extra,
-  .activity-extra.is-open {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.65rem;
-    margin-bottom: 1rem;
-  }
-}
+
 .jar-row-main {
   display: flex;
   min-width: 0;
@@ -1899,17 +1858,19 @@
 .jar-row-note {
   display: block;
   margin-top: 0.2rem;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   line-height: 1.4;
   color: var(--color-muted-foreground);
 }
 .jar-row-more {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   border: 0;
   background: transparent;
   padding: 0;
   margin-top: 0.2rem;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-foreground);
   text-decoration: underline;
@@ -2192,8 +2153,18 @@ body:has(.ant-drawer-open) .brain-pet {
 .ant-picker-panel-container {
   max-width: calc(100vw - 1rem);
 }
-.ant-picker-dropdown .ant-picker-panels {
-  flex-wrap: wrap;
+@media (max-width: 800px) {
+  .ant-picker-dropdown .ant-picker-panel-container {
+    overflow: auto;
+    max-height: min(70dvh, 26rem);
+  }
+  .ant-picker-dropdown .ant-picker-panel-container .ant-picker-panels {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .ant-picker-dropdown .ant-picker-panel-container .ant-picker-panel {
+    width: min(100%, 20rem);
+  }
 }
 
 /* antd chrome, demoted. The jar owns the room. */
@@ -2238,6 +2209,10 @@ body:has(.ant-drawer-open) .brain-pet {
 .landing .ant-input,
 .landing .ant-select-selector {
   min-height: 3.05rem;
+}
+.jar-app .ant-input-affix-wrapper > .ant-input,
+.landing .ant-input-affix-wrapper > .ant-input {
+  min-height: 0;
 }
 .jar-app .ant-input:hover,
 .jar-app .ant-input-affix-wrapper:hover,
@@ -3106,7 +3081,9 @@ html:not(.dark) .jar-picture {
 }
 .picture-back,
 .picture-text {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   margin: 0 0 0.7rem;
   padding: 0;
   border: 0;
@@ -3130,12 +3107,31 @@ html:not(.dark) .jar-picture {
   line-height: 0.95;
   overflow-wrap: anywhere;
 }
+.picture-balance-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.55rem;
+}
 .picture-balance {
-  margin: 0.55rem 0 0;
+  margin: 0;
   font-weight: 560;
   font-size: clamp(3.4rem, 8vw, 6.4rem);
   letter-spacing: -0.06em;
   line-height: 0.88;
+}
+.picture-share {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-card);
+  color: var(--color-foreground);
+  cursor: pointer;
 }
 .picture-meta,
 .picture-line {
@@ -3150,6 +3146,9 @@ html:not(.dark) .jar-picture {
   margin-top: 1.45rem;
 }
 .picture-words button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   padding: 0.15rem 0;
   border: 0;
   background: none;
@@ -3205,10 +3204,22 @@ html:not(.dark) .jar-picture {
 .jar-picture .picture-field .ant-input,
 .jar-picture .picture-field .ant-input:hover,
 .jar-picture .picture-field .ant-input-affix-wrapper,
+.jar-picture .picture-field .ant-input-affix-wrapper:hover,
 .jar-picture .picture-field .ant-select-selector,
-.jar-picture .picture-field .ant-picker {
+.jar-picture .picture-field .ant-select:hover .ant-select-selector,
+.jar-picture .picture-field .ant-picker,
+.jar-picture .picture-field .ant-picker:hover {
   background: var(--color-card) !important;
-  border: 1px solid var(--color-border) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.jar-picture .picture-field .ant-input:focus,
+.jar-picture .picture-field .ant-input-focused,
+.jar-picture .picture-field .ant-input-affix-wrapper-focused,
+.jar-picture .picture-field .ant-select-focused .ant-select-selector,
+.jar-picture .picture-field .ant-picker-focused {
+  border-color: transparent !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-foreground) 16%, transparent) !important;
 }
 .jar-picture .picture-field .ant-input::placeholder {
   color: var(--color-muted-foreground) !important;
@@ -3225,6 +3236,12 @@ html:not(.dark) .jar-picture {
   border-radius: 12px;
   padding: 0.95rem 1rem;
   margin-top: 0.65rem;
+}
+button.jar-next {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .picture-field .jar-last {
   margin-top: 1rem;
@@ -3360,10 +3377,25 @@ html:not(.dark) .jar-picture {
     align-items: stretch;
     padding-top: 0.35rem;
   }
+  .jar-shell .picture {
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+    column-gap: 0.8rem;
+    align-items: center;
+    padding-top: 0.15rem;
+    padding-bottom: 0.65rem;
+  }
   .picture-glass {
     order: -1;
     width: min(13.5rem, 62vw);
     align-self: center;
+  }
+  .jar-shell .picture-glass {
+    order: -1;
+    width: 5.25rem;
+  }
+  .jar-shell .picture-copy {
+    min-width: 0;
   }
   .picture-glass .jar-visual {
     width: 100% !important;
@@ -3371,8 +3403,28 @@ html:not(.dark) .jar-picture {
   .picture-name {
     font-size: clamp(2.5rem, 11vw, 3.6rem);
   }
+  .jar-shell .picture-name {
+    font-size: 1.35rem;
+    line-height: 1.05;
+  }
   .picture-balance {
     font-size: clamp(2.8rem, 14vw, 4.2rem);
+  }
+  .jar-shell .picture-balance {
+    font-size: clamp(1.7rem, 7.2vw, 2.15rem);
+  }
+  .jar-shell .picture-balance-row {
+    margin-top: 0.15rem;
+  }
+  .jar-shell .picture-meta,
+  .jar-shell .picture-line {
+    margin-top: 0.2rem;
+    font-size: 0.875rem;
+  }
+  .jar-shell .picture-back {
+    min-height: 2rem;
+    margin-bottom: 0.1rem;
+    font-size: 0.875rem;
   }
   .picture-words {
     flex-wrap: nowrap;
@@ -3393,5 +3445,323 @@ html:not(.dark) .jar-picture {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.55rem;
+  }
+}
+
+.jar-shell {
+  --float-nav-h: 4.5rem;
+  --float-money-h: 0px;
+  --float-gap: 0.55rem;
+  --tab-dock-height: calc(var(--float-nav-h) + var(--float-money-h) + var(--float-gap) + 0.7rem);
+  padding-bottom: calc(var(--tab-dock-height) + env(safe-area-inset-bottom));
+}
+.jar-shell.has-money {
+  --float-money-h: 3.35rem;
+}
+.jar-shell .picture-field {
+  margin-bottom: 0.35rem;
+}
+.jar-shell .picture-glass .jar-visual {
+  width: min(12.5rem, 100%) !important;
+}
+@media (max-width: 800px) {
+  .jar-shell .picture-glass .jar-visual {
+    width: 100% !important;
+  }
+}
+.jar-shell .brain-pet {
+  bottom: calc(var(--tab-dock-height) + max(0.4rem, env(safe-area-inset-bottom)));
+}
+
+.float-nav,
+.float-money {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.float-nav {
+  bottom: max(0.65rem, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 0.15rem;
+  width: min(32rem, calc(100% - 1.25rem));
+  padding: 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--color-card) 92%, transparent);
+  box-shadow: 0 14px 36px rgb(20 23 26 / 16%);
+  backdrop-filter: blur(16px);
+}
+.float-nav button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--color-muted-foreground);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.float-nav button[data-active="true"] {
+  background: var(--color-foreground);
+  color: var(--color-background);
+}
+.float-money {
+  bottom: calc(var(--float-nav-h) + var(--float-gap) + max(0.65rem, env(safe-area-inset-bottom)));
+  display: flex;
+  gap: 0.45rem;
+  width: min(22rem, calc(100% - 5.5rem));
+}
+.float-money button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgb(20 23 26 / 18%);
+}
+.float-money-in {
+  background: var(--color-money-in);
+  color: var(--color-money-in-foreground);
+}
+.float-money-out {
+  background: var(--color-foreground);
+  color: var(--color-background);
+}
+body:has(.ant-drawer-open) .float-nav,
+body:has(.ant-drawer-open) .float-money {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.section-tabs {
+  display: flex;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+}
+.section-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  color: var(--color-muted-foreground);
+  font-weight: 650;
+  text-decoration: none;
+}
+.section-tab[data-active="true"] {
+  background: var(--color-foreground);
+  color: var(--color-background);
+}
+.share-modal .ant-modal-body {
+  max-height: min(70vh, 36rem);
+  overflow-y: auto;
+}
+
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.75rem;
+  z-index: 80;
+  transform: translateY(-150%);
+  padding: 0.6rem 0.9rem;
+  border-radius: 10px;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  font-weight: 650;
+  text-decoration: none;
+}
+.skip-link:focus {
+  transform: none;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+.row-action {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.row-action-danger {
+  color: var(--color-destructive);
+  border-color: color-mix(in oklch, var(--color-destructive) 45%, var(--color-border));
+}
+
+.history-upcoming {
+  margin-bottom: 1.35rem;
+}
+.picture-field .history-upcoming .coming-verdict {
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 560;
+  letter-spacing: 0;
+  line-height: 1.4;
+  color: var(--color-muted-foreground);
+}
+.history-find {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-bottom: 1.15rem;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow: 0 10px 28px rgb(20 23 26 / 6%);
+}
+.dark .history-find {
+  box-shadow: none;
+}
+.history-find .ant-input-affix-wrapper,
+.history-find .ant-select,
+.history-find .ant-picker {
+  width: 100%;
+}
+.picture-field .history-find .ant-input,
+.picture-field .history-find .ant-input:hover,
+.picture-field .history-find .ant-input-affix-wrapper,
+.picture-field .history-find .ant-input-affix-wrapper:hover,
+.picture-field .history-find .ant-select-selector,
+.picture-field .history-find .ant-select:hover .ant-select-selector,
+.picture-field .history-find .ant-picker,
+.picture-field .history-find .ant-picker:hover {
+  background: var(--color-secondary) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.picture-field .history-find .ant-input:focus,
+.picture-field .history-find .ant-input-focused,
+.picture-field .history-find .ant-input-affix-wrapper-focused,
+.picture-field .history-find .ant-select-focused .ant-select-selector,
+.picture-field .history-find .ant-picker-focused {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-foreground) 16%, transparent) !important;
+}
+.find-pills {
+  display: flex;
+  gap: 0.35rem;
+}
+.find-pill {
+  flex: 1;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-secondary);
+  color: var(--color-foreground);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.find-pill[data-on="true"] {
+  background: var(--color-foreground);
+  color: var(--color-background);
+  border-color: transparent;
+}
+@media (min-width: 800px) {
+  .history-find {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .history-search {
+    flex: 1 1 14rem;
+  }
+  .find-pills {
+    flex: 1 1 auto;
+  }
+  .find-pill {
+    flex: 0 0 auto;
+  }
+  .history-person {
+    flex: 1 1 10rem;
+  }
+  .history-dates {
+    flex: 1 1 16rem;
+  }
+}
+.flow-summary {
+  display: grid;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+.flow-summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.flow-summary-stats span {
+  display: block;
+  color: var(--color-muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+.flow-summary-stats strong {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.flow-summary-stats .is-in strong {
+  color: var(--color-money-in);
+}
+.flow-summary-stats .is-out strong {
+  color: var(--color-money-out);
+}
+.flow-track {
+  display: flex;
+  height: 0.7rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-muted);
+}
+.flow-track span.is-in {
+  background: var(--color-money-in);
+}
+.flow-track span.is-out {
+  background: var(--color-money-out);
+}
+
+.text-xs {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.ant-btn.ant-btn-icon-only {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .money-pill:active,
+  .cover-go.ant-btn:active,
+  .landing-cta:active {
+    transform: none;
   }
 }

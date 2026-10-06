@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { JarUpcomingTile } from "@/components/JarUpcomingTile";
@@ -28,6 +28,12 @@ function UpcomingPage() {
 
   return (
     <>
+      <div className="tape-label">
+        <h2>Upcoming</h2>
+        <Link to="/p/$token/activity" params={{ token }} search={(s) => s}>
+          History
+        </Link>
+      </div>
       <JarUpcomingTile
         items={data.upcoming}
         commitments={commitments}

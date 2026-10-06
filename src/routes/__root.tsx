@@ -135,6 +135,9 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AppThemeProvider>
+        <a className="skip-link" href="#app-main">
+          Skip to content
+        </a>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
       </AppThemeProvider>

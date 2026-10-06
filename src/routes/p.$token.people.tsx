@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { OwnerOnly } from "@/components/OwnerOnly";
 import { PeopleManager } from "@/components/PeopleManager";
+import { SectionTabs } from "@/components/SectionTabs";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
 
@@ -20,6 +21,14 @@ function PeoplePage() {
 
   return (
     <OwnerOnly>
+      <SectionTabs
+        token={token}
+        label="Settings"
+        tabs={[
+          { label: "Settings", to: "/p/$token/settings", active: false },
+          { label: "People", to: "/p/$token/people", active: true },
+        ]}
+      />
       <PeopleManager
         people={data.people}
         onSave={(person) => mutations.upsertPerson.mutate(person)}

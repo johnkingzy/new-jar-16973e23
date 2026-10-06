@@ -30,11 +30,7 @@ export function formatCurrency(symbol: string, value: number) {
 }
 
 /** Same minor-unit formatting, with a sign when the direction is known. */
-export function formatSignedCurrency(
-  symbol: string,
-  value: number,
-  direction?: "in" | "out",
-) {
+export function formatSignedCurrency(symbol: string, value: number, direction?: "in" | "out") {
   const sign = direction === "in" ? "+" : direction === "out" ? "−" : "";
   return `${sign}${formatCurrency(symbol, value)}`;
 }
@@ -124,4 +120,21 @@ export function computeStatus(balance: number, commitments: Commitments): JarSta
   if (balance < 0) return "owe";
   if (commitments.projectedBalance < 0) return "low";
   return "funded";
+}
+
+/** Share of money that came in and is still in the jar, from 0 to 100. Null when nothing has come in. */
+export function heldShare(balance: number, inflow: number): number | null {
+  if (inflow <= 0) return null;
+  return Math.min(100, Math.max(0, (Math.max(0, balance) / inflow) * 100));
+}
+
+/**
+ * Liquid height for the glass. A sliver stays visible when a little money remains.
+ * An overdrawn jar sits near empty. Without a scale, the glass is only a picture.
+ */
+export function glassFill(balance: number, inflow: number, target?: number | null): number {
+  if (balance <= 0) return 6;
+  const scale = target && target > 0 ? target : inflow > 0 ? inflow : 0;
+  if (scale <= 0) return 36;
+  return Math.min(100, Math.max(8, (balance / scale) * 100));
 }

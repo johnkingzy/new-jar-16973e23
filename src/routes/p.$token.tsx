@@ -9,21 +9,23 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Button, Drawer, Result } from "antd";
-import { ArrowLeft } from "lucide-react";
+import { Button, Drawer, Modal, Result } from "antd";
+import { ArrowLeft, Share2 } from "lucide-react";
 import { EntryForm } from "@/components/EntryForm";
 import { JarBrain } from "@/components/brain/JarBrain";
 import { JarVisualization } from "@/components/JarVisualization";
-import { MoneyActionsProvider, MoneyPills } from "@/components/JarDock";
+import { FloatMoney, FloatNav, MoneyActionsProvider } from "@/components/JarDock";
 import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
 import { ClaimJarPrompt } from "@/components/ClaimJarPrompt";
+import { ShareManager } from "@/components/ShareManager";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { claimJar } from "@/lib/pots.functions";
-import { JAR_SECTIONS } from "@/lib/jar-nav";
+import { JAR_SECTIONS, navSection } from "@/lib/jar-nav";
 import {
   computeStatus,
   formatCurrency,
   formatDay,
+  heldShare,
   settledEntries,
   summariseUpcoming,
 } from "@/lib/jar-format";
@@ -82,6 +84,7 @@ function JarShell() {
   const [justLinked, setJustLinked] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [claimDismissed, setClaimDismissed] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => setEntryDrawer(null),
@@ -191,7 +194,9 @@ function JarShell() {
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
   const claimDeclined = claimDismissed || hasDeclinedClaim(token);
-  const visibleSections = JAR_SECTIONS.filter((s) => !s.ownerOnly || isOwner);
+  const navItems = JAR_SECTIONS.filter((s) => s.nav && (!s.ownerOnly || isOwner));
+  const livePeople = people.filter((person) => !person.archived);
+  const needsPeople = isOwner && livePeople.length === 0 && activeSection !== "people";
   const commitments = summariseUpcoming(data.totals.balance, data.upcoming);
   const status = computeStatus(data.totals.balance, commitments);
   const next = commitments.next;
@@ -206,6 +211,15 @@ function JarShell() {
         : settledEntries(data.entries).length === 0
           ? "Empty. Drop something in."
           : null;
+  const share = heldShare(data.totals.balance, data.totals.in);
+  const meter =
+    data.totals.balance < 0
+      ? "More has gone out than come in."
+      : share == null
+        ? null
+        : share === 0
+          ? "Nothing is left of what went in."
+          : `${Math.round(share)}% of what went in is still here.`;
   const balanceLabel = `${data.totals.balance < 0 ? "−" : ""}${formatCurrency(pot.currency_symbol, data.totals.balance)}`;
 
   const money = {
@@ -213,11 +227,18 @@ function JarShell() {
       setEntryDrawer({ dir: "in", ...(intoPotId ? { intoPotId } : {}) }),
     openOut: (intoPotId?: string) =>
       setEntryDrawer({ dir: "out", ...(intoPotId ? { intoPotId } : {}) }),
+    openShare: () => {
+      if (isOwner) setShareOpen(true);
+    },
   };
 
   return (
     <MoneyActionsProvider value={money}>
-      <div className="jar-app jar-picture">
+      <div
+        className={
+          canEdit ? "jar-app jar-picture jar-shell has-money" : "jar-app jar-picture jar-shell"
+        }
+      >
         <header className="picture-bar">
           <Link to={user ? "/jars" : "/"} className="picture-mark">
             Money Jar
@@ -235,7 +256,7 @@ function JarShell() {
           </div>
         </header>
 
-        <section className="picture" aria-label={pot.name}>
+        <section className="picture" id="app-main" tabIndex={-1} aria-label={pot.name}>
           <div className="picture-copy">
             {scopeId && (
               <button
@@ -250,39 +271,48 @@ function JarShell() {
               </button>
             )}
             <h1 className="picture-name">{pot.name}</h1>
-            <p className="picture-balance number-tabular">{balanceLabel}</p>
+            <div className="picture-balance-row">
+              <p className="picture-balance number-tabular">{balanceLabel}</p>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="picture-share"
+                  aria-label="Share"
+                  onClick={() => setShareOpen(true)}
+                >
+                  <Share2 size={18} strokeWidth={2.2} />
+                </button>
+              )}
+            </div>
             <p className="picture-meta">
               {scopeId ? `In ${rootPot.name}` : ROLE_LABEL[permission]}
               {" · "}
               {pot.currency}
             </p>
             {line && <p className="picture-line">{line}</p>}
-            <nav className="picture-words" aria-label="Jar">
-              {visibleSections.map((s) => (
-                <button
-                  key={s.path || "jar"}
-                  type="button"
-                  data-active={activeSection === s.path}
-                  aria-current={activeSection === s.path ? "page" : undefined}
-                  onClick={() => go(s.path)}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </nav>
+            {meter && <p className="picture-line">{meter}</p>}
           </div>
           <div className="picture-glass">
             <JarVisualization
               balance={data.totals.balance}
+              inflow={data.totals.in}
               status={status}
               currencySymbol={pot.currency_symbol}
               showReadout={false}
             />
-            {canEdit && <MoneyPills hands onIn={money.openIn} onOut={money.openOut} />}
           </div>
         </section>
 
         <div className="picture-field">
+          {needsPeople && (
+            <Link className="jar-next" to="/p/$token/people" params={{ token }} search={(s) => s}>
+              <div>
+                <h2>Who shares this?</h2>
+                <p>Every drop in is from someone. Every take out is for someone.</p>
+              </div>
+              <span className="jar-next-go">Add a person</span>
+            </Link>
+          )}
           <Outlet />
 
           {!authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen && (
@@ -378,6 +408,29 @@ function JarShell() {
           onSkip={() => setKeepOpen(false)}
           onLinked={(address) => linkJarToEmail(address)}
         />
+
+        {canEdit && <FloatMoney onIn={money.openIn} onOut={money.openOut} />}
+        <FloatNav sections={navItems} active={navSection(activeSection)} onGo={go} />
+
+        {isOwner && (
+          <Modal
+            className="share-modal"
+            open={shareOpen}
+            onCancel={() => setShareOpen(false)}
+            footer={null}
+            title="Share"
+            centered
+            destroyOnHidden
+            width="min(520px, calc(100vw - 1.5rem))"
+          >
+            <ShareManager
+              links={data.links}
+              people={people}
+              onCreate={(link) => mutations.createShareLink.mutate(link)}
+              onRevoke={(id) => mutations.revokeShareLink.mutate(id)}
+            />
+          </Modal>
+        )}
       </div>
     </MoneyActionsProvider>
   );

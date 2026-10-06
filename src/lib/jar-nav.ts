@@ -1,8 +1,9 @@
 /**
  * The sections a jar is split into.
  *
- * Defined once. The words sit under the glass on every jar screen. Home is the
- * jar. History is the list. People is the names. The rest is the same field.
+ * Opening a jar lands on History. The floating bar is History, Inside, and
+ * Settings. Upcoming is a short list on History, with its own page for the
+ * rest. People is a tab on Settings. Share is a button beside the balance.
  */
 export type JarSection = {
   /** Route path suffix. Empty string is the index route. */
@@ -10,41 +11,35 @@ export type JarSection = {
   label: string;
   /** Shown under the section title on inner pages. */
   blurb: string;
-  /** On the phone dock. The rest live under More. */
-  dock?: boolean;
+  /** In the floating bar. */
+  nav?: boolean;
   /** Owners only. */
   ownerOnly?: boolean;
 };
 
 export const JAR_SECTIONS: JarSection[] = [
   {
-    path: "",
-    label: "Jar",
-    blurb: "What's in it.",
-    dock: true,
-  },
-  {
     path: "activity",
     label: "History",
     blurb: "Every entry, newest first.",
-    dock: true,
-  },
-  {
-    path: "people",
-    label: "People",
-    blurb: "Who money is for, and who it comes from.",
-    dock: true,
-    ownerOnly: true,
+    nav: true,
   },
   {
     path: "upcoming",
-    label: "Coming",
+    label: "Upcoming",
     blurb: "Repeats and anything dated ahead.",
   },
   {
     path: "jars",
     label: "Inside",
     blurb: "Jars living in this one.",
+    nav: true,
+  },
+  {
+    path: "people",
+    label: "People",
+    blurb: "Who money is for, and who it comes from.",
+    ownerOnly: true,
   },
   {
     path: "share",
@@ -56,10 +51,19 @@ export const JAR_SECTIONS: JarSection[] = [
     path: "settings",
     label: "Settings",
     blurb: "Rename the jar.",
+    nav: true,
     ownerOnly: true,
   },
 ];
 
 export function sectionFor(path: string): JarSection | undefined {
   return JAR_SECTIONS.find((s) => s.path === path);
+}
+
+/** Which floating-bar item is current. Upcoming counts as History. People counts as Settings. */
+export function navSection(path: string): JarSection["path"] | null {
+  if (path === "" || path === "upcoming") return "activity";
+  if (path === "people") return "settings";
+  const section = JAR_SECTIONS.find((s) => s.nav && s.path === path);
+  return section ? section.path : null;
 }

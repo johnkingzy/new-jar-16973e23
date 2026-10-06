@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Tag, Tooltip, Typography } from "antd";
-import { Pencil, Repeat, Trash2 } from "lucide-react";
+import { Tag, Typography } from "antd";
+import { Pencil, Trash2 } from "lucide-react";
 import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type EntryRecord } from "@/lib/jar-format";
 import type { Person } from "@/lib/pot-types";
@@ -57,13 +57,9 @@ export function EntryRow({
             <span className="jar-row-title">
               {person?.name ?? (isTransfer ? "Between jars" : "Unknown")}
             </span>
-            {fromRepeat && (
-              <Tooltip title="Added by a repeat">
-                <Repeat size={12} className="shrink-0" style={{ opacity: 0.6 }} />
-              </Tooltip>
-            )}
+            {fromRepeat && <span className="text-muted-foreground text-sm">Repeats</span>}
           </div>
-          <Typography.Text type="secondary" className="block text-xs">
+          <Typography.Text type="secondary" className="block text-sm">
             {formatFullDay(entry.entry_date)}
           </Typography.Text>
           {note && <NoteExcerpt note={note} />}

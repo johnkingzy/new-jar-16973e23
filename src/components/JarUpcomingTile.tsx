@@ -20,6 +20,10 @@ interface JarUpcomingTileProps {
   onTogglePause: (ruleId: string, paused: boolean) => void;
   onStopRecurring: (ruleId: string) => void;
   onSaveRepeat: (values: RepeatEditValues) => void;
+  /** The projected line. Off when the list is only a slice of what's ahead. */
+  showVerdict?: boolean;
+  /** The note that these rows are not in the jar yet. */
+  showNote?: boolean;
 }
 
 function groupByDate(items: UpcomingItem[]) {
@@ -43,6 +47,8 @@ export function JarUpcomingTile({
   onTogglePause,
   onStopRecurring,
   onSaveRepeat,
+  showVerdict = true,
+  showNote = true,
 }: JarUpcomingTileProps) {
   const [stopping, setStopping] = useState<UpcomingItem | null>(null);
   const [editingRepeat, setEditingRepeat] = useState<UpcomingItem | null>(null);
@@ -63,7 +69,7 @@ export function JarUpcomingTile({
         </p>
       ) : (
         <div className="coming-list">
-          {verdict && <p className="coming-verdict">{verdict}</p>}
+          {showVerdict && verdict && <p className="coming-verdict">{verdict}</p>}
           {groups.map((group) => (
             <section key={group.date}>
               <h2 className="activity-day">{formatHeadingDay(group.date)}</h2>
@@ -149,10 +155,12 @@ export function JarUpcomingTile({
               })}
             </section>
           ))}
-          <p className="jar-empty">
-            These aren't in the jar yet. Each one lands on its date. A repeat shows its next date
-            only.
-          </p>
+          {showNote && (
+            <p className="jar-empty">
+              These aren't in the jar yet. Each one lands on its date. A repeat shows its next date
+              only.
+            </p>
+          )}
         </div>
       )}
 

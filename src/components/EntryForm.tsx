@@ -286,7 +286,7 @@ export function EntryForm({
       )}
 
       {filingToJar && (
-        <p className="mb-4 text-xs opacity-70">
+        <p className="mb-4 text-sm text-muted-foreground">
           {isIn
             ? `Files money from ${currentJarName} into ${intoName === currentJarName ? "the new jar" : intoName}. The glass stays.`
             : `Pulls money back from ${intoName} into ${currentJarName}. The glass stays.`}
@@ -299,7 +299,7 @@ export function EntryForm({
           style={{ background: "var(--color-secondary)" }}
         >
           <div className="text-sm font-semibold">Add someone first</div>
-          <div className="text-xs opacity-70">
+          <div className="text-sm text-muted-foreground">
             {isIn
               ? "Every drop in is from someone. There's nobody on this jar yet."
               : "Every take out is for someone. There's nobody on this jar yet."}
@@ -339,7 +339,7 @@ export function EntryForm({
       </Form.Item>
 
       {alreadyRepeating && (
-        <div className="mb-4 text-xs opacity-70">This one was added by a repeat.</div>
+        <div className="mb-4 text-sm text-muted-foreground">This one was added by a repeat.</div>
       )}
 
       {!filingToJar && (allowRecurring || editRepeat) && (
@@ -355,7 +355,7 @@ export function EntryForm({
                     <Repeat size={15} />
                     This repeats
                   </div>
-                  <div className="text-xs opacity-70">
+                  <div className="text-sm text-muted-foreground">
                     {initialValues
                       ? "This payment stays. The next ones follow it on the same setup."
                       : isIn

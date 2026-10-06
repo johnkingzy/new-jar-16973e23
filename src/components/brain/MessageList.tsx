@@ -466,7 +466,7 @@ export function BrainMessageList({
                   <MessageContent className="bg-primary/10 not-prose rounded-2xl px-3 py-2">
                     {text}
                   </MessageContent>
-                  <div className="text-muted-foreground text-right text-[11px]">
+                  <div className="text-muted-foreground text-right text-sm">
                     {messageStamp(message)}
                   </div>
                 </div>
@@ -483,7 +483,7 @@ export function BrainMessageList({
                 className="bg-primary/15 text-primary"
               />
               <div className="min-w-0 flex-1 space-y-2">
-                <div className="text-muted-foreground text-[11px]">{messageStamp(message)}</div>
+                <div className="text-muted-foreground text-sm">{messageStamp(message)}</div>
                 {reasoningText ? (
                   <Reasoning isStreaming={reasoningLive}>
                     <ReasoningTrigger className="text-muted-foreground text-xs">

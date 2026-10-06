@@ -114,7 +114,7 @@ function HomePage() {
         notify.ok("Jar created");
         sessionStorage.setItem(JUST_CREATED_KEY, result.token);
       }
-      navigate({ to: "/p/$token", params: { token: result.token } });
+      navigate({ to: "/p/$token/activity", params: { token: result.token } });
     } catch (err) {
       notify.fail(err instanceof Error ? err.message : "Couldn't create that jar");
     } finally {
@@ -147,7 +147,7 @@ function HomePage() {
   ];
 
   return (
-    <div className="poster">
+    <div className="poster" id="app-main" tabIndex={-1}>
       <header className="poster-bar">
         <span>Money Jar</span>
         <div className="poster-tools">

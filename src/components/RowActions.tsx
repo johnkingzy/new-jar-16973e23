@@ -12,6 +12,22 @@ export type RowAction = {
 
 export function RowActions({ actions, label = "More" }: { actions: RowAction[]; label?: string }) {
   if (actions.length === 0) return null;
+  if (actions.length <= 2) {
+    return (
+      <div className="row-actions">
+        {actions.map((action) => (
+          <button
+            key={action.key}
+            type="button"
+            className={action.danger ? "row-action row-action-danger" : "row-action"}
+            onClick={action.onClick}
+          >
+            {action.label}
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
     <Dropdown
       trigger={["click"]}
@@ -29,7 +45,7 @@ export function RowActions({ actions, label = "More" }: { actions: RowAction[]; 
       <Button
         type="text"
         shape="circle"
-        size="small"
+        size="large"
         aria-label={label}
         icon={<Ellipsis size={16} />}
       />

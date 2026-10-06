@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 export type MoneyActions = {
   openIn: (intoPotId?: string) => void;
   openOut: (intoPotId?: string) => void;
+  openShare: () => void;
 };
 
 export const MoneyActionsContext = createContext<MoneyActions | null>(null);

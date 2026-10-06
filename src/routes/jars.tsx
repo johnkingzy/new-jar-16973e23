@@ -127,7 +127,7 @@ function JarsPage() {
         <ThemeToggle />
       </header>
 
-      <section className="picture picture-solo" aria-label="Your jars">
+      <section className="picture picture-solo" id="app-main" tabIndex={-1} aria-label="Your jars">
         <div className="picture-copy">
           <h1 className="picture-name">Your jars</h1>
           {email && <p className="picture-line">Saved to {email}</p>}
@@ -175,7 +175,12 @@ function JarsPage() {
                 title="We couldn't load your jars"
                 subTitle="Nothing has been lost, we just couldn't reach them. Try again in a moment."
                 extra={
-                  <Button type="primary" size="large" loading={isFetching} onClick={() => void refetch()}>
+                  <Button
+                    type="primary"
+                    size="large"
+                    loading={isFetching}
+                    onClick={() => void refetch()}
+                  >
                     Try again
                   </Button>
                 }
@@ -184,7 +189,11 @@ function JarsPage() {
               <ul className="inside-field">
                 {jars.map((jar) => (
                   <li key={jar.id}>
-                    <Link className="inside-card inside-card-open" to="/p/$token" params={{ token: jar.token }}>
+                    <Link
+                      className="inside-card inside-card-open"
+                      to="/p/$token/activity"
+                      params={{ token: jar.token }}
+                    >
                       <span className="inside-card-name">{jar.name}</span>
                       <em>
                         {jar.role !== "owner" ? `${ROLE_LABEL[jar.role]} · ` : "Owner · "}
