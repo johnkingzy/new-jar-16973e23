@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Tag, Typography } from "antd";
-import { Pencil, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Pencil, Trash2 } from "lucide-react";
 import { RowActions } from "@/components/RowActions";
 import { formatCurrency, formatFullDay, type EntryRecord } from "@/lib/jar-format";
 import type { Person } from "@/lib/pot-types";
@@ -48,16 +48,26 @@ export function EntryRow({
   const fromRepeat = Boolean(entry.recurring_entry_id);
   const note = entry.note?.trim() ?? "";
 
+  const tone = isTransfer ? "transfer" : isIn ? "in" : "out";
+
   return (
-    <div className="jar-row">
+    <div className="jar-row" data-tone={tone}>
       <div className="jar-row-main">
-        <span className="jar-tick" data-dir={isIn ? "in" : "out"} aria-hidden />
+        <span className="jar-row-avatar" data-tone={tone} aria-hidden>
+          {isTransfer ? (
+            <ArrowLeftRight size={16} strokeWidth={2.2} />
+          ) : isIn ? (
+            <ArrowDownLeft size={17} strokeWidth={2.3} />
+          ) : (
+            <ArrowUpRight size={17} strokeWidth={2.3} />
+          )}
+        </span>
         <div className="jar-row-body">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="jar-row-title">
               {person?.name ?? (isTransfer ? "Between jars" : "Unknown")}
             </span>
-            {fromRepeat && <span className="text-muted-foreground text-sm">Repeats</span>}
+            {fromRepeat && <span className="jar-row-pill">Repeats</span>}
           </div>
           <Typography.Text type="secondary" className="block text-sm">
             {formatFullDay(entry.entry_date)}

@@ -18,40 +18,40 @@ import type { ThemeConfig } from "antd";
 export type ThemeMode = "light" | "dark";
 
 /**
- * Cool silver and ink. Green is the only accent, and it means money arriving.
+ * Obsidian Dark (default) + clean Light counterpart.
  * Hex because antd derives its palettes from these values. Keep them in step
  * with src/styles.css.
  */
 const LIGHT = {
-  bgLayout: "#e7ebf0",
-  bgContainer: "#f5f7f9",
-  bgElevated: "#f5f7f9",
-  text: "#171a1e",
-  textSecondary: "#5c656e",
-  primary: "#171a1e",
-  onPrimary: "#f5f7f9",
-  moneyIn: "#14685a",
-  moneyOut: "#171a1e",
-  warning: "#5c656e",
-  error: "#8d3d38",
-  border: "rgba(23, 26, 30, 0.12)",
-  borderSecondary: "rgba(23, 26, 30, 0.08)",
+  bgLayout: "#f4f5f9",
+  bgContainer: "#ffffff",
+  bgElevated: "#ffffff",
+  text: "#0d0f14",
+  textSecondary: "#616878",
+  primary: "#e8562a",
+  onPrimary: "#ffffff",
+  moneyIn: "#0f8a67",
+  moneyOut: "#0d0f14",
+  warning: "#d97706",
+  error: "#dc3c4d",
+  border: "rgba(13, 15, 20, 0.10)",
+  borderSecondary: "rgba(13, 15, 20, 0.06)",
 } as const;
 
 const DARK = {
-  bgLayout: "#121416",
-  bgContainer: "#1a1d21",
-  bgElevated: "#22262b",
-  text: "#e8ebef",
-  textSecondary: "#a7b0b8",
-  primary: "#e8ebef",
-  onPrimary: "#121416",
-  moneyIn: "#8fd0c2",
-  moneyOut: "#e8ebef",
-  warning: "#a7b0b8",
-  error: "#e7a097",
-  border: "rgba(232, 235, 239, 0.14)",
-  borderSecondary: "rgba(232, 235, 239, 0.08)",
+  bgLayout: "#08080b",
+  bgContainer: "#121318",
+  bgElevated: "#1a1c24",
+  text: "#f4f5f7",
+  textSecondary: "#8f95a3",
+  primary: "#f25c2a",
+  onPrimary: "#ffffff",
+  moneyIn: "#34d399",
+  moneyOut: "#f4f5f7",
+  warning: "#fb923c",
+  error: "#fb7185",
+  border: "rgba(255, 255, 255, 0.09)",
+  borderSecondary: "rgba(255, 255, 255, 0.06)",
 } as const;
 
 /**
@@ -95,20 +95,21 @@ function baseTheme(mode: ThemeMode): ThemeConfig {
 
       fontFamily: FONT_STACK,
       fontSize: 15,
-      // Generous by antd's standards. This is a phone-first app where the main
-      // actions are money in and money out, and 32px controls are a miss.
-      controlHeight: 44,
-      borderRadius: 12,
-      borderRadiusLG: 16,
+      // Generous by antd's standards. Phone-first controls matching the Obsidian UI Kit.
+      controlHeight: 46,
+      borderRadius: 14,
+      borderRadiusLG: 20,
       borderRadiusSM: 10,
       wireframe: false,
     },
     components: {
-      Button: { borderRadius: 12, borderRadiusLG: 12, borderRadiusSM: 10 },
-      Card: { borderRadiusLG: 16 },
-      Modal: { borderRadiusLG: 16 },
-      Drawer: { borderRadiusLG: 16 },
-      Segmented: { borderRadius: 10 },
+      Button: { borderRadius: 14, borderRadiusLG: 16, borderRadiusSM: 10 },
+      Card: { borderRadiusLG: 20 },
+      Modal: { borderRadiusLG: 22 },
+      Drawer: { borderRadiusLG: 24 },
+      Segmented: { borderRadius: 12 },
+      Input: { borderRadius: 14, borderRadiusLG: 14 },
+      Select: { borderRadius: 14, borderRadiusLG: 14 },
       Tabs: {},
     },
   };

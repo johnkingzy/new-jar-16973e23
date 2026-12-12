@@ -4,13 +4,13 @@ import { antdTheme, type ThemeMode } from "@/theme/antd-theme";
 import { applyMode, ThemeContext, THEME_STORAGE_KEY } from "@/theme/theme-mode";
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
-  // Light is the default and the server renders that. Reading storage in an effect
+  // Obsidian dark is the default and the server renders that. Reading storage in an effect
   // keeps SSR and the first client render identical, which is what hydration needs.
-  const [mode, setMode] = useState<ThemeMode>("light");
+  const [mode, setMode] = useState<ThemeMode>("dark");
 
   useEffect(() => {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    const next: ThemeMode = stored === "dark" ? "dark" : "light";
+    const next: ThemeMode = stored === "light" ? "light" : "dark";
     setMode(next);
     applyMode(next);
   }, []);
