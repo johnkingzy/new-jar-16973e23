@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Tag } from "antd";
+import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Select, Tag } from "antd";
 import { History, Inbox, KeyRound, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { OwnerOnly } from "@/components/OwnerOnly";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -44,6 +44,7 @@ function SettingsPage() {
   const [openPanels, setOpenPanels] = useState<string[]>([]);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [createdRawToken, setCreatedRawToken] = useState<string | null>(null);
+  const [reviewPersonByFact, setReviewPersonByFact] = useState<Record<string, string | undefined>>({});
   const [tokenForm] = Form.useForm<{ name: string; scopes: ApiTokenScope[] }>();
   const listDeletedFn = useServerFn(listDeletedItems);
   const listAuditFn = useServerFn(listAuditLog);
@@ -112,14 +113,12 @@ function SettingsPage() {
   });
 
   const confirmFactMutation = useMutation({
-    mutationFn: (factId: string) =>
+    mutationFn: (input: { factId: string; personId: string | null }) =>
       confirmReviewFn({
         data: {
           token,
-          factIds: [factId],
-          personId: data?.settings.person_required
-            ? (data.people.find((p) => !p.archived)?.id ?? null)
-            : null,
+          factIds: [input.factId],
+          personId: input.personId,
         },
       }),
     onSuccess: () => {
@@ -194,46 +193,75 @@ function SettingsPage() {
                 <p className="jar-empty">No staged imports waiting for review.</p>
               ) : (
                 <div className="space-y-2">
-                  {reviewQuery.data.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
-                      style={{ background: "var(--color-secondary)" }}
-                    >
-                      <div className="min-w-0">
+                  {reviewQuery.data.map((item) => {
+                    const pickedPersonId = reviewPersonByFact[item.id] ?? item.personId ?? null;
+                    const needsPerson = data.settings.person_required && !pickedPersonId;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                        style={{ background: "var(--color-secondary)" }}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold number-tabular">
+                              {item.direction === "in" ? "+" : "−"}
+                              {formatCurrency(data.pot.currency_symbol, item.amount)}
+                            </span>
+                            <span>{item.merchant || item.note || "Imported row"}</span>
+                            <Tag>{item.sourceKind}</Tag>
+                            {item.entryState === "pending" && <Tag color="gold">pending</Tag>}
+                            {item.matchedEntryState === "pending" && (
+                              <Tag color="blue">matches pending</Tag>
+                            )}
+                            {item.matchedEntryState === "posted" && (
+                              <Tag color="orange">possible duplicate</Tag>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {item.entryDate} · {item.targetPotName}
+                          </div>
+                        </div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-semibold number-tabular">
-                            {item.direction === "in" ? "+" : "−"}
-                            {formatCurrency(data.pot.currency_symbol, item.amount)}
-                          </span>
-                          <span>{item.merchant || item.note || "Imported row"}</span>
-                          <Tag>{item.sourceKind}</Tag>
-                          {item.entryState === "pending" && <Tag color="gold">pending</Tag>}
-                          {item.matchedEntryId && <Tag color="blue">matched</Tag>}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {item.entryDate} · {item.targetPotName}
+                          {data.settings.person_required && (
+                            <Select
+                              size="small"
+                              placeholder="Pick person"
+                              style={{ minWidth: 120 }}
+                              value={pickedPersonId ?? undefined}
+                              onChange={(val) =>
+                                setReviewPersonByFact((prev) => ({ ...prev, [item.id]: val }))
+                              }
+                              options={data.people
+                                .filter((p) => !p.archived)
+                                .map((p) => ({ value: p.id, label: p.name }))}
+                            />
+                          )}
+                          <Button
+                            size="small"
+                            type="primary"
+                            disabled={needsPerson}
+                            loading={confirmFactMutation.isPending}
+                            onClick={() =>
+                              confirmFactMutation.mutate({
+                                factId: item.id,
+                                personId: pickedPersonId,
+                              })
+                            }
+                          >
+                            {item.matchedEntryState === "posted" ? "Link duplicate" : "Confirm"}
+                          </Button>
+                          <Button
+                            size="small"
+                            loading={dismissFactMutation.isPending}
+                            onClick={() => dismissFactMutation.mutate(item.id)}
+                          >
+                            Dismiss
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          size="small"
-                          type="primary"
-                          loading={confirmFactMutation.isPending}
-                          onClick={() => confirmFactMutation.mutate(item.id)}
-                        >
-                          Confirm
-                        </Button>
-                        <Button
-                          size="small"
-                          loading={dismissFactMutation.isPending}
-                          onClick={() => dismissFactMutation.mutate(item.id)}
-                        >
-                          Dismiss
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ),
             },

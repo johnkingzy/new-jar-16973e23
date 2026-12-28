@@ -123,23 +123,26 @@ export async function revokeApiToken(linkToken: string, tokenId: string): Promis
   const audit = await resolveAuditActor(resolved.link.id);
   const nowIso = new Date().toISOString();
 
-  await db.batch([
-    db
-      .prepare(
-        `UPDATE api_tokens SET revoked_at = ?
-         WHERE id = ? AND root_pot_id = ? AND revoked_at IS NULL`,
-      )
-      .bind(nowIso, tokenId, resolved.pot.id),
-    buildAuditStatement(db, {
-      rootPotId: resolved.pot.id,
-      actor: audit.actor,
-      source: audit.source,
-      action: "revoke",
-      entity: "api_token",
-      entityId: tokenId,
-      after: { revoked_at: nowIso },
-    }),
-  ]);
+  const updated = await db
+    .prepare(
+      `UPDATE api_tokens SET revoked_at = ?
+       WHERE id = ? AND root_pot_id = ? AND revoked_at IS NULL
+       RETURNING id`,
+    )
+    .bind(nowIso, tokenId, resolved.pot.id)
+    .first<{ id: string }>();
+
+  if (!updated) throw new Error("API token not found or already revoked");
+
+  await buildAuditStatement(db, {
+    rootPotId: resolved.pot.id,
+    actor: audit.actor,
+    source: audit.source,
+    action: "revoke",
+    entity: "api_token",
+    entityId: tokenId,
+    after: { revoked_at: nowIso },
+  }).run();
   return { ok: true };
 }
 
@@ -175,8 +178,11 @@ export async function authenticateApiToken(
   if (!row) throw new ApiAuthError("Invalid or revoked API token", 401);
   const token = mapApiToken(row);
 
-  if (token.expires_at && token.expires_at < new Date().toISOString()) {
-    throw new ApiAuthError("API token has expired", 401);
+  if (token.expires_at) {
+    const expMs = Date.parse(token.expires_at);
+    if (Number.isNaN(expMs) || expMs <= Date.now()) {
+      throw new ApiAuthError("API token has expired", 401);
+    }
   }
   if (requiredScope && !token.scopes.includes(requiredScope)) {
     throw new ApiAuthError(`Missing required scope: ${requiredScope}`, 403);
