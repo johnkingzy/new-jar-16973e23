@@ -7,7 +7,7 @@
  */
 export type JarSection = {
   /** Route path suffix. Empty string is the index route. */
-  path: "" | "activity" | "upcoming" | "jars" | "people" | "share" | "settings";
+  path: "" | "activity" | "upcoming" | "jars" | "plan" | "people" | "share" | "settings";
   label: string;
   /** Shown under the section title on inner pages. */
   blurb: string;
@@ -15,6 +15,8 @@ export type JarSection = {
   nav?: boolean;
   /** Owners only. */
   ownerOnly?: boolean;
+  /** Visible only when planning is turned on in jar settings. */
+  planningOnly?: boolean;
 };
 
 export const JAR_SECTIONS: JarSection[] = [
@@ -34,6 +36,13 @@ export const JAR_SECTIONS: JarSection[] = [
     label: "Inside",
     blurb: "Jars living in this one.",
     nav: true,
+  },
+  {
+    path: "plan",
+    label: "Plan",
+    blurb: "Funding periods, planned amounts, carry-forward, and what's left.",
+    nav: true,
+    planningOnly: true,
   },
   {
     path: "people",

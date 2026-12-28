@@ -32,16 +32,23 @@ interface SettingsFormProps {
 export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
   const initialTz = pot.timezone ?? "UTC";
   const initialPersonReq = pot.personRequired ?? true;
+  const initialPlanning = pot.planningEnabled ?? false;
+  const initialPeriodLabel = pot.periodLabel ?? "Period";
 
   const [form] = Form.useForm<{
     name: string;
     timezone: string;
     personRequired: boolean;
+    planningEnabled: boolean;
+    periodLabel: string;
   }>();
   const name = Form.useWatch("name", form) ?? pot.name;
   const timezone = Form.useWatch("timezone", form) ?? initialTz;
   const personRequired = Form.useWatch("personRequired", form) ?? initialPersonReq;
+  const planningEnabled = Form.useWatch("planningEnabled", form) ?? initialPlanning;
+  const periodLabel = Form.useWatch("periodLabel", form) ?? initialPeriodLabel;
   const trimmed = name.trim();
+  const trimmedLabel = periodLabel.trim();
 
   const timezoneOptions = useMemo(() => {
     const set = new Set<string>(COMMON_TIMEZONES);
@@ -60,7 +67,9 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
   const dirty =
     (Boolean(trimmed) && trimmed !== pot.name) ||
     timezone !== initialTz ||
-    personRequired !== initialPersonReq;
+    personRequired !== initialPersonReq ||
+    planningEnabled !== initialPlanning ||
+    (Boolean(trimmedLabel) && trimmedLabel !== initialPeriodLabel);
 
   return (
     <Form
@@ -72,6 +81,8 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         name: pot.name,
         timezone: initialTz,
         personRequired: initialPersonReq,
+        planningEnabled: initialPlanning,
+        periodLabel: initialPeriodLabel,
       }}
       onFinish={(values) => {
         const nextName = values.name.trim();
@@ -81,6 +92,13 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         if (values.timezone !== initialTz) patch.timezone = values.timezone;
         if (values.personRequired !== initialPersonReq) {
           patch.personRequired = values.personRequired;
+        }
+        if (values.planningEnabled !== initialPlanning) {
+          patch.planningEnabled = values.planningEnabled;
+        }
+        const nextLabel = values.periodLabel?.trim();
+        if (nextLabel && nextLabel !== initialPeriodLabel) {
+          patch.periodLabel = nextLabel;
         }
         if (Object.keys(patch).length === 0) return;
         onSave(patch);
@@ -121,6 +139,38 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
           />
         </div>
       </Form.Item>
+
+      <Form.Item
+        name="planningEnabled"
+        valuePropName="checked"
+        extra="Adds an optional Plan tab for funding periods, planned amounts per pot, and carry-forward. Turning it off hides the tab and keeps your data."
+      >
+        <div
+          className="flex items-center justify-between gap-3 rounded-2xl p-3"
+          style={{ background: "var(--color-secondary)" }}
+        >
+          <div className="min-w-0">
+            <div className="font-semibold">Pot planning</div>
+            <div className="text-sm text-muted-foreground">
+              Plan how each funding period splits across pots.
+            </div>
+          </div>
+          <Switch
+            checked={planningEnabled}
+            onChange={(checked) => form.setFieldValue("planningEnabled", checked)}
+          />
+        </div>
+      </Form.Item>
+
+      {planningEnabled && (
+        <Form.Item
+          name="periodLabel"
+          label="Funding period label"
+          extra="What you call a funding event, e.g. Period, Pay, Top-up, or Milestone."
+        >
+          <Input maxLength={40} placeholder="Period" />
+        </Form.Item>
+      )}
 
       {currency && (
         <p className="jar-empty mb-4">Currency is {currency}. That's set when the jar is opened.</p>

@@ -194,7 +194,9 @@ function JarShell() {
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
   const claimDeclined = claimDismissed || hasDeclinedClaim(token);
-  const navItems = JAR_SECTIONS.filter((s) => s.nav && (!s.ownerOnly || isOwner));
+  const navItems = JAR_SECTIONS.filter(
+    (s) => s.nav && (!s.ownerOnly || isOwner) && (!s.planningOnly || data.settings.planning_enabled),
+  );
   const livePeople = people.filter((person) => !person.archived);
   const personRequired =
     data.settings.person_required || permission === "scoped_editor";

@@ -66,11 +66,13 @@ function SettingsPage() {
         ]}
       />
       <SettingsForm
-        key={`${data.pot.id}:${data.settings.timezone}:${data.settings.person_required}`}
+        key={`${data.pot.id}:${data.settings.timezone}:${data.settings.person_required}:${data.settings.planning_enabled}:${data.settings.period_label}`}
         pot={{
           name: data.pot.name,
           timezone: data.settings.timezone,
           personRequired: data.settings.person_required,
+          planningEnabled: data.settings.planning_enabled,
+          periodLabel: data.settings.period_label,
         }}
         currency={data.pot.currency}
         onSave={(settings) => mutations.updateSettings.mutate(settings)}
