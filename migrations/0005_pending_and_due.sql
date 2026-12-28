@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS entry_states (
   external_id TEXT,
   posted_entry_id TEXT REFERENCES entries(id) ON DELETE SET NULL,
   matched_at TEXT,
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (posted_entry_id IS NULL OR posted_entry_id <> entry_id)
 );
 
 CREATE INDEX IF NOT EXISTS entry_states_state_idx
@@ -18,6 +19,10 @@ CREATE INDEX IF NOT EXISTS entry_states_state_idx
 CREATE INDEX IF NOT EXISTS entry_states_external_id_idx
   ON entry_states (external_id)
   WHERE external_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS entry_states_posted_unique_idx
+  ON entry_states (posted_entry_id)
+  WHERE posted_entry_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS due_items (
   id TEXT PRIMARY KEY,
@@ -44,3 +49,7 @@ CREATE TABLE IF NOT EXISTS due_items (
 CREATE INDEX IF NOT EXISTS due_items_pot_due_idx
   ON due_items (pot_id, due_date ASC)
   WHERE deleted_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS due_items_delete_group_idx
+  ON due_items (delete_group)
+  WHERE delete_group IS NOT NULL;

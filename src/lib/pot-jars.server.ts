@@ -248,7 +248,15 @@ export async function deleteSubJar(
          WHERE pot_id IN (${ph}) AND deleted_at IS NULL`,
       )
       .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
-    // 5. Soft-delete the sub-jar and its descendant pots.
+    // 5. Soft-delete all due items belonging to pots inside the subtree.
+    db
+      .prepare(
+        `UPDATE due_items
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE pot_id IN (${ph}) AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
+    // 6. Soft-delete the sub-jar and its descendant pots.
     db
       .prepare(
         `UPDATE pots
