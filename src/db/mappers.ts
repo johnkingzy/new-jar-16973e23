@@ -1,4 +1,5 @@
 import type {
+  AllocationRow,
   AuditLogRow,
   BrainFactRow,
   BrainIngestJobRow,
@@ -7,9 +8,11 @@ import type {
   BrainSourceRow,
   BrainThreadRow,
   EntryRow,
+  FundingPeriodRow,
   JarSettingsRow,
   Json,
   PersonRow,
+  PotPlanRow,
   PotRow,
   RecurringEntryRow,
   ShareLinkRow,
@@ -143,5 +146,49 @@ export function mapAuditLog(row: RawRow): AuditLogRow {
     after: row["after"] == null ? null : parseJson<Json>(row["after"], null),
     request_id: (row["request_id"] as string | null) ?? null,
     at: String(row["at"]),
+  };
+}
+
+export function mapPotPlan(row: RawRow): PotPlanRow {
+  return {
+    pot_id: String(row["pot_id"]),
+    planned_cents: Number(row["planned_cents"]),
+    carry_rule: row["carry_rule"] as PotPlanRow["carry_rule"],
+    carry_cap_cents: row["carry_cap_cents"] == null ? null : Number(row["carry_cap_cents"]),
+    fill_priority: Number(row["fill_priority"]),
+    count_pending: toBool(row["count_pending"]),
+    due_items_enabled: toBool(row["due_items_enabled"]),
+    updated_at: String(row["updated_at"]),
+  };
+}
+
+export function mapFundingPeriod(row: RawRow): FundingPeriodRow {
+  return {
+    id: String(row["id"]),
+    root_pot_id: String(row["root_pot_id"]),
+    period_date: String(row["period_date"]),
+    expected_cents: Number(row["expected_cents"]),
+    actual_cents: row["actual_cents"] == null ? null : Number(row["actual_cents"]),
+    cadence: row["cadence"] as FundingPeriodRow["cadence"],
+    label: (row["label"] as string | null) ?? null,
+    status: row["status"] as FundingPeriodRow["status"],
+    deleted_at: (row["deleted_at"] as string | null) ?? null,
+    deleted_by: (row["deleted_by"] as string | null) ?? null,
+    delete_group: (row["delete_group"] as string | null) ?? null,
+    created_at: String(row["created_at"]),
+  };
+}
+
+export function mapAllocation(row: RawRow): AllocationRow {
+  return {
+    id: String(row["id"]),
+    period_id: String(row["period_id"]),
+    pot_id: String(row["pot_id"]),
+    planned_cents: Number(row["planned_cents"]),
+    allocated_cents: Number(row["allocated_cents"]),
+    carried_in_cents: Number(row["carried_in_cents"]),
+    reason: (row["reason"] as string | null) ?? null,
+    transfer_group: (row["transfer_group"] as string | null) ?? null,
+    created_at: String(row["created_at"]),
   };
 }
