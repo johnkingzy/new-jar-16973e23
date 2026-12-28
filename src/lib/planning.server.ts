@@ -2,6 +2,7 @@ import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import { getDb } from "./cf-env.server";
 import {
   fromBool,
+  isUniqueViolation,
   mapAllocation,
   mapEntry,
   mapFundingPeriod,
@@ -43,6 +44,7 @@ export interface PotPlanViewRow {
   potId: string;
   potName: string;
   plan: PotPlanRow | null;
+  hasAllocation: boolean;
   carriedInCents: number;
   plannedCents: number;
   allocatedCents: number;
@@ -64,6 +66,7 @@ export interface PlanningData {
   activePeriod: FundingPeriodRow | null;
   rows: PotPlanViewRow[];
   summary: PeriodSummary | null;
+  uncoveredShortfallCents: number;
   adjustments: PotAdjustmentRow[];
   openBorrows: PotAdjustmentRow[];
   shortfallSuggestions: ShortfallCutSuggestion[];
@@ -125,6 +128,7 @@ export async function getPlanningData(
       activePeriod: null,
       rows: [],
       summary: null,
+      uncoveredShortfallCents: 0,
       adjustments: [],
       openBorrows: [],
       shortfallSuggestions: [],
@@ -243,6 +247,7 @@ export async function getPlanningData(
         potId: pot.id,
         potName: pot.name,
         plan,
+        hasAllocation: alloc !== null,
         carriedInCents,
         plannedCents,
         allocatedCents,
@@ -268,16 +273,27 @@ export async function getPlanningData(
       )
     : null;
 
+  const availableCents = activePeriod
+    ? (activePeriod.actual_cents ?? activePeriod.expected_cents)
+    : 0;
+  const effectiveCommittedCents = rows.reduce(
+    (sum, r) => sum + (r.hasAllocation ? r.allocatedCents : r.plannedCents),
+    0,
+  );
+  const uncoveredShortfallCents = activePeriod
+    ? Math.max(0, effectiveCommittedCents - availableCents)
+    : 0;
+
   const shortfallSuggestions =
-    summary && summary.shortfallCents > 0
+    uncoveredShortfallCents > 0
       ? suggestShortfallCuts(
           rows.map((r) => ({
             potId: r.potId,
             potName: r.potName,
-            currentCents: r.allocatedCents > 0 ? r.allocatedCents : r.plannedCents,
+            currentCents: r.hasAllocation ? r.allocatedCents : r.plannedCents,
             fillPriority: r.plan?.fill_priority ?? 100,
           })),
-          summary.shortfallCents,
+          uncoveredShortfallCents,
         )
       : [];
 
@@ -290,6 +306,7 @@ export async function getPlanningData(
     activePeriod,
     rows,
     summary,
+    uncoveredShortfallCents,
     adjustments: periodAdjustments,
     openBorrows,
     shortfallSuggestions,
@@ -757,10 +774,7 @@ export async function recordCut(
 
   const alloc = allocRaw ? mapAllocation(allocRaw) : null;
   const plan = planRaw ? mapPotPlan(planRaw) : null;
-  const originalCents =
-    alloc && alloc.allocated_cents > 0
-      ? alloc.allocated_cents
-      : (alloc?.planned_cents ?? plan?.planned_cents ?? 0);
+  const originalCents = alloc !== null ? alloc.allocated_cents : (plan?.planned_cents ?? 0);
 
   if (input.newAllocatedCents < 0 || input.newAllocatedCents >= originalCents) {
     throw new Error("New amount must be less than the current planned or allocated amount");
@@ -827,7 +841,7 @@ export async function recordCut(
 export async function recordBorrow(
   token: string,
   input: {
-    periodId?: string | null | undefined;
+    periodId: string;
     fromPotId: string;
     toPotId: string;
     amountCents: number;
@@ -855,18 +869,16 @@ export async function recordBorrow(
   }
 
   const db = await getDb();
-  if (input.periodId) {
-    const periodRaw = await db
-      .prepare(
-        `SELECT status FROM funding_periods
-         WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
-         LIMIT 1`,
-      )
-      .bind(input.periodId, resolved.pot.id)
-      .first<{ status: string }>();
-    if (!periodRaw) throw new Error("Funding period not found");
-    if (periodRaw.status === "closed") throw new Error("This period is already closed");
-  }
+  const periodRaw = await db
+    .prepare(
+      `SELECT status FROM funding_periods
+       WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+    )
+    .bind(input.periodId, resolved.pot.id)
+    .first<{ status: string }>();
+  if (!periodRaw) throw new Error("Funding period not found");
+  if (periodRaw.status === "closed") throw new Error("This period is already closed");
 
   const adjustmentId = crypto.randomUUID();
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
@@ -916,8 +928,8 @@ export async function recordRestore(
   token: string,
   input: {
     borrowAdjustmentId: string;
+    periodId: string;
     fromPotId?: string | undefined;
-    periodId?: string | null | undefined;
     reason?: string | null | undefined;
     auditSource?: AuditSource | undefined;
   },
@@ -955,63 +967,67 @@ export async function recordRestore(
     throw new Error("Both pots must belong to this jar");
   }
 
-  const targetPeriodId = input.periodId === undefined ? borrow.period_id : input.periodId;
-  if (targetPeriodId) {
-    const periodRaw = await db
-      .prepare(
-        `SELECT status FROM funding_periods
-         WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
-         LIMIT 1`,
-      )
-      .bind(targetPeriodId, resolved.pot.id)
-      .first<{ status: string }>();
-    if (!periodRaw) throw new Error("Funding period not found");
-    if (periodRaw.status === "closed") throw new Error("This period is already closed");
-  }
+  const periodRaw = await db
+    .prepare(
+      `SELECT status FROM funding_periods
+       WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+    )
+    .bind(input.periodId, resolved.pot.id)
+    .first<{ status: string }>();
+  if (!periodRaw) throw new Error("Funding period not found");
+  if (periodRaw.status === "closed") throw new Error("This period is already closed");
 
   const restoreId = crypto.randomUUID();
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
 
-  await db.batch([
-    db
-      .prepare(`UPDATE pot_adjustments SET status = 'restored' WHERE id = ? AND status = 'open'`)
-      .bind(borrow.id),
-    db
-      .prepare(
-        `INSERT INTO pot_adjustments (
-           id, root_pot_id, period_id, pot_id, kind, from_pot_id, to_pot_id,
-           amount_cents, restored_adjustment_id, status, reason
-         )
-         VALUES (?, ?, ?, ?, 'restore', ?, ?, ?, ?, 'closed', ?)`,
-      )
-      .bind(
-        restoreId,
-        resolved.pot.id,
-        targetPeriodId ?? null,
-        borrow.from_pot_id,
-        restoringFromPotId,
-        borrow.from_pot_id,
-        borrow.amount_cents,
-        borrow.id,
-        input.reason ?? null,
-      ),
-    buildAuditStatement(db, {
-      rootPotId: resolved.pot.id,
-      actor: audit.actor,
-      source: audit.source,
-      action: "create",
-      entity: "pot_adjustment",
-      entityId: restoreId,
-      before: { borrow_id: borrow.id, status: "open" },
-      after: {
-        kind: "restore",
-        borrow_id: borrow.id,
-        from_pot_id: restoringFromPotId,
-        to_pot_id: borrow.from_pot_id,
-        amount_cents: borrow.amount_cents,
-      },
-    }),
-  ]);
+  try {
+    await db.batch([
+      db
+        .prepare(`UPDATE pot_adjustments SET status = 'restored' WHERE id = ? AND status = 'open'`)
+        .bind(borrow.id),
+      db
+        .prepare(
+          `INSERT INTO pot_adjustments (
+             id, root_pot_id, period_id, pot_id, kind, from_pot_id, to_pot_id,
+             amount_cents, restored_adjustment_id, status, reason
+           )
+           VALUES (?, ?, ?, ?, 'restore', ?, ?, ?, ?, 'closed', ?)`,
+        )
+        .bind(
+          restoreId,
+          resolved.pot.id,
+          input.periodId,
+          borrow.from_pot_id,
+          restoringFromPotId,
+          borrow.from_pot_id,
+          borrow.amount_cents,
+          borrow.id,
+          input.reason ?? null,
+        ),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "create",
+        entity: "pot_adjustment",
+        entityId: restoreId,
+        before: { borrow_id: borrow.id, status: "open" },
+        after: {
+          kind: "restore",
+          borrow_id: borrow.id,
+          from_pot_id: restoringFromPotId,
+          to_pot_id: borrow.from_pot_id,
+          amount_cents: borrow.amount_cents,
+        },
+      }),
+    ]);
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new Error("This borrow was already restored");
+    }
+    throw err;
+  }
 
   return { ok: true, adjustmentId: restoreId };
 }

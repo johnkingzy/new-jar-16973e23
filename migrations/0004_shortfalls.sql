@@ -28,3 +28,7 @@ CREATE INDEX IF NOT EXISTS pot_adjustments_period_idx
 CREATE INDEX IF NOT EXISTS pot_adjustments_open_borrows_idx
   ON pot_adjustments (root_pot_id)
   WHERE kind = 'borrow' AND status = 'open';
+
+CREATE UNIQUE INDEX IF NOT EXISTS pot_adjustments_restored_unique_idx
+  ON pot_adjustments (restored_adjustment_id)
+  WHERE restored_adjustment_id IS NOT NULL;
