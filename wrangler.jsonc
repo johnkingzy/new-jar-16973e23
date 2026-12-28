@@ -27,5 +27,21 @@
       "binding": "BRAIN_SOURCES",
       "bucket_name": "money-jar-brain-sources"
     }
-  ]
+  ],
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "money-jar-db-preview",
+        "database_id": "1fe3370c-8ad8-43a4-8ef2-f5b499bd6014",
+        "migrations_dir": "migrations"
+      }
+    ],
+    "r2_buckets": [
+      {
+        "binding": "BRAIN_SOURCES",
+        "bucket_name": "money-jar-brain-sources-preview"
+      }
+    ]
+  }
 }
