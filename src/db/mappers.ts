@@ -7,7 +7,9 @@ import type {
   BrainProposalResolutionRow,
   BrainSourceRow,
   BrainThreadRow,
+  DueItemRow,
   EntryRow,
+  EntryStateRow,
   FundingPeriodRow,
   JarSettingsRow,
   Json,
@@ -210,6 +212,38 @@ export function mapPotAdjustment(row: RawRow): PotAdjustmentRow {
     status: row["status"] as PotAdjustmentRow["status"],
     reason: (row["reason"] as string | null) ?? null,
     transfer_group: (row["transfer_group"] as string | null) ?? null,
+    created_at: String(row["created_at"]),
+  };
+}
+
+export function mapEntryState(row: RawRow): EntryStateRow {
+  return {
+    entry_id: String(row["entry_id"]),
+    state: row["state"] as EntryStateRow["state"],
+    account_ref: (row["account_ref"] as string | null) ?? null,
+    external_id: (row["external_id"] as string | null) ?? null,
+    posted_entry_id: (row["posted_entry_id"] as string | null) ?? null,
+    matched_at: (row["matched_at"] as string | null) ?? null,
+    updated_at: String(row["updated_at"]),
+  };
+}
+
+export function mapDueItem(row: RawRow): DueItemRow {
+  return {
+    id: String(row["id"]),
+    pot_id: String(row["pot_id"]),
+    kind: row["kind"] as DueItemRow["kind"],
+    label: String(row["label"]),
+    account_ref: (row["account_ref"] as string | null) ?? null,
+    close_date: (row["close_date"] as string | null) ?? null,
+    due_date: String(row["due_date"]),
+    due_cents: Number(row["due_cents"]),
+    minimum_cents: row["minimum_cents"] == null ? null : Number(row["minimum_cents"]),
+    paid_cents: Number(row["paid_cents"]),
+    status: row["status"] as DueItemRow["status"],
+    deleted_at: (row["deleted_at"] as string | null) ?? null,
+    deleted_by: (row["deleted_by"] as string | null) ?? null,
+    delete_group: (row["delete_group"] as string | null) ?? null,
     created_at: String(row["created_at"]),
   };
 }

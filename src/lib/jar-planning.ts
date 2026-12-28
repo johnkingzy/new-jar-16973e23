@@ -273,3 +273,98 @@ export function aggregateAdjustmentMoves(
   }
   return { movedIn, movedOut };
 }
+
+export interface SpendingRoom {
+  plannedSetAsideCents: number;
+  postedSpendSinceCloseCents: number;
+  pendingSpendCents: number;
+  beforePendingCents: number;
+  afterPendingCents: number;
+}
+
+/**
+ * Spending room for a pot with a due item (e.g. card statement):
+ * before pending = planned set-aside − posted spend since close
+ * after pending  = before pending − pending spend
+ */
+export function computeSpendingRoom(input: {
+  plannedSetAsideCents: number;
+  postedSpendSinceCloseCents: number;
+  pendingSpendCents: number;
+}): SpendingRoom {
+  const beforePendingCents = input.plannedSetAsideCents - input.postedSpendSinceCloseCents;
+  const afterPendingCents = beforePendingCents - input.pendingSpendCents;
+  return {
+    plannedSetAsideCents: input.plannedSetAsideCents,
+    postedSpendSinceCloseCents: input.postedSpendSinceCloseCents,
+    pendingSpendCents: input.pendingSpendCents,
+    beforePendingCents,
+    afterPendingCents,
+  };
+}
+
+export function computeDueItemGap(
+  dueCents: number,
+  paidCents: number,
+  potAvailableCents: number,
+): { remainingDueCents: number; gapCents: number } {
+  const remainingDueCents = Math.max(0, dueCents - paidCents);
+  const gapCents = Math.max(0, remainingDueCents - Math.max(0, potAvailableCents));
+  return { remainingDueCents, gapCents };
+}
+
+export interface PendingMatchCandidate {
+  entryId: string;
+  amountCents: number;
+  entryDate: string;
+  accountRef: string | null;
+  note: string | null;
+}
+
+function daysBetweenISO(a: string, b: string): number {
+  const ta = Date.parse(`${a}T00:00:00Z`);
+  const tb = Date.parse(`${b}T00:00:00Z`);
+  if (Number.isNaN(ta) || Number.isNaN(tb)) return Number.POSITIVE_INFINITY;
+  return Math.abs(Math.round((ta - tb) / 86_400_000));
+}
+
+/**
+ * Finds the best matching pending entry for an incoming posted transaction
+ * using account_ref (when present on both), amount tolerance, date window, and note/merchant overlap.
+ */
+export function findMatchingPendingEntry(
+  posted: {
+    amountCents: number;
+    entryDate: string;
+    accountRef?: string | null | undefined;
+    note?: string | null | undefined;
+  },
+  pendingCandidates: PendingMatchCandidate[],
+  options?: { amountToleranceCents?: number | undefined; maxDaysDiff?: number | undefined },
+): PendingMatchCandidate | null {
+  const tolerance = options?.amountToleranceCents ?? 0;
+  const maxDays = options?.maxDaysDiff ?? 7;
+  const postedNote = (posted.note ?? "").trim().toLowerCase();
+
+  let best: { candidate: PendingMatchCandidate; score: number } | null = null;
+  for (const cand of pendingCandidates) {
+    if (posted.accountRef && cand.accountRef && posted.accountRef !== cand.accountRef) continue;
+    const amtDiff = Math.abs(cand.amountCents - posted.amountCents);
+    if (amtDiff > tolerance) continue;
+    const dayDiff = daysBetweenISO(cand.entryDate, posted.entryDate);
+    if (dayDiff > maxDays) continue;
+
+    let score = 100 - dayDiff * 5 - amtDiff;
+    if (posted.accountRef && cand.accountRef && posted.accountRef === cand.accountRef) {
+      score += 50;
+    }
+    const candNote = (cand.note ?? "").trim().toLowerCase();
+    if (postedNote && candNote && (postedNote.includes(candNote) || candNote.includes(postedNote))) {
+      score += 30;
+    }
+    if (!best || score > best.score) {
+      best = { candidate: cand, score };
+    }
+  }
+  return best?.candidate ?? null;
+}

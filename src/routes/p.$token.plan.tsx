@@ -2,9 +2,9 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Tag } from "antd";
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch, Tag } from "antd";
 import dayjs from "dayjs";
-import { ArrowLeftRight, CheckCircle2, Plus, RotateCcw, Scissors, Sparkles } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, CheckCircle2, Plus, RotateCcw, Scissors, Sparkles } from "lucide-react";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { useNotify } from "@/hooks/use-notify";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
@@ -13,14 +13,16 @@ import { toMinorUnits } from "@/lib/jar-totals";
 import {
   closeFundingPeriod,
   createFundingPeriod,
+  deleteDueItem,
   fillPeriodFromPlans,
   getPlanningData,
   recordBorrow,
   recordCut,
   recordRestore,
+  upsertDueItem,
   upsertPotPlan,
 } from "@/lib/planning.functions";
-import type { CarryRule, PlanningCadence, PotAdjustmentRow } from "@/db/types";
+import type { CarryRule, DueItemKind, PlanningCadence, PotAdjustmentRow } from "@/db/types";
 import type { PotPlanViewRow } from "@/lib/planning.server";
 
 export const Route = createFileRoute("/p/$token/plan")({
@@ -51,12 +53,14 @@ function PlanPage() {
   const [editingRow, setEditingRow] = useState<PotPlanViewRow | null>(null);
   const [cutModalOpen, setCutModalOpen] = useState(false);
   const [borrowModalOpen, setBorrowModalOpen] = useState(false);
+  const [dueModalOpen, setDueModalOpen] = useState(false);
   const [restoringBorrow, setRestoringBorrow] = useState<PotAdjustmentRow | null>(null);
   const [periodForm] = Form.useForm();
   const [planForm] = Form.useForm();
   const [cutForm] = Form.useForm();
   const [borrowForm] = Form.useForm();
   const [restoreForm] = Form.useForm();
+  const [dueForm] = Form.useForm();
 
   const getPlanningFn = useServerFn(getPlanningData);
   const createPeriodFn = useServerFn(createFundingPeriod);
@@ -66,6 +70,8 @@ function PlanPage() {
   const recordCutFn = useServerFn(recordCut);
   const recordBorrowFn = useServerFn(recordBorrow);
   const recordRestoreFn = useServerFn(recordRestore);
+  const upsertDueItemFn = useServerFn(upsertDueItem);
+  const deleteDueItemFn = useServerFn(deleteDueItem);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,
@@ -119,6 +125,7 @@ function PlanPage() {
       carryRule: CarryRule;
       carryCapMajor?: number | null;
       fillPriority: number;
+      countPending?: boolean;
     }) =>
       upsertPlanFn({
         data: {
@@ -128,6 +135,7 @@ function PlanPage() {
           carryRule: values.carryRule,
           carryCapCents: values.carryCapMajor != null ? toMinorUnits(values.carryCapMajor) : null,
           fillPriority: values.fillPriority,
+          countPending: values.countPending ?? true,
         },
       }),
     onSuccess: () => {
@@ -240,6 +248,48 @@ function PlanPage() {
       restoreForm.resetFields();
       invalidatePlan();
       notify.ok("Borrow restored");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const upsertDueMutation = useMutation({
+    mutationFn: (values: {
+      id?: string;
+      potId: string;
+      kind: DueItemKind;
+      label: string;
+      closeDate?: dayjs.Dayjs | null;
+      dueDate: dayjs.Dayjs;
+      dueMajor: number;
+      paidMajor?: number;
+    }) =>
+      upsertDueItemFn({
+        data: {
+          token,
+          id: values.id,
+          potId: values.potId,
+          kind: values.kind,
+          label: values.label.trim(),
+          closeDate: values.closeDate ? values.closeDate.format("YYYY-MM-DD") : null,
+          dueDate: values.dueDate.format("YYYY-MM-DD"),
+          dueCents: toMinorUnits(values.dueMajor),
+          paidCents: values.paidMajor != null ? toMinorUnits(values.paidMajor) : 0,
+        },
+      }),
+    onSuccess: () => {
+      setDueModalOpen(false);
+      dueForm.resetFields();
+      invalidatePlan();
+      notify.ok("Due item saved");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const deleteDueMutation = useMutation({
+    mutationFn: (dueItemId: string) => deleteDueItemFn({ data: { token, dueItemId } }),
+    onSuccess: () => {
+      invalidatePlan();
+      notify.ok("Due item removed");
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -360,6 +410,9 @@ function PlanPage() {
               Borrow between pots
             </Button>
           )}
+          <Button icon={<CalendarClock size={15} />} onClick={() => setDueModalOpen(true)}>
+            Add due item
+          </Button>
           {isOwner && (
             <Button
               icon={<CheckCircle2 size={15} />}
@@ -507,6 +560,9 @@ function PlanPage() {
                   </span>
                   <span>Allocated {formatCurrency(symbol, row.allocatedCents)}</span>
                   <span>Spent {formatCurrency(symbol, row.spentPostedCents)}</span>
+                  {row.spentPendingCents > 0 && (
+                    <span>Pending {formatCurrency(symbol, row.spentPendingCents)}</span>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -528,6 +584,7 @@ function PlanPage() {
                         carryCapMajor:
                           row.plan?.carry_cap_cents != null ? row.plan.carry_cap_cents / 100 : null,
                         fillPriority: row.plan?.fill_priority ?? 100,
+                        countPending: row.plan?.count_pending ?? true,
                       });
                     }}
                   >
@@ -535,6 +592,80 @@ function PlanPage() {
                   </Button>
                 )}
               </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {planData && planData.dueItems.length > 0 && (
+        <div className="space-y-2 rounded-2xl p-4" style={{ background: "var(--color-secondary)" }}>
+          <div className="text-sm font-semibold">Due items & spending room</div>
+          {planData.dueItems.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2 text-sm first:border-t-0 first:pt-0"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold">{item.label}</span>
+                  <Tag
+                    color={
+                      item.effectiveStatus === "paid"
+                        ? "green"
+                        : item.effectiveStatus === "overdue"
+                          ? "red"
+                          : "blue"
+                    }
+                  >
+                    {item.effectiveStatus}
+                  </Tag>
+                  <span className="text-xs text-muted-foreground">
+                    {item.potName} · Due {item.due_date}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground number-tabular">
+                  <span>Due {formatCurrency(symbol, item.due_cents)}</span>
+                  <span>Paid {formatCurrency(symbol, item.paid_cents)}</span>
+                  {item.gapCents > 0 && <span>Gap {formatCurrency(symbol, item.gapCents)}</span>}
+                  <span>
+                    Room {item.spendingRoom.beforePendingCents < 0 ? "−" : ""}
+                    {formatCurrency(symbol, item.spendingRoom.beforePendingCents)}
+                    {item.spendingRoom.pendingSpendCents > 0
+                      ? ` (${item.spendingRoom.afterPendingCents < 0 ? "−" : ""}${formatCurrency(symbol, item.spendingRoom.afterPendingCents)} after pending)`
+                      : ""}
+                  </span>
+                </div>
+              </div>
+              {canPlanWrite && (
+                <div className="flex items-center gap-1.5">
+                  {item.effectiveStatus !== "paid" && (
+                    <Button
+                      size="small"
+                      onClick={() =>
+                        upsertDueMutation.mutate({
+                          id: item.id,
+                          potId: item.pot_id,
+                          kind: item.kind,
+                          label: item.label,
+                          closeDate: item.close_date ? dayjs(item.close_date) : null,
+                          dueDate: dayjs(item.due_date),
+                          dueMajor: item.due_cents / 100,
+                          paidMajor: item.due_cents / 100,
+                        })
+                      }
+                    >
+                      Mark paid
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    danger
+                    onClick={() => deleteDueMutation.mutate(item.id)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -612,6 +743,9 @@ function PlanPage() {
             rules={[{ required: true }]}
           >
             <InputNumber min={0} max={10000} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="countPending" valuePropName="checked" label="Count pending charges against pot left">
+            <Switch />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={upsertPlanMutation.isPending}>
             Save plan
@@ -718,6 +852,62 @@ function PlanPage() {
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={restoreMutation.isPending}>
             Confirm restore
+          </Button>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={dueModalOpen}
+        onCancel={() => setDueModalOpen(false)}
+        title="Add due item"
+        footer={null}
+        centered
+        destroyOnHidden
+      >
+        <Form
+          form={dueForm}
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{
+            kind: "statement" as DueItemKind,
+            dueDate: dayjs(planData?.today ?? data.today),
+            dueMajor: 0,
+            paidMajor: 0,
+          }}
+          onFinish={(values) => upsertDueMutation.mutate(values)}
+        >
+          <Form.Item name="potId" label="Pot" rules={[{ required: true }]}>
+            <Select
+              options={(planData?.rows ?? []).map((r) => ({ value: r.potId, label: r.potName }))}
+            />
+          </Form.Item>
+          <Form.Item name="kind" label="Type" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { label: "Card statement", value: "statement" },
+                { label: "Bill", value: "bill" },
+                { label: "Invoice", value: "invoice" },
+                { label: "Other", value: "other" },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="label" label="Label" rules={[{ required: true }]}>
+            <Input maxLength={120} placeholder="e.g. Visa statement" />
+          </Form.Item>
+          <Form.Item name="closeDate" label="Statement close date (optional)">
+            <DatePicker format="YYYY-MM-DD" style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="dueDate" label="Due date" rules={[{ required: true }]}>
+            <DatePicker format="YYYY-MM-DD" style={{ width: "100%" }} allowClear={false} />
+          </Form.Item>
+          <Form.Item name="dueMajor" label="Amount due" rules={[{ required: true }]}>
+            <InputNumber min={0} precision={2} prefix={symbol} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="paidMajor" label="Amount paid">
+            <InputNumber min={0} precision={2} prefix={symbol} style={{ width: "100%" }} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block loading={upsertDueMutation.isPending}>
+            Save due item
           </Button>
         </Form>
       </Modal>
