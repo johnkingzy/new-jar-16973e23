@@ -23,12 +23,16 @@ export function EntryEditModal({
   entry,
   people,
   currencySymbol,
+  personRequired = true,
+  today,
   onClose,
   onSave,
 }: {
   entry: EntryRecord | null;
   people: Person[];
   currencySymbol: string;
+  personRequired?: boolean | undefined;
+  today?: string | undefined;
   onClose: () => void;
   onSave: (values: EntryEdit) => void;
 }) {
@@ -52,6 +56,8 @@ export function EntryEditModal({
           lockDirection
           allowRecurring={!entry.recurring_entry_id && !entry.transfer_pot_id}
           alreadyRepeating={Boolean(entry.recurring_entry_id)}
+          personRequired={personRequired}
+          today={today}
           onCancel={onClose}
           initialValues={{
             amount: entry.amount,

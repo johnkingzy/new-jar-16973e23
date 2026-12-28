@@ -31,10 +31,16 @@ export type ShareLinkDraft = {
 
 export type PotSettings = {
   name: string;
+  timezone?: string | undefined;
+  personRequired?: boolean | undefined;
 };
 
 export type PotSettingsDraft = {
-  name?: string;
+  name?: string | undefined;
+  timezone?: string | undefined;
+  personRequired?: boolean | undefined;
+  planningEnabled?: boolean | undefined;
+  periodLabel?: string | undefined;
 };
 
 /** One jar in a nested tree, with the totals the map and tiles display. */

@@ -2,8 +2,11 @@ export { collectSubtreeIds, computeJarTotals } from "./jar-totals";
 export {
   asPerson,
   mergePeople,
+  type AuditLogEntry,
+  type DeletedItemSummary,
   type Entry,
   type EntryDirection,
+  type JarSettings,
   type Person,
   type PotConfig,
   type PotNodeStat,
@@ -50,3 +53,6 @@ export {
   updatePotSettings,
   upsertPerson,
 } from "./pot-account.server";
+export { listAuditLog } from "./audit.server";
+export { listDeletedItems, restoreDeleteGroup } from "./soft-delete.server";
+export { getJarSettings, upsertJarSettings } from "./jar-settings.server";

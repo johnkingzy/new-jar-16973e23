@@ -1,6 +1,7 @@
 export type ShareRole = "viewer" | "editor" | "scoped_editor" | "owner";
 export type EntryDirection = "in" | "out";
 export type RecurrenceFrequency = "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+export type AuditSource = "app" | "share_link" | "jar_brain" | "mcp" | "import" | "system";
 
 export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
@@ -25,6 +26,9 @@ export interface PotRow {
   owner_user_id: string | null;
   parent_pot_id: string | null;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  delete_group?: string | null;
 }
 
 export interface PersonRow {
@@ -34,6 +38,9 @@ export interface PersonRow {
   note: string | null;
   archived: boolean;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  delete_group?: string | null;
 }
 
 export interface EntryRow {
@@ -48,6 +55,9 @@ export interface EntryRow {
   transfer_pot_id: string | null;
   transfer_group: string | null;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  delete_group?: string | null;
 }
 
 export interface ShareLinkRow {
@@ -81,6 +91,33 @@ export interface RecurringEntryRow {
   end_date: string | null;
   paused: boolean;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  delete_group?: string | null;
+}
+
+export interface JarSettingsRow {
+  root_pot_id: string;
+  planning_enabled: boolean;
+  person_required: boolean;
+  timezone: string;
+  period_label: string;
+  preset_id: string | null;
+  updated_at: string;
+}
+
+export interface AuditLogRow {
+  id: string;
+  root_pot_id: string;
+  actor: string;
+  source: AuditSource;
+  action: string;
+  entity: string;
+  entity_id: string;
+  before: Json | null;
+  after: Json | null;
+  request_id: string | null;
+  at: string;
 }
 
 export interface JarBrainRow {

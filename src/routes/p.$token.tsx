@@ -196,7 +196,10 @@ function JarShell() {
   const claimDeclined = claimDismissed || hasDeclinedClaim(token);
   const navItems = JAR_SECTIONS.filter((s) => s.nav && (!s.ownerOnly || isOwner));
   const livePeople = people.filter((person) => !person.archived);
-  const needsPeople = isOwner && livePeople.length === 0 && activeSection !== "people";
+  const personRequired =
+    data.settings.person_required || permission === "scoped_editor";
+  const needsPeople =
+    isOwner && personRequired && livePeople.length === 0 && activeSection !== "people";
   const commitments = summariseUpcoming(data.totals.balance, data.upcoming);
   const status = computeStatus(data.totals.balance, commitments);
   const next = commitments.next;
@@ -208,7 +211,7 @@ function JarShell() {
         : "Short."
       : next
         ? `Next ${next.direction === "out" ? "out" : "in"} ${formatDay(next.date)}${nextPerson ? ` · ${nextPerson.name}` : ""}${next.jarName ? ` · ${next.jarName}` : ""}`
-        : settledEntries(data.entries).length === 0
+        : settledEntries(data.entries, data.today).length === 0
           ? "Empty. Drop something in."
           : null;
   const share = heldShare(data.totals.balance, data.totals.in);
@@ -387,6 +390,8 @@ function JarShell() {
                 canCreateJar={isOwner}
                 intoPotId={entryDrawer.intoPotId}
                 lockInto={Boolean(entryDrawer.intoPotId)}
+                personRequired={personRequired}
+                today={data.today}
                 onAddPerson={
                   isOwner
                     ? () => {

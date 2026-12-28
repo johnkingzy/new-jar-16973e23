@@ -1,4 +1,5 @@
 import type {
+  AuditLogRow,
   BrainFactRow,
   BrainIngestJobRow,
   BrainMessageRow,
@@ -6,6 +7,7 @@ import type {
   BrainSourceRow,
   BrainThreadRow,
   EntryRow,
+  JarSettingsRow,
   Json,
   PersonRow,
   PotRow,
@@ -113,5 +115,33 @@ export function mapBrainProposalResolution(row: RawRow): BrainProposalResolution
   return {
     ...(row as unknown as BrainProposalResolutionRow),
     payload: parseJson<Json>(row["payload"], {}),
+  };
+}
+
+export function mapJarSettings(row: RawRow): JarSettingsRow {
+  return {
+    root_pot_id: String(row["root_pot_id"]),
+    planning_enabled: toBool(row["planning_enabled"]),
+    person_required: toBool(row["person_required"]),
+    timezone: String(row["timezone"] || "UTC"),
+    period_label: String(row["period_label"] || "Period"),
+    preset_id: (row["preset_id"] as string | null) ?? null,
+    updated_at: String(row["updated_at"]),
+  };
+}
+
+export function mapAuditLog(row: RawRow): AuditLogRow {
+  return {
+    id: String(row["id"]),
+    root_pot_id: String(row["root_pot_id"]),
+    actor: String(row["actor"]),
+    source: row["source"] as AuditLogRow["source"],
+    action: String(row["action"]),
+    entity: String(row["entity"]),
+    entity_id: String(row["entity_id"]),
+    before: row["before"] == null ? null : parseJson<Json>(row["before"], null),
+    after: row["after"] == null ? null : parseJson<Json>(row["after"], null),
+    request_id: (row["request_id"] as string | null) ?? null,
+    at: String(row["at"]),
   };
 }

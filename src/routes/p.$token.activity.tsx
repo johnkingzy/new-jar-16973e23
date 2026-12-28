@@ -90,7 +90,7 @@ function ActivityPage() {
     onPersonSaved: () => undefined,
   });
 
-  const settled = useMemo(() => (data ? settledEntries(data.entries) : []), [data]);
+  const settled = useMemo(() => (data ? settledEntries(data.entries, data.today) : []), [data]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -247,6 +247,8 @@ function ActivityPage() {
         entry={editing}
         people={data.people}
         currencySymbol={data.pot.currency_symbol}
+        personRequired={data.settings.person_required || data.permission === "scoped_editor"}
+        today={data.today}
         onClose={() => setEditing(null)}
         onSave={(values) => mutations.updateEntry.mutate(values)}
       />
@@ -254,7 +256,7 @@ function ActivityPage() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Remove this entry?"
-        description="It comes out of the jar's history. There's no undo."
+        description="It comes out of the jar's history. Owners can restore it from Settings for 30 days."
         confirmLabel="Remove it"
         destructive
         pending={mutations.deleteEntry.isPending}

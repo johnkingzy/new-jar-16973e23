@@ -41,7 +41,7 @@ export async function resolveLink(token: string): Promise<ResolvedLink | null> {
          p.created_at AS p_created_at
        FROM share_links sl
        JOIN pots p ON p.id = sl.pot_id
-       WHERE sl.token_hash = ? AND sl.revoked = 0
+       WHERE sl.token_hash = ? AND sl.revoked = 0 AND p.deleted_at IS NULL
        LIMIT 1`,
     )
     .bind(tokenHash)
@@ -72,17 +72,23 @@ export async function resolveLink(token: string): Promise<ResolvedLink | null> {
   return { pot: toPotConfig(potRow), link, ownerUserId: potRow.owner_user_id };
 }
 
-/** Every jar in the tree rooted at `rootId`, including the root itself. */
+/** Every active jar in the tree rooted at `rootId`, including the root itself. */
 export async function loadSubtree(rootId: string): Promise<PotRow[]> {
   const db = await getDb();
-  const rootRaw = await db.prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`).bind(rootId).first<RawRow>();
+  const rootRaw = await db
+    .prepare(`SELECT * FROM pots WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
+    .bind(rootId)
+    .first<RawRow>();
   if (!rootRaw) return [];
 
   const all: PotRow[] = [mapPot(rootRaw)];
   let frontier = [rootId];
   for (let depth = 0; depth < 12 && frontier.length > 0; depth += 1) {
     const res = await db
-      .prepare(`SELECT * FROM pots WHERE parent_pot_id IN (${placeholders(frontier.length)})`)
+      .prepare(
+        `SELECT * FROM pots
+         WHERE parent_pot_id IN (${placeholders(frontier.length)}) AND deleted_at IS NULL`,
+      )
       .bind(...frontier)
       .all<RawRow>();
     const children = (res.results ?? []).map(mapPot);

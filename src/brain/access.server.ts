@@ -1,7 +1,14 @@
 import { getDb } from "@/lib/cf-env.server";
 import { placeholders } from "@/db/mappers";
+import { getJarSettings } from "@/lib/jar-settings.server";
 import { collectSubtreeIds } from "@/lib/jar-totals";
-import { resolveScope, type PotConfig, type PotRow, type ResolvedLink } from "@/lib/pots.server";
+import {
+  resolveScope,
+  type JarSettings,
+  type PotConfig,
+  type PotRow,
+  type ResolvedLink,
+} from "@/lib/pots.server";
 import { getOptionalUserIdFromRequest } from "@/lib/session.server";
 import { brainEnabledFor } from "./rollout";
 import { SHARED_BRAIN_COPY, type BrainStatus } from "./types";
@@ -32,6 +39,7 @@ export type BrainContext = {
   linkTreeIds: string[];
   subtreeIds: Set<string>;
   subtreeBrainIds: string[];
+  settings?: JarSettings | undefined;
 };
 
 async function loadSubtreeBrainIds(potIds: string[], ownBrainId: string): Promise<string[]> {
@@ -86,6 +94,10 @@ export async function requireBrainContext(
   if (brain.disabled_at) throw new BrainDisabledError();
 
   const subtreeIds = collectSubtreeIds(tree, scope.id);
+  const [subtreeBrainIds, settings] = await Promise.all([
+    loadSubtreeBrainIds([...subtreeIds], brain.id),
+    getJarSettings(resolved.pot.id),
+  ]);
   return {
     userId,
     token,
@@ -95,7 +107,8 @@ export async function requireBrainContext(
     brain,
     linkTreeIds: tree.map((p) => p.id),
     subtreeIds,
-    subtreeBrainIds: await loadSubtreeBrainIds([...subtreeIds], brain.id),
+    subtreeBrainIds,
+    settings,
   };
 }
 

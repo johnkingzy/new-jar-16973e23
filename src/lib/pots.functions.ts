@@ -24,6 +24,9 @@ import {
   setRecurringPaused as setRecurringPausedServer,
   cancelRecurring as cancelRecurringServer,
   updateRecurring as updateRecurringServer,
+  listDeletedItems as listDeletedItemsServer,
+  restoreDeleteGroup as restoreDeleteGroupServer,
+  listAuditLog as listAuditLogServer,
 } from "./pots.server";
 import { RECURRENCE_FREQUENCIES } from "./recurrence";
 
@@ -34,6 +37,8 @@ const createPotSchema = z.object({
   name: z.string().min(1).max(100),
   currency: z.string().min(1).max(3),
   currencySymbol: z.string().min(1).max(5),
+  timezone: z.string().min(1).max(64).optional(),
+  personRequired: z.boolean().optional(),
 });
 
 export const createPot = createServerFn({ method: "POST" })
@@ -137,7 +142,7 @@ const createEntrySchema = z.object({
   potId: optionalPotId,
   direction: z.enum(["in", "out"]),
   amount: z.number().int().positive(),
-  personId: z.string().uuid(),
+  personId: z.string().uuid().nullable().optional(),
   entryDate: isoDate,
   note: z.string().max(200).optional(),
   recurrence: z
@@ -185,7 +190,7 @@ const updateRecurringSchema = z.object({
   nextDate: isoDate.optional(),
   frequency: z.enum(RECURRENCE_FREQUENCIES).optional(),
   paused: z.boolean().optional(),
-  personId: z.string().uuid().optional(),
+  personId: z.string().uuid().nullable().optional(),
   note: z.string().max(200).nullable().optional(),
   endDate: isoDate.nullable().optional(),
 });
@@ -210,7 +215,7 @@ const updateEntrySchema = z.object({
   entryId: z.string().uuid(),
   direction: z.enum(["in", "out"]).optional(),
   amount: z.number().int().positive().optional(),
-  personId: z.string().uuid().optional(),
+  personId: z.string().uuid().nullable().optional(),
   entryDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -306,12 +311,48 @@ const updatePotSettingsSchema = z.object({
   token: z.string().min(1),
   potId: optionalPotId,
   name: z.string().min(1).max(100).optional(),
+  timezone: z.string().min(1).max(64).optional(),
+  personRequired: z.boolean().optional(),
+  planningEnabled: z.boolean().optional(),
+  periodLabel: z.string().min(1).max(40).optional(),
 });
 
 export const updatePotSettings = createServerFn({ method: "POST" })
   .inputValidator((data) => updatePotSettingsSchema.parse(data))
   .handler(async ({ data }) =>
-    updatePotSettingsServer(data.token, { potId: data.potId, name: data.name }),
+    updatePotSettingsServer(data.token, {
+      potId: data.potId,
+      name: data.name,
+      timezone: data.timezone,
+      personRequired: data.personRequired,
+      planningEnabled: data.planningEnabled,
+      periodLabel: data.periodLabel,
+    }),
+  );
+
+export const listDeletedItems = createServerFn({ method: "POST" })
+  .inputValidator((data) => tokenSchema.parse(data))
+  .handler(async ({ data }) => listDeletedItemsServer(data.token));
+
+const restoreDeleteGroupSchema = z.object({
+  token: z.string().min(1),
+  deleteGroup: z.string().min(1),
+});
+
+export const restoreDeleteGroup = createServerFn({ method: "POST" })
+  .inputValidator((data) => restoreDeleteGroupSchema.parse(data))
+  .handler(async ({ data }) => restoreDeleteGroupServer(data.token, data.deleteGroup));
+
+const listAuditLogSchema = z.object({
+  token: z.string().min(1),
+  limit: z.number().int().min(1).max(200).optional(),
+  entity: z.string().min(1).max(40).optional(),
+});
+
+export const listAuditLog = createServerFn({ method: "POST" })
+  .inputValidator((data) => listAuditLogSchema.parse(data))
+  .handler(async ({ data }) =>
+    listAuditLogServer(data.token, { limit: data.limit, entity: data.entity }),
   );
 
 export const claimJar = createServerFn({ method: "POST" })
