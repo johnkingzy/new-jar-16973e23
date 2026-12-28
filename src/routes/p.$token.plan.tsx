@@ -24,6 +24,7 @@ import {
 } from "@/lib/planning.functions";
 import type { CarryRule, DueItemKind, PlanningCadence, PotAdjustmentRow } from "@/db/types";
 import type { PotPlanViewRow } from "@/lib/planning.server";
+import { getPresetById } from "@/lib/presets";
 
 export const Route = createFileRoute("/p/$token/plan")({
   component: PlanPage,
@@ -685,7 +686,7 @@ function PlanPage() {
           requiredMark={false}
           initialValues={{
             periodDate: dayjs(planData?.today ?? data.today),
-            cadence: "fortnightly" as PlanningCadence,
+            cadence: (getPresetById(data.settings.preset_id)?.cadence ?? "fortnightly") as PlanningCadence,
             expectedMajor: 0,
           }}
           onFinish={(values) => createPeriodMutation.mutate(values)}
