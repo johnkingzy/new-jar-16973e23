@@ -97,7 +97,8 @@ function HomePage() {
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
   const [signIn, setSignIn] = useState(false);
-  const [browserTimezone, setBrowserTimezone] = useState("UTC");
+  const [browserTimezone, setBrowserTimezone] = useState<string | undefined>(undefined);
+  const [localeCurrency, setLocaleCurrency] = useState("USD");
   const typed = Form.useWatch("name", form) ?? "";
   const liveName = typed.trim() || "The cleaner";
 
@@ -107,9 +108,10 @@ function HomePage() {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (tz) setBrowserTimezone(tz);
     } catch {
-      // keep UTC fallback
+      // keep undefined so server falls back to preset or UTC
     }
     const suggested = suggestCurrencyFromLocale(navigator.language);
+    setLocaleCurrency(suggested);
     if (suggested !== "USD" && !form.isFieldTouched("currency")) {
       form.setFieldValue("currency", suggested);
     }
@@ -127,7 +129,7 @@ function HomePage() {
           name,
           currency: selected.code,
           currencySymbol: selected.symbol,
-          timezone: browserTimezone !== "UTC" ? browserTimezone : (preset?.suggestedTimezone ?? "UTC"),
+          ...(browserTimezone ? { timezone: browserTimezone } : {}),
           ...(preset ? { presetId: preset.id } : {}),
         },
       });
@@ -225,8 +227,8 @@ function HomePage() {
                 aria-label="Starter preset"
                 onChange={(presetId: string | undefined) => {
                   const preset = getPresetById(presetId);
-                  if (preset?.suggestedCurrency && !form.isFieldTouched("currency")) {
-                    form.setFieldValue("currency", preset.suggestedCurrency);
+                  if (!form.isFieldTouched("currency")) {
+                    form.setFieldValue("currency", preset?.suggestedCurrency ?? localeCurrency);
                   }
                 }}
                 options={JAR_PRESETS.map((p) => ({

@@ -49,6 +49,7 @@ import {
 } from "./jar-planning";
 import { getJarSettings } from "./jar-settings.server";
 import { loadSubtree, resolveLink } from "./pot-scope.server";
+import { getPresetById } from "./presets";
 
 export interface PotPlanViewRow {
   potId: string;
@@ -552,7 +553,7 @@ export async function createFundingPeriod(
 
   const db = await getDb();
   const id = crypto.randomUUID();
-  const cadence = input.cadence ?? "monthly";
+  const cadence = input.cadence ?? getPresetById(settings.preset_id)?.cadence ?? "monthly";
   const status: FundingPeriodStatus =
     input.status ?? (input.actualCents != null ? "received" : "planned");
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
