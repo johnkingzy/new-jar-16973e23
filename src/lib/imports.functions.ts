@@ -11,6 +11,10 @@ import {
   listReviewQueue as listReviewQueueServer,
   upsertMerchantPotRule as upsertMerchantPotRuleServer,
 } from "./imports.server";
+import {
+  decideChangeRequestByLink as decideChangeRequestByLinkServer,
+  listChangeRequestsForJar as listChangeRequestsForJarServer,
+} from "./mcp.server";
 
 const scopeSchema = z.enum([
   "pots:read",
@@ -98,4 +102,29 @@ export const upsertMerchantPotRule = createServerFn({ method: "POST" })
       merchantPattern: data.merchantPattern,
       targetPotId: data.targetPotId,
     }),
+  );
+
+export const listChangeRequests = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        status: z.enum(["pending", "confirmed", "rejected", "expired"]).optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => listChangeRequestsForJarServer(data.token, data.status));
+
+export const decideChangeRequest = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        changeRequestId: z.string().uuid(),
+        decision: z.enum(["confirmed", "rejected"]),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) =>
+    decideChangeRequestByLinkServer(data.token, data.changeRequestId, data.decision),
   );

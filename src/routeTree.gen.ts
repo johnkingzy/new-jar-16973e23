@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as JarsRouteImport } from './routes/jars'
 import { Route as ApiImportsRouteImport } from './routes/api.imports'
+import { Route as ApiMcpRouteImport } from './routes/api.mcp'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as PTokenRouteImport } from './routes/p.$token'
 import { Route as ApiBrainChatRouteImport } from './routes/api.brain.chat'
@@ -39,6 +40,11 @@ const JarsRoute = JarsRouteImport.update({
 const ApiImportsRoute = ApiImportsRouteImport.update({
   id: '/api/imports',
   path: '/api/imports',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/api/imports': typeof ApiImportsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/p/$token': typeof PTokenRouteWithChildren
   '/api/brain/chat': typeof ApiBrainChatRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/api/imports': typeof ApiImportsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/api/brain/chat': typeof ApiBrainChatRoute
   '/api/brain/ingest': typeof ApiBrainIngestRoute
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/jars': typeof JarsRoute
   '/api/imports': typeof ApiImportsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/p/$token': typeof PTokenRouteWithChildren
   '/api/brain/chat': typeof ApiBrainChatRoute
@@ -167,6 +176,7 @@ export interface FileRouteTypes {
     | '/'
     | '/jars'
     | '/api/imports'
+    | '/api/mcp'
     | '/auth/callback'
     | '/p/$token'
     | '/api/brain/chat'
@@ -185,6 +195,7 @@ export interface FileRouteTypes {
     | '/'
     | '/jars'
     | '/api/imports'
+    | '/api/mcp'
     | '/auth/callback'
     | '/api/brain/chat'
     | '/api/brain/ingest'
@@ -202,6 +213,7 @@ export interface FileRouteTypes {
     | '/'
     | '/jars'
     | '/api/imports'
+    | '/api/mcp'
     | '/auth/callback'
     | '/p/$token'
     | '/api/brain/chat'
@@ -221,6 +233,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   JarsRoute: typeof JarsRoute
   ApiImportsRoute: typeof ApiImportsRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   PTokenRoute: typeof PTokenRouteWithChildren
   ApiBrainChatRoute: typeof ApiBrainChatRoute
@@ -249,6 +262,13 @@ declare module '@tanstack/react-router' {
       path: '/api/imports'
       fullPath: '/api/imports'
       preLoaderRoute: typeof ApiImportsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/callback': {
@@ -374,6 +394,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   JarsRoute: JarsRoute,
   ApiImportsRoute: ApiImportsRoute,
+  ApiMcpRoute: ApiMcpRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   PTokenRoute: PTokenRouteWithChildren,
   ApiBrainChatRoute: ApiBrainChatRoute,
