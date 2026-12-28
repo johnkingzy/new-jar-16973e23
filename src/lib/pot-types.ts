@@ -157,7 +157,7 @@ export interface JarSettings {
 
 export interface DeletedItemSummary {
   deleteGroup: string;
-  kind: "entry" | "transfer" | "recurring" | "person" | "pot";
+  kind: "entry" | "transfer" | "recurring" | "person" | "pot" | "due_item";
   label: string;
   detail: string | null;
   deletedAt: string;

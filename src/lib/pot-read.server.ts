@@ -45,9 +45,12 @@ export async function getPotData(token: string, potId?: string | undefined) {
         .all<RawRow>(),
       db
         .prepare(
-          `SELECT * FROM entries
-           WHERE pot_id IN (${ph}) AND deleted_at IS NULL
-           ORDER BY entry_date DESC, created_at DESC`,
+          `SELECT e.* FROM entries e
+           LEFT JOIN entry_states es ON es.entry_id = e.id
+           WHERE e.pot_id IN (${ph})
+             AND e.deleted_at IS NULL
+             AND COALESCE(es.state, 'posted') NOT IN ('void', 'matched')
+           ORDER BY e.entry_date DESC, e.created_at DESC`,
         )
         .bind(...treeIds)
         .all<RawRow>(),

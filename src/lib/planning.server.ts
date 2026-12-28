@@ -364,17 +364,16 @@ export async function getPlanningData(
     const item = mapDueItem(raw);
     const potRow = rowByPotId.get(item.pot_id);
     const potAvailable = potRow ? potRow.leftCents : 0;
-    const { remainingDueCents, gapCents } = computeDueItemGap(
-      item.due_cents,
-      item.paid_cents,
-      potAvailable,
-    );
     const effectiveStatus: DueItemStatus =
-      item.status === "paid" || item.paid_cents >= item.due_cents
+      item.status === "paid" || (item.due_cents > 0 && item.paid_cents >= item.due_cents)
         ? "paid"
         : item.due_date < today
           ? "overdue"
           : "open";
+    const { remainingDueCents, gapCents } =
+      effectiveStatus === "paid"
+        ? { remainingDueCents: 0, gapCents: 0 }
+        : computeDueItemGap(item.due_cents, item.paid_cents, potAvailable);
 
     // Spending room since close_date (or active period start if close_date not set)
     const sinceDate = item.close_date ?? activePeriod?.period_date ?? "0000-01-01";
@@ -382,16 +381,24 @@ export async function getPlanningData(
     let pendingSinceClose = 0;
     for (const e of entries) {
       if (e.pot_id !== item.pot_id) continue;
-      if (e.transfer_pot_id || e.direction !== "out") continue;
+      if (e.transfer_pot_id) continue;
       if (e.entry_date < sinceDate || e.entry_date > today) continue;
+      if (nextPeriodDate && e.entry_date >= nextPeriodDate) continue;
       const st = stateByEntryId.get(e.id)?.state ?? "posted";
       if (st === "void" || st === "matched") continue;
-      if (st === "pending") pendingSinceClose += e.amount;
-      else postedSinceClose += e.amount;
+      if (e.direction === "out") {
+        if (st === "pending") pendingSinceClose += e.amount;
+        else postedSinceClose += e.amount;
+      } else if (st === "posted") {
+        postedSinceClose -= e.amount;
+      }
     }
 
     const plannedSetAside = potRow
-      ? potRow.carriedInCents + (potRow.hasAllocation ? potRow.allocatedCents : potRow.plannedCents)
+      ? potRow.carriedInCents +
+        (potRow.hasAllocation ? potRow.allocatedCents : potRow.plannedCents) +
+        potRow.movedInCents -
+        potRow.movedOutCents
       : 0;
     const spendingRoom = computeSpendingRoom({
       plannedSetAsideCents: plannedSetAside,
@@ -1176,6 +1183,21 @@ export async function setEntryState(
     .bind(input.entryId)
     .first<RawRow>();
   const before = existingRaw ? mapEntryState(existingRaw) : null;
+  if (before?.state === "matched") {
+    throw new Error("A matched pending entry cannot change state");
+  }
+  if (input.state !== "posted") {
+    const linkedPending = await db
+      .prepare(`SELECT entry_id FROM entry_states WHERE posted_entry_id = ? LIMIT 1`)
+      .bind(input.entryId)
+      .first<{ entry_id: string }>();
+    if (linkedPending) {
+      throw new Error("This entry is matched to a pending charge and must remain posted");
+    }
+  }
+
+  const nextAccountRef = input.accountRef === undefined ? (before?.account_ref ?? null) : input.accountRef;
+  const nextExternalId = input.externalId === undefined ? (before?.external_id ?? null) : input.externalId;
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
 
   await db.batch([
@@ -1185,11 +1207,11 @@ export async function setEntryState(
          VALUES (?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT(entry_id) DO UPDATE SET
            state = excluded.state,
-           account_ref = COALESCE(excluded.account_ref, entry_states.account_ref),
-           external_id = COALESCE(excluded.external_id, entry_states.external_id),
+           account_ref = excluded.account_ref,
+           external_id = excluded.external_id,
            updated_at = excluded.updated_at`,
       )
-      .bind(input.entryId, input.state, input.accountRef ?? null, input.externalId ?? null),
+      .bind(input.entryId, input.state, nextAccountRef, nextExternalId),
     buildAuditStatement(db, {
       rootPotId: resolved.pot.id,
       actor: audit.actor,
@@ -1198,7 +1220,7 @@ export async function setEntryState(
       entity: "entry_state",
       entityId: input.entryId,
       before,
-      after: { state: input.state, account_ref: input.accountRef ?? before?.account_ref ?? null },
+      after: { state: input.state, account_ref: nextAccountRef, external_id: nextExternalId },
     }),
   ]);
 
@@ -1226,50 +1248,82 @@ export async function matchPendingToPosted(
   const tree = await loadSubtree(resolved.pot.id);
   const treeIds = new Set(tree.map((p) => p.id));
 
-  const [pendingEntry, postedEntry, pendingStateRaw] = await Promise.all([
+  const [pendingEntry, postedEntry, pendingStateRaw, postedStateRaw] = await Promise.all([
     db
-      .prepare(`SELECT id, pot_id FROM entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
+      .prepare(
+        `SELECT id, pot_id, direction, transfer_pot_id
+         FROM entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+      )
       .bind(input.pendingEntryId)
-      .first<{ id: string; pot_id: string }>(),
+      .first<{ id: string; pot_id: string; direction: string; transfer_pot_id: string | null }>(),
     db
-      .prepare(`SELECT id, pot_id FROM entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
+      .prepare(
+        `SELECT id, pot_id, direction, transfer_pot_id
+         FROM entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`,
+      )
       .bind(input.postedEntryId)
-      .first<{ id: string; pot_id: string }>(),
+      .first<{ id: string; pot_id: string; direction: string; transfer_pot_id: string | null }>(),
     db
       .prepare(`SELECT * FROM entry_states WHERE entry_id = ? LIMIT 1`)
       .bind(input.pendingEntryId)
+      .first<RawRow>(),
+    db
+      .prepare(`SELECT * FROM entry_states WHERE entry_id = ? LIMIT 1`)
+      .bind(input.postedEntryId)
       .first<RawRow>(),
   ]);
 
   if (!pendingEntry || !treeIds.has(pendingEntry.pot_id)) throw new Error("Pending entry not found");
   if (!postedEntry || !treeIds.has(postedEntry.pot_id)) throw new Error("Posted entry not found");
+  if (pendingEntry.pot_id !== postedEntry.pot_id) {
+    throw new Error("Pending and posted entries must be in the same pot");
+  }
+  if (pendingEntry.direction !== postedEntry.direction) {
+    throw new Error("Pending and posted entries must have the same direction");
+  }
+  if (pendingEntry.transfer_pot_id || postedEntry.transfer_pot_id) {
+    throw new Error("Moves between jars cannot be matched as pending charges");
+  }
   const before = pendingStateRaw ? mapEntryState(pendingStateRaw) : null;
   if (!before || before.state !== "pending") {
     throw new Error("Source entry is not pending");
+  }
+  const postedState = postedStateRaw ? mapEntryState(postedStateRaw).state : "posted";
+  if (postedState !== "posted") {
+    throw new Error("Target entry must be posted");
   }
 
   const nowIso = new Date().toISOString();
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
 
-  await db.batch([
-    db
+  try {
+    const claimed = await db
       .prepare(
         `UPDATE entry_states
          SET state = 'matched', posted_entry_id = ?, matched_at = ?, updated_at = ?
-         WHERE entry_id = ? AND state = 'pending'`,
+         WHERE entry_id = ? AND state = 'pending'
+         RETURNING entry_id`,
       )
-      .bind(input.postedEntryId, nowIso, nowIso, input.pendingEntryId),
-    buildAuditStatement(db, {
-      rootPotId: resolved.pot.id,
-      actor: audit.actor,
-      source: audit.source,
-      action: "update",
-      entity: "entry_state",
-      entityId: input.pendingEntryId,
-      before,
-      after: { state: "matched", posted_entry_id: input.postedEntryId, matched_at: nowIso },
-    }),
-  ]);
+      .bind(input.postedEntryId, nowIso, nowIso, input.pendingEntryId)
+      .first<{ entry_id: string }>();
+    if (!claimed) throw new Error("Source entry is no longer pending");
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      throw new Error("That posted entry is already matched to another pending charge");
+    }
+    throw err;
+  }
+
+  await buildAuditStatement(db, {
+    rootPotId: resolved.pot.id,
+    actor: audit.actor,
+    source: audit.source,
+    action: "update",
+    entity: "entry_state",
+    entityId: input.pendingEntryId,
+    before,
+    after: { state: "matched", posted_entry_id: input.postedEntryId, matched_at: nowIso },
+  }).run();
 
   return { ok: true };
 }
@@ -1306,9 +1360,6 @@ export async function upsertDueItem(
 
   const db = await getDb();
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
-  const paidCents = input.paidCents ?? 0;
-  const computedStatus: DueItemStatus =
-    input.status ?? (paidCents >= input.dueCents ? "paid" : "open");
 
   if (input.id) {
     const existingRaw = await db
@@ -1318,6 +1369,10 @@ export async function upsertDueItem(
     if (!existingRaw) throw new Error("Due item not found");
     const before = mapDueItem(existingRaw);
     if (!tree.some((p) => p.id === before.pot_id)) throw new Error("Due item not found");
+
+    const paidCents = input.paidCents === undefined ? before.paid_cents : input.paidCents;
+    const computedStatus: DueItemStatus =
+      input.status ?? (input.dueCents > 0 && paidCents >= input.dueCents ? "paid" : "open");
 
     await db.batch([
       db
@@ -1367,6 +1422,9 @@ export async function upsertDueItem(
     return mapDueItem(updated);
   }
 
+  const paidCents = input.paidCents ?? 0;
+  const computedStatus: DueItemStatus =
+    input.status ?? (input.dueCents > 0 && paidCents >= input.dueCents ? "paid" : "open");
   const id = crypto.randomUUID();
   await db.batch([
     db

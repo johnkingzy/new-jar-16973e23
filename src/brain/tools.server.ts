@@ -51,19 +51,26 @@ async function loadSubtreeEntries(
   if (!ctx.subtreeIds.has(scopeId)) throw new Error("That jar isn't in scope.");
   const ids = [...ctx.subtreeIds];
   const db = await getDb();
-  const where: string[] = [`pot_id IN (${placeholders(ids.length)})`, `deleted_at IS NULL`];
+  const where: string[] = [
+    `e.pot_id IN (${placeholders(ids.length)})`,
+    `e.deleted_at IS NULL`,
+    `COALESCE(es.state, 'posted') NOT IN ('void', 'matched')`,
+  ];
   const params: unknown[] = [...ids];
   if (opts?.date_from) {
-    where.push(`entry_date >= ?`);
+    where.push(`e.entry_date >= ?`);
     params.push(opts.date_from);
   }
   if (opts?.date_to) {
-    where.push(`entry_date <= ?`);
+    where.push(`e.entry_date <= ?`);
     params.push(opts.date_to);
   }
   const res = await db
     .prepare(
-      `SELECT * FROM entries WHERE ${where.join(" AND ")} ORDER BY entry_date DESC, created_at DESC`,
+      `SELECT e.* FROM entries e
+       LEFT JOIN entry_states es ON es.entry_id = e.id
+       WHERE ${where.join(" AND ")}
+       ORDER BY e.entry_date DESC, e.created_at DESC`,
     )
     .bind(...params)
     .all<RawRow>();

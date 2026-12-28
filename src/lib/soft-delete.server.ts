@@ -1,6 +1,6 @@
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import { getDb } from "./cf-env.server";
-import { mapEntry, mapPerson, mapPot, mapRecurring, placeholders, type RawRow } from "@/db/mappers";
+import { mapDueItem, mapEntry, mapPerson, mapPot, mapRecurring, placeholders, type RawRow } from "@/db/mappers";
 import { formatCurrency } from "./jar-format";
 import type { DeletedItemSummary, PotRow } from "./pot-types";
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
@@ -62,7 +62,7 @@ export async function listDeletedItems(token: string): Promise<DeletedItemSummar
   const cutoff = retentionCutoffISO();
   const symbol = resolved.pot.currency_symbol;
 
-  const [deletedPotsRes, deletedEntriesRes, deletedPeopleRes, deletedRecurringRes] =
+  const [deletedPotsRes, deletedEntriesRes, deletedPeopleRes, deletedRecurringRes, deletedDueRes] =
     await Promise.all([
       db
         .prepare(
@@ -88,6 +88,13 @@ export async function listDeletedItems(token: string): Promise<DeletedItemSummar
       db
         .prepare(
           `SELECT * FROM recurring_entries
+           WHERE pot_id IN (${ph}) AND deleted_at IS NOT NULL AND deleted_at >= ?`,
+        )
+        .bind(...treeIds, cutoff)
+        .all<RawRow>(),
+      db
+        .prepare(
+          `SELECT * FROM due_items
            WHERE pot_id IN (${ph}) AND deleted_at IS NOT NULL AND deleted_at >= ?`,
         )
         .bind(...treeIds, cutoff)
@@ -168,6 +175,23 @@ export async function listDeletedItems(token: string): Promise<DeletedItemSummar
     });
   }
 
+  // 5. Due items
+  for (const raw of deletedDueRes.results ?? []) {
+    const item = mapDueItem(raw);
+    const group = item.delete_group ?? item.id;
+    if (byGroup.has(group)) continue;
+    const deletedAt = item.deleted_at ?? "";
+    byGroup.set(group, {
+      deleteGroup: group,
+      kind: "due_item",
+      label: item.label,
+      detail: `Due ${item.due_date} · ${formatCurrency(symbol, item.due_cents)}`,
+      deletedAt,
+      deletedBy: item.deleted_by ?? null,
+      expiresAt: expiresAtISO(deletedAt),
+    });
+  }
+
   return [...byGroup.values()].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }
 
@@ -191,7 +215,7 @@ export async function restoreDeleteGroup(
   const ph = placeholders(treeIds.length);
   const cutoff = retentionCutoffISO();
 
-  const [potsRes, entriesRes, peopleRes, recurringRes] = await Promise.all([
+  const [potsRes, entriesRes, peopleRes, recurringRes, dueRes] = await Promise.all([
     db
       .prepare(
         `SELECT * FROM pots WHERE id IN (${ph}) AND delete_group = ? AND deleted_at IS NOT NULL`,
@@ -216,14 +240,21 @@ export async function restoreDeleteGroup(
       )
       .bind(...treeIds, deleteGroup)
       .all<RawRow>(),
+    db
+      .prepare(
+        `SELECT * FROM due_items WHERE pot_id IN (${ph}) AND delete_group = ? AND deleted_at IS NOT NULL`,
+      )
+      .bind(...treeIds, deleteGroup)
+      .all<RawRow>(),
   ]);
 
   const pots = (potsRes.results ?? []).map(mapPot);
   const entries = (entriesRes.results ?? []).map(mapEntry);
   const people = (peopleRes.results ?? []).map(mapPerson);
   const recurring = (recurringRes.results ?? []).map(mapRecurring);
+  const dueItems = (dueRes.results ?? []).map(mapDueItem);
 
-  const total = pots.length + entries.length + people.length + recurring.length;
+  const total = pots.length + entries.length + people.length + recurring.length + dueItems.length;
   if (total === 0) throw new Error("Nothing to restore for this item");
 
   const allDeletedAts = [
@@ -231,6 +262,7 @@ export async function restoreDeleteGroup(
     ...entries.map((r) => r.deleted_at ?? ""),
     ...people.map((r) => r.deleted_at ?? ""),
     ...recurring.map((r) => r.deleted_at ?? ""),
+    ...dueItems.map((r) => r.deleted_at ?? ""),
   ].filter(Boolean);
 
   if (allDeletedAts.some((ts) => ts < cutoff)) {
@@ -263,6 +295,11 @@ export async function restoreDeleteGroup(
   for (const rule of recurring) {
     if (!potWillBeActive(rule.pot_id)) {
       throw new Error("Restore the jar this repeat belongs to first");
+    }
+  }
+  for (const item of dueItems) {
+    if (!potWillBeActive(item.pot_id)) {
+      throw new Error("Restore the jar this due item belongs to first");
     }
   }
 
@@ -326,6 +363,16 @@ export async function restoreDeleteGroup(
         .bind(...treeIds, deleteGroup),
     );
   }
+  if (dueItems.length > 0) {
+    stmts.push(
+      db
+        .prepare(
+          `UPDATE due_items SET deleted_at = NULL, deleted_by = NULL, delete_group = NULL
+           WHERE pot_id IN (${ph}) AND delete_group = ?`,
+        )
+        .bind(...treeIds, deleteGroup),
+    );
+  }
 
   stmts.push(
     buildAuditStatement(db, {
@@ -340,13 +387,16 @@ export async function restoreDeleteGroup(
             ? "person"
             : recurring.length > 0
               ? "recurring"
-              : "entry",
+              : dueItems.length > 0
+                ? "due_item"
+                : "entry",
       entityId: deleteGroup,
       after: {
         pots: pots.map((p) => p.id),
         entries: entries.map((e) => e.id),
         people: people.map((p) => p.id),
         recurring: recurring.map((r) => r.id),
+        due_items: dueItems.map((d) => d.id),
       },
     }),
   );
@@ -396,6 +446,9 @@ export async function purgeExpiredSoftDeletes(rootPotId: string): Promise<{ purg
       .bind(...treeIds, cutoff),
     db
       .prepare(`DELETE FROM people WHERE pot_id IN (${ph}) AND deleted_at IS NOT NULL AND deleted_at < ?`)
+      .bind(...treeIds, cutoff),
+    db
+      .prepare(`DELETE FROM due_items WHERE pot_id IN (${ph}) AND deleted_at IS NOT NULL AND deleted_at < ?`)
       .bind(...treeIds, cutoff),
     ...(expiredPotIds.length > 0
       ? [
