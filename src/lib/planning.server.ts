@@ -5,6 +5,7 @@ import {
   mapAllocation,
   mapEntry,
   mapFundingPeriod,
+  mapPotAdjustment,
   mapPotPlan,
   placeholders,
   type RawRow,
@@ -16,20 +17,24 @@ import type {
   FundingPeriodRow,
   FundingPeriodStatus,
   PlanningCadence,
+  PotAdjustmentRow,
   PotPlanRow,
 } from "@/db/types";
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
 import { todayISO } from "./jar-format";
 import {
   advancePeriodDate,
+  aggregateAdjustmentMoves,
   buildFillSuggestions,
   computeCarryOut,
   computePeriodSummary,
   computePlanStatus,
   computePotLeft,
   computeTargetAllocation,
+  suggestShortfallCuts,
   type PeriodSummary,
   type PotPlanStatus,
+  type ShortfallCutSuggestion,
 } from "./jar-planning";
 import { getJarSettings } from "./jar-settings.server";
 import { loadSubtree, resolveLink } from "./pot-scope.server";
@@ -59,6 +64,9 @@ export interface PlanningData {
   activePeriod: FundingPeriodRow | null;
   rows: PotPlanViewRow[];
   summary: PeriodSummary | null;
+  adjustments: PotAdjustmentRow[];
+  openBorrows: PotAdjustmentRow[];
+  shortfallSuggestions: ShortfallCutSuggestion[];
 }
 
 /**
@@ -117,6 +125,9 @@ export async function getPlanningData(
       activePeriod: null,
       rows: [],
       summary: null,
+      adjustments: [],
+      openBorrows: [],
+      shortfallSuggestions: [],
     };
   }
 
@@ -126,7 +137,7 @@ export async function getPlanningData(
   const potIds = tree.map((p) => p.id);
   const ph = placeholders(potIds.length);
 
-  const [plansRes, periodsRes, entriesRes] = await Promise.all([
+  const [plansRes, periodsRes, entriesRes, adjustmentsRes] = await Promise.all([
     db
       .prepare(`SELECT * FROM pot_plans WHERE pot_id IN (${ph})`)
       .bind(...potIds)
@@ -143,7 +154,18 @@ export async function getPlanningData(
       .prepare(`SELECT * FROM entries WHERE pot_id IN (${ph}) AND deleted_at IS NULL`)
       .bind(...potIds)
       .all<RawRow>(),
+    db
+      .prepare(
+        `SELECT * FROM pot_adjustments
+         WHERE root_pot_id = ?
+         ORDER BY created_at DESC`,
+      )
+      .bind(resolved.pot.id)
+      .all<RawRow>(),
   ]);
+
+  const allAdjustments = (adjustmentsRes.results ?? []).map(mapPotAdjustment);
+  const openBorrows = allAdjustments.filter((a) => a.kind === "borrow" && a.status === "open");
 
   const plansByPot = new Map<string, PotPlanRow>();
   for (const row of plansRes.results ?? []) {
@@ -185,6 +207,11 @@ export async function getPlanningData(
         movedIn: new Map<string, number>(),
       };
 
+  const periodAdjustments = activePeriod
+    ? allAdjustments.filter((a) => a.period_id === activePeriod.id)
+    : [];
+  const adjMoves = aggregateAdjustmentMoves(periodAdjustments);
+
   const targetPots = subJars.length > 0 ? subJars : tree;
   const rows: PotPlanViewRow[] = targetPots
     .map((pot) => {
@@ -195,8 +222,10 @@ export async function getPlanningData(
       const allocatedCents = alloc?.allocated_cents ?? 0;
       const spentPostedCents = activity.spentPosted.get(pot.id) ?? 0;
       const spentPendingCents = 0; // Populated in Phase 4
-      const movedOutCents = activity.movedOut.get(pot.id) ?? 0;
-      const movedInCents = activity.movedIn.get(pot.id) ?? 0;
+      const movedOutCents =
+        (activity.movedOut.get(pot.id) ?? 0) + (adjMoves.movedOut.get(pot.id) ?? 0);
+      const movedInCents =
+        (activity.movedIn.get(pot.id) ?? 0) + (adjMoves.movedIn.get(pot.id) ?? 0);
 
       const leftCents = computePotLeft({
         carriedInCents,
@@ -239,6 +268,19 @@ export async function getPlanningData(
       )
     : null;
 
+  const shortfallSuggestions =
+    summary && summary.shortfallCents > 0
+      ? suggestShortfallCuts(
+          rows.map((r) => ({
+            potId: r.potId,
+            potName: r.potName,
+            currentCents: r.allocatedCents > 0 ? r.allocatedCents : r.plannedCents,
+            fillPriority: r.plan?.fill_priority ?? 100,
+          })),
+          summary.shortfallCents,
+        )
+      : [];
+
   return {
     enabled: true,
     periodLabel: settings.period_label,
@@ -248,6 +290,9 @@ export async function getPlanningData(
     activePeriod,
     rows,
     summary,
+    adjustments: periodAdjustments,
+    openBorrows,
+    shortfallSuggestions,
   };
 }
 
@@ -664,4 +709,309 @@ export async function closeFundingPeriod(
 
   await db.batch(stmts);
   return { ok: true, nextPeriodId };
+}
+
+export async function recordCut(
+  token: string,
+  input: {
+    periodId: string;
+    potId: string;
+    newAllocatedCents: number;
+    reason?: string | null | undefined;
+    auditSource?: AuditSource | undefined;
+  },
+): Promise<{ ok: true; adjustmentId: string; cutCents: number }> {
+  const resolved = await resolveLink(token);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner" && resolved.link.role !== "editor") {
+    throw new Error("Not allowed to record shortfall cuts");
+  }
+  const settings = await getJarSettings(resolved.pot.id);
+  if (!settings.planning_enabled) throw new Error("Planning is off for this jar");
+
+  const db = await getDb();
+  const periodRaw = await db
+    .prepare(
+      `SELECT * FROM funding_periods
+       WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+    )
+    .bind(input.periodId, resolved.pot.id)
+    .first<RawRow>();
+  if (!periodRaw) throw new Error("Funding period not found");
+  const period = mapFundingPeriod(periodRaw);
+  if (period.status === "closed") throw new Error("This period is already closed");
+
+  const tree = await loadSubtree(resolved.pot.id);
+  if (!tree.some((p) => p.id === input.potId)) {
+    throw new Error("That jar isn't part of this link");
+  }
+
+  const [allocRaw, planRaw] = await Promise.all([
+    db
+      .prepare(`SELECT * FROM allocations WHERE period_id = ? AND pot_id = ? LIMIT 1`)
+      .bind(period.id, input.potId)
+      .first<RawRow>(),
+    db.prepare(`SELECT * FROM pot_plans WHERE pot_id = ? LIMIT 1`).bind(input.potId).first<RawRow>(),
+  ]);
+
+  const alloc = allocRaw ? mapAllocation(allocRaw) : null;
+  const plan = planRaw ? mapPotPlan(planRaw) : null;
+  const originalCents =
+    alloc && alloc.allocated_cents > 0
+      ? alloc.allocated_cents
+      : (alloc?.planned_cents ?? plan?.planned_cents ?? 0);
+
+  if (input.newAllocatedCents < 0 || input.newAllocatedCents >= originalCents) {
+    throw new Error("New amount must be less than the current planned or allocated amount");
+  }
+  const cutCents = originalCents - input.newAllocatedCents;
+  const adjustmentId = crypto.randomUUID();
+  const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO allocations (id, period_id, pot_id, planned_cents, allocated_cents, carried_in_cents, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(period_id, pot_id) DO UPDATE SET
+           allocated_cents = excluded.allocated_cents,
+           reason = excluded.reason`,
+      )
+      .bind(
+        alloc?.id ?? crypto.randomUUID(),
+        period.id,
+        input.potId,
+        alloc?.planned_cents ?? plan?.planned_cents ?? originalCents,
+        input.newAllocatedCents,
+        alloc?.carried_in_cents ?? 0,
+        input.reason ?? "Shortfall cut",
+      ),
+    db
+      .prepare(
+        `INSERT INTO pot_adjustments (
+           id, root_pot_id, period_id, pot_id, kind, amount_cents, original_cents, status, reason
+         )
+         VALUES (?, ?, ?, ?, 'cut', ?, ?, 'closed', ?)`,
+      )
+      .bind(
+        adjustmentId,
+        resolved.pot.id,
+        period.id,
+        input.potId,
+        cutCents,
+        originalCents,
+        input.reason ?? null,
+      ),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "create",
+      entity: "pot_adjustment",
+      entityId: adjustmentId,
+      before: { pot_id: input.potId, allocated_cents: originalCents },
+      after: {
+        kind: "cut",
+        pot_id: input.potId,
+        allocated_cents: input.newAllocatedCents,
+        cut_cents: cutCents,
+        reason: input.reason ?? null,
+      },
+    }),
+  ]);
+
+  return { ok: true, adjustmentId, cutCents };
+}
+
+export async function recordBorrow(
+  token: string,
+  input: {
+    periodId?: string | null | undefined;
+    fromPotId: string;
+    toPotId: string;
+    amountCents: number;
+    restoreBy?: string | null | undefined;
+    reason?: string | null | undefined;
+    auditSource?: AuditSource | undefined;
+  },
+): Promise<{ ok: true; adjustmentId: string }> {
+  const resolved = await resolveLink(token);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner" && resolved.link.role !== "editor") {
+    throw new Error("Not allowed to record borrows");
+  }
+  const settings = await getJarSettings(resolved.pot.id);
+  if (!settings.planning_enabled) throw new Error("Planning is off for this jar");
+  if (input.fromPotId === input.toPotId) {
+    throw new Error("Pick two different pots for a borrow");
+  }
+  if (input.amountCents <= 0) throw new Error("Amount must be greater than zero");
+
+  const tree = await loadSubtree(resolved.pot.id);
+  const treeIds = new Set(tree.map((p) => p.id));
+  if (!treeIds.has(input.fromPotId) || !treeIds.has(input.toPotId)) {
+    throw new Error("Both pots must belong to this jar");
+  }
+
+  const db = await getDb();
+  if (input.periodId) {
+    const periodRaw = await db
+      .prepare(
+        `SELECT status FROM funding_periods
+         WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
+         LIMIT 1`,
+      )
+      .bind(input.periodId, resolved.pot.id)
+      .first<{ status: string }>();
+    if (!periodRaw) throw new Error("Funding period not found");
+    if (periodRaw.status === "closed") throw new Error("This period is already closed");
+  }
+
+  const adjustmentId = crypto.randomUUID();
+  const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO pot_adjustments (
+           id, root_pot_id, period_id, pot_id, kind, from_pot_id, to_pot_id,
+           amount_cents, restore_by, status, reason
+         )
+         VALUES (?, ?, ?, ?, 'borrow', ?, ?, ?, ?, 'open', ?)`,
+      )
+      .bind(
+        adjustmentId,
+        resolved.pot.id,
+        input.periodId ?? null,
+        input.toPotId,
+        input.fromPotId,
+        input.toPotId,
+        input.amountCents,
+        input.restoreBy ?? null,
+        input.reason ?? null,
+      ),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "create",
+      entity: "pot_adjustment",
+      entityId: adjustmentId,
+      after: {
+        kind: "borrow",
+        from_pot_id: input.fromPotId,
+        to_pot_id: input.toPotId,
+        amount_cents: input.amountCents,
+        restore_by: input.restoreBy ?? null,
+        reason: input.reason ?? null,
+      },
+    }),
+  ]);
+
+  return { ok: true, adjustmentId };
+}
+
+export async function recordRestore(
+  token: string,
+  input: {
+    borrowAdjustmentId: string;
+    fromPotId?: string | undefined;
+    periodId?: string | null | undefined;
+    reason?: string | null | undefined;
+    auditSource?: AuditSource | undefined;
+  },
+): Promise<{ ok: true; adjustmentId: string }> {
+  const resolved = await resolveLink(token);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner" && resolved.link.role !== "editor") {
+    throw new Error("Not allowed to restore borrows");
+  }
+  const settings = await getJarSettings(resolved.pot.id);
+  if (!settings.planning_enabled) throw new Error("Planning is off for this jar");
+
+  const db = await getDb();
+  const borrowRaw = await db
+    .prepare(
+      `SELECT * FROM pot_adjustments
+       WHERE id = ? AND root_pot_id = ? AND kind = 'borrow' AND status = 'open'
+       LIMIT 1`,
+    )
+    .bind(input.borrowAdjustmentId, resolved.pot.id)
+    .first<RawRow>();
+  if (!borrowRaw) throw new Error("Open borrow not found");
+  const borrow = mapPotAdjustment(borrowRaw);
+  if (!borrow.from_pot_id) throw new Error("Original lending pot is missing");
+
+  const restoringFromPotId = input.fromPotId ?? borrow.to_pot_id;
+  if (!restoringFromPotId) throw new Error("Pick a pot to restore from");
+  if (restoringFromPotId === borrow.from_pot_id) {
+    throw new Error("Pick a different pot to restore from");
+  }
+
+  const tree = await loadSubtree(resolved.pot.id);
+  const treeIds = new Set(tree.map((p) => p.id));
+  if (!treeIds.has(restoringFromPotId) || !treeIds.has(borrow.from_pot_id)) {
+    throw new Error("Both pots must belong to this jar");
+  }
+
+  const targetPeriodId = input.periodId === undefined ? borrow.period_id : input.periodId;
+  if (targetPeriodId) {
+    const periodRaw = await db
+      .prepare(
+        `SELECT status FROM funding_periods
+         WHERE id = ? AND root_pot_id = ? AND deleted_at IS NULL
+         LIMIT 1`,
+      )
+      .bind(targetPeriodId, resolved.pot.id)
+      .first<{ status: string }>();
+    if (!periodRaw) throw new Error("Funding period not found");
+    if (periodRaw.status === "closed") throw new Error("This period is already closed");
+  }
+
+  const restoreId = crypto.randomUUID();
+  const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
+
+  await db.batch([
+    db
+      .prepare(`UPDATE pot_adjustments SET status = 'restored' WHERE id = ? AND status = 'open'`)
+      .bind(borrow.id),
+    db
+      .prepare(
+        `INSERT INTO pot_adjustments (
+           id, root_pot_id, period_id, pot_id, kind, from_pot_id, to_pot_id,
+           amount_cents, restored_adjustment_id, status, reason
+         )
+         VALUES (?, ?, ?, ?, 'restore', ?, ?, ?, ?, 'closed', ?)`,
+      )
+      .bind(
+        restoreId,
+        resolved.pot.id,
+        targetPeriodId ?? null,
+        borrow.from_pot_id,
+        restoringFromPotId,
+        borrow.from_pot_id,
+        borrow.amount_cents,
+        borrow.id,
+        input.reason ?? null,
+      ),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "create",
+      entity: "pot_adjustment",
+      entityId: restoreId,
+      before: { borrow_id: borrow.id, status: "open" },
+      after: {
+        kind: "restore",
+        borrow_id: borrow.id,
+        from_pot_id: restoringFromPotId,
+        to_pot_id: borrow.from_pot_id,
+        amount_cents: borrow.amount_cents,
+      },
+    }),
+  ]);
+
+  return { ok: true, adjustmentId: restoreId };
 }

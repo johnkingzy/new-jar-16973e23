@@ -12,6 +12,7 @@ import type {
   JarSettingsRow,
   Json,
   PersonRow,
+  PotAdjustmentRow,
   PotPlanRow,
   PotRow,
   RecurringEntryRow,
@@ -187,6 +188,26 @@ export function mapAllocation(row: RawRow): AllocationRow {
     planned_cents: Number(row["planned_cents"]),
     allocated_cents: Number(row["allocated_cents"]),
     carried_in_cents: Number(row["carried_in_cents"]),
+    reason: (row["reason"] as string | null) ?? null,
+    transfer_group: (row["transfer_group"] as string | null) ?? null,
+    created_at: String(row["created_at"]),
+  };
+}
+
+export function mapPotAdjustment(row: RawRow): PotAdjustmentRow {
+  return {
+    id: String(row["id"]),
+    root_pot_id: String(row["root_pot_id"]),
+    period_id: (row["period_id"] as string | null) ?? null,
+    pot_id: String(row["pot_id"]),
+    kind: row["kind"] as PotAdjustmentRow["kind"],
+    from_pot_id: (row["from_pot_id"] as string | null) ?? null,
+    to_pot_id: (row["to_pot_id"] as string | null) ?? null,
+    amount_cents: Number(row["amount_cents"]),
+    original_cents: row["original_cents"] == null ? null : Number(row["original_cents"]),
+    restore_by: (row["restore_by"] as string | null) ?? null,
+    restored_adjustment_id: (row["restored_adjustment_id"] as string | null) ?? null,
+    status: row["status"] as PotAdjustmentRow["status"],
     reason: (row["reason"] as string | null) ?? null,
     transfer_group: (row["transfer_group"] as string | null) ?? null,
     created_at: String(row["created_at"]),

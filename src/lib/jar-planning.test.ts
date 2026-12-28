@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   advancePeriodDate,
+  aggregateAdjustmentMoves,
   buildFillSuggestions,
   computeCarryOut,
   computePeriodSummary,
   computePlanStatus,
   computePotLeft,
   computeTargetAllocation,
+  suggestShortfallCuts,
 } from "./jar-planning";
 
 describe("jar-planning pure rules", () => {
@@ -81,5 +83,35 @@ describe("jar-planning pure rules", () => {
     expect(advancePeriodDate("2027-01-31", "monthly")).toBe("2027-02-28");
     expect(advancePeriodDate("2026-12-25", "irregular")).toBeNull();
     expect(advancePeriodDate("2026-12-25", "custom")).toBeNull();
+  });
+
+  it("suggests shortfall cuts starting from lowest fill priority (worked example 25 Dec $238.66)", () => {
+    const suggestions = suggestShortfallCuts(
+      [
+        { potId: "rent", potName: "Rent", currentCents: 120_000, fillPriority: 10 },
+        { potId: "cc", potName: "Credit-card repayment", currentCents: 180_000, fillPriority: 90 },
+      ],
+      23_866,
+    );
+    expect(suggestions).toEqual([
+      {
+        potId: "cc",
+        potName: "Credit-card repayment",
+        currentCents: 180_000,
+        suggestedCutCents: 23_866,
+        afterCutCents: 156_134,
+      },
+    ]);
+  });
+
+  it("aggregates sibling borrows and third-pot restores into movedIn/movedOut", () => {
+    const moves = aggregateAdjustmentMoves([
+      { kind: "borrow", from_pot_id: "rent", to_pot_id: "bills", amount_cents: 30_000 },
+      { kind: "restore", from_pot_id: "savings", to_pot_id: "rent", amount_cents: 30_000 },
+    ]);
+    expect(moves.movedOut.get("rent")).toBe(30_000);
+    expect(moves.movedIn.get("rent")).toBe(30_000);
+    expect(moves.movedIn.get("bills")).toBe(30_000);
+    expect(moves.movedOut.get("savings")).toBe(30_000);
   });
 });

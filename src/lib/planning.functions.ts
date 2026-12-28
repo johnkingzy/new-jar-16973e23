@@ -6,6 +6,9 @@ import {
   createFundingPeriod as createFundingPeriodServer,
   fillPeriodFromPlans as fillPeriodFromPlansServer,
   getPlanningData as getPlanningDataServer,
+  recordBorrow as recordBorrowServer,
+  recordCut as recordCutServer,
+  recordRestore as recordRestoreServer,
   upsertPotPlan as upsertPotPlanServer,
 } from "./planning.server";
 
@@ -115,3 +118,47 @@ export const closeFundingPeriod = createServerFn({ method: "POST" })
       nextPeriodDate: data.nextPeriodDate,
     }),
   );
+
+export const recordCut = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        periodId: z.string().uuid(),
+        potId: z.string().uuid(),
+        newAllocatedCents: z.number().int().min(0),
+        reason: z.string().max(200).nullable().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => recordCutServer(data.token, data));
+
+export const recordBorrow = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        periodId: z.string().uuid().nullable().optional(),
+        fromPotId: z.string().uuid(),
+        toPotId: z.string().uuid(),
+        amountCents: z.number().int().positive(),
+        restoreBy: isoDate.nullable().optional(),
+        reason: z.string().max(200).nullable().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => recordBorrowServer(data.token, data));
+
+export const recordRestore = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        borrowAdjustmentId: z.string().uuid(),
+        fromPotId: z.string().uuid().optional(),
+        periodId: z.string().uuid().nullable().optional(),
+        reason: z.string().max(200).nullable().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => recordRestoreServer(data.token, data));
