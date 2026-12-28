@@ -9,6 +9,7 @@ import type {
   BrainProposalResolutionRow,
   BrainSourceRow,
   BrainThreadRow,
+  ChangeRequestRow,
   DueItemRow,
   EntryRow,
   EntryStateRow,
@@ -262,5 +263,24 @@ export function mapApiToken(row: RawRow): ApiTokenRow {
     revoked_at: (row["revoked_at"] as string | null) ?? null,
     last_used_at: (row["last_used_at"] as string | null) ?? null,
     created_at: String(row["created_at"]),
+  };
+}
+
+export function mapChangeRequest(row: RawRow): ChangeRequestRow {
+  return {
+    id: String(row["id"]),
+    root_pot_id: String(row["root_pot_id"]),
+    actor: String(row["actor"]),
+    source: row["source"] as ChangeRequestRow["source"],
+    tool: String(row["tool"]),
+    kind: String(row["kind"]),
+    payload: parseJson<Json>(row["payload"], {}),
+    before_json: row["before_json"] == null ? null : parseJson<Json>(row["before_json"], null),
+    after_json: row["after_json"] == null ? null : parseJson<Json>(row["after_json"], null),
+    status: row["status"] as ChangeRequestRow["status"],
+    idempotency_key: (row["idempotency_key"] as string | null) ?? null,
+    created_at: String(row["created_at"]),
+    decided_at: (row["decided_at"] as string | null) ?? null,
+    decided_by: (row["decided_by"] as string | null) ?? null,
   };
 }
