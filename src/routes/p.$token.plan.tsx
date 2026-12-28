@@ -193,18 +193,22 @@ function PlanPage() {
       amountMajor: number;
       restoreBy?: dayjs.Dayjs | null;
       reason?: string;
-    }) =>
-      recordBorrowFn({
+    }) => {
+      if (!activePeriod || activePeriod.status === "closed") {
+        throw new Error("Select an open funding period to record a borrow");
+      }
+      return recordBorrowFn({
         data: {
           token,
-          periodId: activePeriod?.id ?? null,
+          periodId: activePeriod.id,
           fromPotId: values.fromPotId,
           toPotId: values.toPotId,
           amountCents: toMinorUnits(values.amountMajor),
           restoreBy: values.restoreBy ? values.restoreBy.format("YYYY-MM-DD") : null,
           reason: values.reason?.trim() || null,
         },
-      }),
+      });
+    },
     onSuccess: () => {
       setBorrowModalOpen(false);
       borrowForm.resetFields();
@@ -215,16 +219,22 @@ function PlanPage() {
   });
 
   const restoreMutation = useMutation({
-    mutationFn: (values: { borrowAdjustmentId: string; fromPotId?: string; reason?: string }) =>
-      recordRestoreFn({
+    mutationFn: (values: { borrowAdjustmentId: string; fromPotId?: string; reason?: string }) => {
+      const targetPeriod =
+        (activePeriod && activePeriod.status !== "closed" ? activePeriod : null) ??
+        planData?.periods.find((p) => p.status !== "closed") ??
+        null;
+      if (!targetPeriod) throw new Error("Open a funding period before restoring a borrow");
+      return recordRestoreFn({
         data: {
           token,
           borrowAdjustmentId: values.borrowAdjustmentId,
+          periodId: targetPeriod.id,
           fromPotId: values.fromPotId,
-          periodId: activePeriod?.id ?? null,
           reason: values.reason?.trim() || null,
         },
-      }),
+      });
+    },
     onSuccess: () => {
       setRestoringBorrow(null);
       restoreForm.resetFields();
@@ -370,11 +380,11 @@ function PlanPage() {
         </div>
       )}
 
-      {summary && summary.shortfallCents > 0 && activePeriod && (
+      {planData && planData.uncoveredShortfallCents > 0 && activePeriod && (
         <Alert
           type="warning"
           showIcon
-          message={`Shortfall of ${formatCurrency(symbol, summary.shortfallCents)}`}
+          message={`Shortfall of ${formatCurrency(symbol, planData.uncoveredShortfallCents)}`}
           description={
             <div className="space-y-2">
               {planData && planData.shortfallSuggestions.length > 0 && (
@@ -439,6 +449,7 @@ function PlanPage() {
                   <Button
                     size="small"
                     icon={<RotateCcw size={13} />}
+                    disabled={!planData.periods.some((p) => p.status !== "closed")}
                     onClick={() => {
                       setRestoringBorrow(borrow);
                       restoreForm.setFieldsValue({

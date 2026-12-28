@@ -138,7 +138,7 @@ export const recordBorrow = createServerFn({ method: "POST" })
     z
       .object({
         token: z.string().min(1),
-        periodId: z.string().uuid().nullable().optional(),
+        periodId: z.string().uuid(),
         fromPotId: z.string().uuid(),
         toPotId: z.string().uuid(),
         amountCents: z.number().int().positive(),
@@ -155,8 +155,8 @@ export const recordRestore = createServerFn({ method: "POST" })
       .object({
         token: z.string().min(1),
         borrowAdjustmentId: z.string().uuid(),
+        periodId: z.string().uuid(),
         fromPotId: z.string().uuid().optional(),
-        periodId: z.string().uuid().nullable().optional(),
         reason: z.string().max(200).nullable().optional(),
       })
       .parse(data),
