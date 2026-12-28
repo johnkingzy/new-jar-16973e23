@@ -39,6 +39,7 @@ const createPotSchema = z.object({
   currencySymbol: z.string().min(1).max(5),
   timezone: z.string().min(1).max(64).optional(),
   personRequired: z.boolean().optional(),
+  presetId: z.string().min(1).max(60).optional(),
 });
 
 export const createPot = createServerFn({ method: "POST" })
