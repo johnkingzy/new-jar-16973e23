@@ -64,7 +64,7 @@ function PlanPage() {
   const planningQuery = useQuery({
     queryKey: ["pot-planning", token, selectedPeriodId ?? "latest"],
     queryFn: () => getPlanningFn({ data: { token, periodId: selectedPeriodId } }),
-    enabled: Boolean(data),
+    enabled: Boolean(data && data.settings.planning_enabled),
   });
 
   const invalidatePlan = () => {
@@ -140,11 +140,14 @@ function PlanPage() {
   });
 
   const closeMutation = useMutation({
-    mutationFn: (periodId: string) => closePeriodFn({ data: { token, periodId, openNext: true } }),
+    mutationFn: (input: { periodId: string; openNext: boolean }) =>
+      closePeriodFn({ data: { token, periodId: input.periodId, openNext: input.openNext } }),
     onSuccess: (res) => {
       if (res.nextPeriodId) setSelectedPeriodId(res.nextPeriodId);
       invalidatePlan();
-      notify.ok("Period closed and leftovers carried forward");
+      notify.ok(
+        res.nextPeriodId ? "Period closed and leftovers carried forward" : "Period closed",
+      );
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -235,12 +238,16 @@ function PlanPage() {
           </div>
           <div>
             <div className="text-xs text-muted-foreground">
-              {summary.shortfallCents > 0 ? "Shortfall" : "Leftover"}
+              {summary.shortfallCents > 0
+                ? "Shortfall"
+                : summary.leftoverCents < 0
+                  ? "Over-allocated"
+                  : "Leftover"}
             </div>
             <div className="text-base font-bold number-tabular">
               {summary.shortfallCents > 0
                 ? `−${formatCurrency(symbol, summary.shortfallCents)}`
-                : formatCurrency(symbol, summary.leftoverCents)}
+                : `${summary.leftoverCents < 0 ? "−" : ""}${formatCurrency(symbol, summary.leftoverCents)}`}
             </div>
           </div>
         </div>
@@ -260,9 +267,17 @@ function PlanPage() {
             <Button
               icon={<CheckCircle2 size={15} />}
               loading={closeMutation.isPending}
-              onClick={() => closeMutation.mutate(activePeriod.id)}
+              onClick={() =>
+                closeMutation.mutate({
+                  periodId: activePeriod.id,
+                  openNext:
+                    activePeriod.cadence !== "custom" && activePeriod.cadence !== "irregular",
+                })
+              }
             >
-              Close & carry forward
+              {activePeriod.cadence === "custom" || activePeriod.cadence === "irregular"
+                ? "Close period"
+                : "Close & carry forward"}
             </Button>
           )}
         </div>
@@ -302,7 +317,10 @@ function PlanPage() {
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground number-tabular">
                   <span>Plan {formatCurrency(symbol, row.plannedCents)}</span>
-                  <span>Carried {formatCurrency(symbol, row.carriedInCents)}</span>
+                  <span>
+                    Carried {row.carriedInCents < 0 ? "−" : ""}
+                    {formatCurrency(symbol, row.carriedInCents)}
+                  </span>
                   <span>Allocated {formatCurrency(symbol, row.allocatedCents)}</span>
                   <span>Spent {formatCurrency(symbol, row.spentPostedCents)}</span>
                 </div>
