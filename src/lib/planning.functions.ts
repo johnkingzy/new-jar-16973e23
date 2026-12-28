@@ -4,11 +4,15 @@ import {
   allocateFundingPeriod as allocateFundingPeriodServer,
   closeFundingPeriod as closeFundingPeriodServer,
   createFundingPeriod as createFundingPeriodServer,
+  deleteDueItem as deleteDueItemServer,
   fillPeriodFromPlans as fillPeriodFromPlansServer,
   getPlanningData as getPlanningDataServer,
+  matchPendingToPosted as matchPendingToPostedServer,
   recordBorrow as recordBorrowServer,
   recordCut as recordCutServer,
   recordRestore as recordRestoreServer,
+  setEntryState as setEntryStateServer,
+  upsertDueItem as upsertDueItemServer,
   upsertPotPlan as upsertPotPlanServer,
 } from "./planning.server";
 
@@ -162,3 +166,61 @@ export const recordRestore = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => recordRestoreServer(data.token, data));
+
+export const setEntryState = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        entryId: z.string().uuid(),
+        state: z.enum(["pending", "posted", "void"]),
+        accountRef: z.string().max(80).nullable().optional(),
+        externalId: z.string().max(120).nullable().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => setEntryStateServer(data.token, data));
+
+export const matchPendingToPosted = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        pendingEntryId: z.string().uuid(),
+        postedEntryId: z.string().uuid(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => matchPendingToPostedServer(data.token, data));
+
+export const upsertDueItem = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        id: z.string().uuid().optional(),
+        potId: z.string().uuid(),
+        kind: z.enum(["statement", "bill", "invoice", "other"]).optional(),
+        label: z.string().min(1).max(120),
+        accountRef: z.string().max(80).nullable().optional(),
+        closeDate: isoDate.nullable().optional(),
+        dueDate: isoDate,
+        dueCents: z.number().int().min(0),
+        minimumCents: z.number().int().min(0).nullable().optional(),
+        paidCents: z.number().int().min(0).optional(),
+        status: z.enum(["open", "paid", "overdue"]).optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => upsertDueItemServer(data.token, data));
+
+export const deleteDueItem = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        dueItemId: z.string().uuid(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => deleteDueItemServer(data.token, data.dueItemId));

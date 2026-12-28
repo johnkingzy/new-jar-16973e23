@@ -4,10 +4,13 @@ import {
   aggregateAdjustmentMoves,
   buildFillSuggestions,
   computeCarryOut,
+  computeDueItemGap,
   computePeriodSummary,
   computePlanStatus,
   computePotLeft,
+  computeSpendingRoom,
   computeTargetAllocation,
+  findMatchingPendingEntry,
   suggestShortfallCuts,
 } from "./jar-planning";
 
@@ -113,5 +116,47 @@ describe("jar-planning pure rules", () => {
     expect(moves.movedIn.get("rent")).toBe(30_000);
     expect(moves.movedIn.get("bills")).toBe(30_000);
     expect(moves.movedOut.get("savings")).toBe(30_000);
+  });
+
+  it("computes spending room before and after pending, and due item gaps", () => {
+    const room = computeSpendingRoom({
+      plannedSetAsideCents: 156_134,
+      postedSpendSinceCloseCents: 78_753,
+      pendingSpendCents: 12_000,
+    });
+    expect(room.beforePendingCents).toBe(77_381);
+    expect(room.afterPendingCents).toBe(65_381);
+
+    const gap = computeDueItemGap(334_812, 100_000, 156_134);
+    expect(gap.remainingDueCents).toBe(234_812);
+    expect(gap.gapCents).toBe(78_678);
+  });
+
+  it("matches a posted transaction to the best pending candidate within account/amount/date window", () => {
+    const matched = findMatchingPendingEntry(
+      {
+        amountCents: 4_500,
+        entryDate: "2027-01-05",
+        accountRef: "visa-1234",
+        note: "Grocery Mart #42",
+      },
+      [
+        {
+          entryId: "p-wrong-acct",
+          amountCents: 4_500,
+          entryDate: "2027-01-04",
+          accountRef: "mc-9999",
+          note: "Grocery Mart",
+        },
+        {
+          entryId: "p-match",
+          amountCents: 4_500,
+          entryDate: "2027-01-03",
+          accountRef: "visa-1234",
+          note: "Grocery Mart",
+        },
+      ],
+    );
+    expect(matched?.entryId).toBe("p-match");
   });
 });
