@@ -2,9 +2,9 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Button, DatePicker, Form, Input, InputNumber, Modal, Select, Tag } from "antd";
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Tag } from "antd";
 import dayjs from "dayjs";
-import { CheckCircle2, Plus, Sparkles } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, Plus, RotateCcw, Scissors, Sparkles } from "lucide-react";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { useNotify } from "@/hooks/use-notify";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
@@ -15,9 +15,12 @@ import {
   createFundingPeriod,
   fillPeriodFromPlans,
   getPlanningData,
+  recordBorrow,
+  recordCut,
+  recordRestore,
   upsertPotPlan,
 } from "@/lib/planning.functions";
-import type { CarryRule, PlanningCadence } from "@/db/types";
+import type { CarryRule, PlanningCadence, PotAdjustmentRow } from "@/db/types";
 import type { PotPlanViewRow } from "@/lib/planning.server";
 
 export const Route = createFileRoute("/p/$token/plan")({
@@ -46,14 +49,23 @@ function PlanPage() {
   const [selectedPeriodId, setSelectedPeriodId] = useState<string | undefined>(undefined);
   const [newPeriodOpen, setNewPeriodOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<PotPlanViewRow | null>(null);
+  const [cutModalOpen, setCutModalOpen] = useState(false);
+  const [borrowModalOpen, setBorrowModalOpen] = useState(false);
+  const [restoringBorrow, setRestoringBorrow] = useState<PotAdjustmentRow | null>(null);
   const [periodForm] = Form.useForm();
   const [planForm] = Form.useForm();
+  const [cutForm] = Form.useForm();
+  const [borrowForm] = Form.useForm();
+  const [restoreForm] = Form.useForm();
 
   const getPlanningFn = useServerFn(getPlanningData);
   const createPeriodFn = useServerFn(createFundingPeriod);
   const upsertPlanFn = useServerFn(upsertPotPlan);
   const fillFromPlansFn = useServerFn(fillPeriodFromPlans);
   const closePeriodFn = useServerFn(closeFundingPeriod);
+  const recordCutFn = useServerFn(recordCut);
+  const recordBorrowFn = useServerFn(recordBorrow);
+  const recordRestoreFn = useServerFn(recordRestore);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,
@@ -148,6 +160,76 @@ function PlanPage() {
       notify.ok(
         res.nextPeriodId ? "Period closed and leftovers carried forward" : "Period closed",
       );
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const cutMutation = useMutation({
+    mutationFn: (values: { potId: string; newAllocatedMajor: number; reason?: string }) => {
+      if (!activePeriod) throw new Error("No active period");
+      return recordCutFn({
+        data: {
+          token,
+          periodId: activePeriod.id,
+          potId: values.potId,
+          newAllocatedCents: toMinorUnits(values.newAllocatedMajor),
+          reason: values.reason?.trim() || null,
+        },
+      });
+    },
+    onSuccess: () => {
+      setCutModalOpen(false);
+      cutForm.resetFields();
+      invalidatePlan();
+      notify.ok("Shortfall cut recorded");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const borrowMutation = useMutation({
+    mutationFn: (values: {
+      fromPotId: string;
+      toPotId: string;
+      amountMajor: number;
+      restoreBy?: dayjs.Dayjs | null;
+      reason?: string;
+    }) =>
+      recordBorrowFn({
+        data: {
+          token,
+          periodId: activePeriod?.id ?? null,
+          fromPotId: values.fromPotId,
+          toPotId: values.toPotId,
+          amountCents: toMinorUnits(values.amountMajor),
+          restoreBy: values.restoreBy ? values.restoreBy.format("YYYY-MM-DD") : null,
+          reason: values.reason?.trim() || null,
+        },
+      }),
+    onSuccess: () => {
+      setBorrowModalOpen(false);
+      borrowForm.resetFields();
+      invalidatePlan();
+      notify.ok("Borrow recorded");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (values: { borrowAdjustmentId: string; fromPotId?: string; reason?: string }) =>
+      recordRestoreFn({
+        data: {
+          token,
+          borrowAdjustmentId: values.borrowAdjustmentId,
+          fromPotId: values.fromPotId,
+          periodId: activePeriod?.id ?? null,
+          reason: values.reason?.trim() || null,
+        },
+      }),
+    onSuccess: () => {
+      setRestoringBorrow(null);
+      restoreForm.resetFields();
+      invalidatePlan();
+      notify.ok("Borrow restored");
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -263,6 +345,11 @@ function PlanPage() {
           >
             Fill from plans
           </Button>
+          {(planData?.rows.length ?? 0) >= 2 && (
+            <Button icon={<ArrowLeftRight size={15} />} onClick={() => setBorrowModalOpen(true)}>
+              Borrow between pots
+            </Button>
+          )}
           {isOwner && (
             <Button
               icon={<CheckCircle2 size={15} />}
@@ -280,6 +367,92 @@ function PlanPage() {
                 : "Close & carry forward"}
             </Button>
           )}
+        </div>
+      )}
+
+      {summary && summary.shortfallCents > 0 && activePeriod && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Shortfall of ${formatCurrency(symbol, summary.shortfallCents)}`}
+          description={
+            <div className="space-y-2">
+              {planData && planData.shortfallSuggestions.length > 0 && (
+                <div className="text-xs">
+                  Suggestion (by fill priority — never applied automatically):{" "}
+                  {planData.shortfallSuggestions
+                    .map(
+                      (s) =>
+                        `cut ${s.potName} by ${formatCurrency(symbol, s.suggestedCutCents)} (to ${formatCurrency(symbol, s.afterCutCents)})`,
+                    )
+                    .join(", ")}
+                  .
+                </div>
+              )}
+              {canPlanWrite && activePeriod.status !== "closed" && (
+                <Button
+                  size="small"
+                  icon={<Scissors size={14} />}
+                  onClick={() => {
+                    const top = planData?.shortfallSuggestions[0];
+                    cutForm.setFieldsValue({
+                      potId: top?.potId ?? planData?.rows[0]?.potId,
+                      newAllocatedMajor: top ? top.afterCutCents / 100 : 0,
+                      reason: "Shortfall cut",
+                    });
+                    setCutModalOpen(true);
+                  }}
+                >
+                  Cover shortfall (Cut)
+                </Button>
+              )}
+            </div>
+          }
+        />
+      )}
+
+      {planData && planData.openBorrows.length > 0 && (
+        <div className="space-y-2 rounded-2xl p-4" style={{ background: "var(--color-secondary)" }}>
+          <div className="text-sm font-semibold">Open borrows</div>
+          {planData.openBorrows.map((borrow) => {
+            const fromName =
+              planData.rows.find((r) => r.potId === borrow.from_pot_id)?.potName ?? "Pot";
+            const toName =
+              planData.rows.find((r) => r.potId === borrow.to_pot_id)?.potName ?? "Pot";
+            return (
+              <div
+                key={borrow.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-sm"
+              >
+                <div>
+                  <span className="font-medium number-tabular">
+                    {formatCurrency(symbol, borrow.amount_cents)}
+                  </span>{" "}
+                  from <strong>{fromName}</strong> → <strong>{toName}</strong>
+                  {borrow.restore_by && (
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      Restore by {borrow.restore_by}
+                    </span>
+                  )}
+                </div>
+                {canPlanWrite && (
+                  <Button
+                    size="small"
+                    icon={<RotateCcw size={13} />}
+                    onClick={() => {
+                      setRestoringBorrow(borrow);
+                      restoreForm.setFieldsValue({
+                        fromPotId: borrow.to_pot_id ?? undefined,
+                        reason: "Restored borrow",
+                      });
+                    }}
+                  >
+                    Restore
+                  </Button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -431,6 +604,109 @@ function PlanPage() {
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={upsertPlanMutation.isPending}>
             Save plan
+          </Button>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={cutModalOpen}
+        onCancel={() => setCutModalOpen(false)}
+        title="Cover shortfall (Cut)"
+        footer={null}
+        centered
+        destroyOnHidden
+      >
+        <Form
+          form={cutForm}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={(values) => cutMutation.mutate(values)}
+        >
+          <Form.Item name="potId" label="Pot to cut" rules={[{ required: true }]}>
+            <Select
+              options={(planData?.rows ?? []).map((r) => ({ value: r.potId, label: r.potName }))}
+            />
+          </Form.Item>
+          <Form.Item name="newAllocatedMajor" label="New amount" rules={[{ required: true }]}>
+            <InputNumber min={0} precision={2} prefix={symbol} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="reason" label="Reason">
+            <Input maxLength={200} placeholder="e.g. Shortfall cut" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block loading={cutMutation.isPending}>
+            Record cut
+          </Button>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={borrowModalOpen}
+        onCancel={() => setBorrowModalOpen(false)}
+        title="Borrow between pots"
+        footer={null}
+        centered
+        destroyOnHidden
+      >
+        <Form
+          form={borrowForm}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={(values) => borrowMutation.mutate(values)}
+        >
+          <Form.Item name="fromPotId" label="Borrow from" rules={[{ required: true }]}>
+            <Select
+              options={(planData?.rows ?? []).map((r) => ({ value: r.potId, label: r.potName }))}
+            />
+          </Form.Item>
+          <Form.Item name="toPotId" label="Move to" rules={[{ required: true }]}>
+            <Select
+              options={(planData?.rows ?? []).map((r) => ({ value: r.potId, label: r.potName }))}
+            />
+          </Form.Item>
+          <Form.Item name="amountMajor" label="Amount" rules={[{ required: true }]}>
+            <InputNumber min={0.01} precision={2} prefix={symbol} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="restoreBy" label="Restore by (optional)">
+            <DatePicker format="YYYY-MM-DD" style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="reason" label="Reason (optional)">
+            <Input maxLength={200} placeholder="e.g. Covered bills before next pay" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block loading={borrowMutation.isPending}>
+            Record borrow
+          </Button>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={restoringBorrow !== null}
+        onCancel={() => setRestoringBorrow(null)}
+        title="Restore borrow"
+        footer={null}
+        centered
+        destroyOnHidden
+      >
+        <Form
+          form={restoreForm}
+          layout="vertical"
+          requiredMark={false}
+          onFinish={(values) => {
+            if (!restoringBorrow) return;
+            restoreMutation.mutate({ borrowAdjustmentId: restoringBorrow.id, ...values });
+          }}
+        >
+          <Form.Item name="fromPotId" label="Restore from pot" rules={[{ required: true }]}>
+            <Select
+              options={(planData?.rows ?? [])
+                .filter((r) => r.potId !== restoringBorrow?.from_pot_id)
+                .map((r) => ({ value: r.potId, label: r.potName }))}
+            />
+          </Form.Item>
+          <Form.Item name="reason" label="Reason (optional)">
+            <Input maxLength={200} placeholder="e.g. Restored from savings" />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block loading={restoreMutation.isPending}>
+            Confirm restore
           </Button>
         </Form>
       </Modal>
