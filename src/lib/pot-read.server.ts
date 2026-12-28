@@ -69,7 +69,7 @@ export async function getPotData(token: string, potId?: string | undefined) {
         .prepare(
           `SELECT id, pot_id, label, role, allowed_person_ids, revoked
            FROM share_links
-           WHERE pot_id = ? AND revoked = 0`,
+           WHERE pot_id = ? AND revoked = 0 AND COALESCE(label, '') <> '__mcp_internal__'`,
         )
         .bind(resolved.pot.id)
         .all<RawRow>(),

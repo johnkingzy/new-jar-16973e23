@@ -437,7 +437,7 @@ export async function upsertPotPlan(
   token: string,
   input: {
     potId: string;
-    plannedCents: number;
+    plannedCents?: number | undefined;
     carryRule?: CarryRule | undefined;
     carryCapCents?: number | null | undefined;
     fillPriority?: number | undefined;
@@ -463,6 +463,7 @@ export async function upsertPotPlan(
     .bind(input.potId)
     .first<RawRow>();
   const before = existingRaw ? mapPotPlan(existingRaw) : null;
+  const plannedCents = input.plannedCents ?? before?.planned_cents ?? 0;
 
   const carryRule = input.carryRule ?? before?.carry_rule ?? "add_on_top";
   const carryCapCents =
@@ -491,7 +492,7 @@ export async function upsertPotPlan(
       )
       .bind(
         input.potId,
-        input.plannedCents,
+        plannedCents,
         carryRule,
         carryCapCents,
         fillPriority,
@@ -508,7 +509,7 @@ export async function upsertPotPlan(
       before,
       after: {
         pot_id: input.potId,
-        planned_cents: input.plannedCents,
+        planned_cents: plannedCents,
         carry_rule: carryRule,
         carry_cap_cents: carryCapCents,
         fill_priority: fillPriority,
