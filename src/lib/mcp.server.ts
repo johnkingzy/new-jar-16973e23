@@ -1,6 +1,8 @@
 import crypto from "crypto";
+import { z } from "zod";
 import { getDb } from "./cf-env.server";
 import {
+  isUniqueViolation,
   mapAuditLog,
   mapBrainFact,
   mapChangeRequest,
@@ -331,7 +333,20 @@ export const MCP_TOOL_SPECS: readonly McpToolSpec[] = [
         idempotency_key: { type: "string" },
         period_id: { type: "string" },
         actual_cents: { type: "integer" },
-        lines: { type: "array" },
+        lines: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["pot_id", "planned_cents", "allocated_cents"],
+            properties: {
+              pot_id: { type: "string" },
+              planned_cents: { type: "integer" },
+              allocated_cents: { type: "integer" },
+              carried_in_cents: { type: "integer" },
+              reason: { type: "string" },
+            },
+          },
+        },
       },
     },
   },
@@ -468,9 +483,193 @@ export const MCP_TOOL_SPECS: readonly McpToolSpec[] = [
   },
 ];
 
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      out[key] = canonicalizeJson((value as Record<string, unknown>)[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
 export function hashIdempotencyPayload(tool: string, args: Record<string, unknown>): string {
-  const canonical = JSON.stringify({ tool, args });
+  const canonical = JSON.stringify(canonicalizeJson({ tool, args }));
   return crypto.createHash("sha256").update(canonical).digest("hex");
+}
+
+const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const positiveInt = z.number().int().positive();
+const nonNegInt = z.number().int().min(0);
+
+const MCP_ARG_SCHEMAS: Record<string, z.ZodTypeAny> = {
+  reconcile: z.object({
+    balances: z.array(z.object({ pot_id: z.string().uuid(), external_cents: z.number().int() })),
+  }),
+  create_pot: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    parent_pot_id: z.string().uuid().optional(),
+    name: z.string().min(1).max(100),
+    planned_cents: nonNegInt.optional(),
+  }),
+  update_pot: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    pot_id: z.string().uuid(),
+    name: z.string().min(1).max(100).optional(),
+    planned_cents: nonNegInt.optional(),
+    carry_rule: z.enum(["add_on_top", "carry_none", "refill_up_to"]).optional(),
+    fill_priority: z.number().int().min(0).max(10000).optional(),
+  }),
+  create_entry: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    pot_id: z.string().uuid().optional(),
+    direction: z.enum(["in", "out"]),
+    amount_cents: positiveInt,
+    entry_date: isoDateSchema,
+    person_id: z.string().uuid().nullable().optional(),
+    note: z.string().max(200).optional(),
+  }),
+  update_entry: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    entry_id: z.string().uuid(),
+    pot_id: z.string().uuid().optional(),
+    amount_cents: positiveInt.optional(),
+    entry_date: isoDateSchema.optional(),
+    note: z.string().max(200).optional(),
+  }),
+  move_between_jars: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    from_pot_id: z.string().uuid().optional(),
+    to_pot_id: z.string().uuid(),
+    direction: z.enum(["in", "out"]).optional(),
+    amount_cents: positiveInt,
+    entry_date: isoDateSchema,
+    note: z.string().max(200).optional(),
+  }),
+  create_repeat: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    pot_id: z.string().uuid().optional(),
+    direction: z.enum(["in", "out"]),
+    amount_cents: positiveInt,
+    entry_date: isoDateSchema,
+    frequency: z.enum(["weekly", "fortnightly", "monthly", "quarterly", "yearly"]),
+    person_id: z.string().uuid().nullable().optional(),
+    note: z.string().max(200).optional(),
+    end_date: isoDateSchema.optional(),
+  }),
+  update_repeat: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    rule_id: z.string().uuid(),
+    amount_cents: positiveInt.optional(),
+    next_date: isoDateSchema.optional(),
+    frequency: z.enum(["weekly", "fortnightly", "monthly", "quarterly", "yearly"]).optional(),
+    paused: z.boolean().optional(),
+    note: z.string().max(200).optional(),
+  }),
+  stop_repeat: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    rule_id: z.string().uuid(),
+  }),
+  create_funding_period: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    period_date: isoDateSchema,
+    expected_cents: nonNegInt,
+    actual_cents: nonNegInt.nullable().optional(),
+    cadence: z.enum(["weekly", "fortnightly", "twice_monthly", "monthly", "custom", "irregular"]).optional(),
+    label: z.string().max(60).nullable().optional(),
+  }),
+  allocate_period: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    period_id: z.string().uuid(),
+    actual_cents: nonNegInt.nullable().optional(),
+    lines: z.array(
+      z.object({
+        pot_id: z.string().uuid(),
+        planned_cents: nonNegInt,
+        allocated_cents: nonNegInt,
+        carried_in_cents: z.number().int().optional(),
+        reason: z.string().max(200).nullable().optional(),
+      }),
+    ),
+  }),
+  record_adjustment: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    kind: z.enum(["cut", "borrow", "restore"]),
+    period_id: z.string().uuid(),
+    pot_id: z.string().uuid().optional(),
+    from_pot_id: z.string().uuid().optional(),
+    to_pot_id: z.string().uuid().optional(),
+    new_allocated_cents: nonNegInt.optional(),
+    amount_cents: positiveInt.optional(),
+    borrow_adjustment_id: z.string().uuid().optional(),
+    restore_by: isoDateSchema.nullable().optional(),
+    reason: z.string().max(200).nullable().optional(),
+  }),
+  upsert_due_item: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    id: z.string().uuid().optional(),
+    pot_id: z.string().uuid(),
+    kind: z.enum(["statement", "bill", "invoice", "other"]).optional(),
+    label: z.string().min(1).max(120),
+    close_date: isoDateSchema.nullable().optional(),
+    due_date: isoDateSchema,
+    due_cents: nonNegInt,
+    paid_cents: nonNegInt.optional(),
+  }),
+  stage_import: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    batch_label: z.string().max(120).optional(),
+    rows: z
+      .array(
+        z.object({
+          external_id: z.string().max(160).nullable().optional(),
+          account_ref: z.string().max(80).nullable().optional(),
+          date: isoDateSchema,
+          amount_cents: positiveInt,
+          direction: z.enum(["in", "out"]),
+          merchant: z.string().max(160).nullable().optional(),
+          note: z.string().max(200).nullable().optional(),
+          pending: z.boolean().optional(),
+          target_pot_id: z.string().uuid().nullable().optional(),
+        }),
+      )
+      .min(1)
+      .max(500),
+  }),
+  delete_entry: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    entry_id: z.string().uuid(),
+    pot_id: z.string().uuid().optional(),
+    confirm: z.boolean(),
+  }),
+  delete_pot: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    pot_id: z.string().uuid(),
+    confirm: z.boolean(),
+  }),
+  restore: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    delete_group: z.string().min(1),
+  }),
+  confirm_change: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    change_request_id: z.string().uuid(),
+  }),
+  reject_change: z.object({
+    idempotency_key: z.string().min(1).optional(),
+    change_request_id: z.string().uuid(),
+  }),
+};
+
+function validateToolArgs(toolName: string, args: Record<string, unknown>): void {
+  const schema = MCP_ARG_SCHEMAS[toolName];
+  if (!schema) return;
+  const parsed = schema.safeParse(args);
+  if (!parsed.success) {
+    throw new Error(`Invalid arguments for ${toolName}: ${parsed.error.issues[0]?.message ?? "invalid payload"}`);
+  }
 }
 
 async function assertMcpRateLimit(tokenId: string): Promise<void> {
@@ -509,7 +708,11 @@ async function withOwnerLinkToken<T>(rootPotId: string, fn: (linkToken: string) 
   try {
     return await fn(raw);
   } finally {
-    await db.prepare(`UPDATE share_links SET revoked = 1 WHERE id = ?`).bind(id).run();
+    try {
+      await db.prepare(`DELETE FROM share_links WHERE id = ?`).bind(id).run();
+    } catch {
+      // ignore cleanup error
+    }
   }
 }
 
@@ -548,9 +751,27 @@ async function applyChangeRequest(
   decidedBy: string,
 ): Promise<Record<string, unknown>> {
   const p = (req.payload ?? {}) as Record<string, unknown>;
+  validateToolArgs(req.tool, p);
+  const settings = await getJarSettings(rootPotId);
+
+  const resolveEntryPotId = async (entryId: string, explicitPotId?: string): Promise<string | undefined> => {
+    if (explicitPotId) return explicitPotId;
+    const db = await getDb();
+    const tree = await loadSubtree(rootPotId);
+    const row = await db
+      .prepare(`SELECT pot_id FROM entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
+      .bind(entryId)
+      .first<{ pot_id: string }>();
+    if (row && tree.some((node) => node.id === row.pot_id)) return row.pot_id;
+    return undefined;
+  };
+
   return withOwnerLinkToken(rootPotId, async (linkToken) => {
     switch (req.tool) {
       case "create_pot": {
+        if (typeof p["planned_cents"] === "number" && !settings.planning_enabled) {
+          throw new Error("Planning is off for this jar");
+        }
         const created = await createSubJar(linkToken, {
           parentPotId: typeof p["parent_pot_id"] === "string" ? p["parent_pot_id"] : undefined,
           name: String(p["name"]),
@@ -567,17 +788,20 @@ async function applyChangeRequest(
       }
       case "update_pot": {
         const potId = String(p["pot_id"]);
+        const hasPlanFields =
+          typeof p["planned_cents"] === "number" ||
+          typeof p["carry_rule"] === "string" ||
+          typeof p["fill_priority"] === "number";
+        if (hasPlanFields && !settings.planning_enabled) {
+          throw new Error("Planning is off for this jar");
+        }
         if (typeof p["name"] === "string") {
           await renameSubJar(linkToken, potId, p["name"]);
         }
-        if (
-          typeof p["planned_cents"] === "number" ||
-          typeof p["carry_rule"] === "string" ||
-          typeof p["fill_priority"] === "number"
-        ) {
+        if (hasPlanFields) {
           await upsertPotPlan(linkToken, {
             potId,
-            plannedCents: typeof p["planned_cents"] === "number" ? p["planned_cents"] : 0,
+            plannedCents: typeof p["planned_cents"] === "number" ? p["planned_cents"] : undefined,
             carryRule: p["carry_rule"] as "add_on_top" | "carry_none" | "refill_up_to" | undefined,
             fillPriority: typeof p["fill_priority"] === "number" ? p["fill_priority"] : undefined,
             auditSource: "mcp",
@@ -597,8 +821,13 @@ async function applyChangeRequest(
         });
       }
       case "update_entry": {
-        const updated = await updateEntry(linkToken, String(p["entry_id"]), {
-          potId: typeof p["pot_id"] === "string" ? p["pot_id"] : undefined,
+        const entryId = String(p["entry_id"]);
+        const potId = await resolveEntryPotId(
+          entryId,
+          typeof p["pot_id"] === "string" ? p["pot_id"] : undefined,
+        );
+        const updated = await updateEntry(linkToken, entryId, {
+          potId,
           amount: typeof p["amount_cents"] === "number" ? p["amount_cents"] : undefined,
           entryDate: typeof p["entry_date"] === "string" ? p["entry_date"] : undefined,
           note: typeof p["note"] === "string" ? p["note"] : undefined,
@@ -657,16 +886,23 @@ async function applyChangeRequest(
         return { period_id: created.id };
       }
       case "allocate_period": {
+        const rawLines = (p["lines"] as Array<{
+          pot_id: string;
+          planned_cents: number;
+          allocated_cents: number;
+          carried_in_cents?: number;
+          reason?: string | null;
+        }>) ?? [];
         return await allocateFundingPeriod(linkToken, {
           periodId: String(p["period_id"]),
           actualCents: typeof p["actual_cents"] === "number" ? p["actual_cents"] : undefined,
-          lines: (p["lines"] as Array<{
-            potId: string;
-            plannedCents: number;
-            allocatedCents: number;
-            carriedInCents?: number;
-            reason?: string | null;
-          }>) ?? [],
+          lines: rawLines.map((l) => ({
+            potId: l.pot_id,
+            plannedCents: l.planned_cents,
+            allocatedCents: l.allocated_cents,
+            carriedInCents: l.carried_in_cents,
+            reason: l.reason ?? null,
+          })),
           auditSource: "mcp",
         });
       }
@@ -692,13 +928,16 @@ async function applyChangeRequest(
             auditSource: "mcp",
           });
         }
-        return await recordRestore(linkToken, {
-          borrowAdjustmentId: String(p["borrow_adjustment_id"]),
-          periodId: String(p["period_id"]),
-          fromPotId: typeof p["from_pot_id"] === "string" ? p["from_pot_id"] : undefined,
-          reason: typeof p["reason"] === "string" ? p["reason"] : null,
-          auditSource: "mcp",
-        });
+        if (kind === "restore") {
+          return await recordRestore(linkToken, {
+            borrowAdjustmentId: String(p["borrow_adjustment_id"]),
+            periodId: String(p["period_id"]),
+            fromPotId: typeof p["from_pot_id"] === "string" ? p["from_pot_id"] : undefined,
+            reason: typeof p["reason"] === "string" ? p["reason"] : null,
+            auditSource: "mcp",
+          });
+        }
+        throw new Error(`Invalid adjustment kind: ${kind}`);
       }
       case "upsert_due_item": {
         const item = await upsertDueItem(linkToken, {
@@ -715,12 +954,12 @@ async function applyChangeRequest(
         return { due_item_id: item.id };
       }
       case "delete_entry": {
-        return await deleteEntry(
-          linkToken,
-          String(p["entry_id"]),
+        const entryId = String(p["entry_id"]);
+        const potId = await resolveEntryPotId(
+          entryId,
           typeof p["pot_id"] === "string" ? p["pot_id"] : undefined,
-          "mcp",
         );
+        return await deleteEntry(linkToken, entryId, potId, "mcp");
       }
       case "delete_pot": {
         return await deleteSubJar(linkToken, String(p["pot_id"]), "mcp");
@@ -845,6 +1084,7 @@ async function executeMcpTool(
   if (!auth.scopes.includes(spec.scope)) {
     throw new Error(`Missing required scope: ${spec.scope}`);
   }
+  validateToolArgs(toolName, args);
 
   const db = await getDb();
   const settings = await getJarSettings(auth.rootPotId);
@@ -888,15 +1128,6 @@ async function executeMcpTool(
         .bind(idempotencyKey, auth.tokenId, requestHash, JSON.stringify(result))
         .run();
     }
-    await buildAuditStatement(db, {
-      rootPotId: auth.rootPotId,
-      actor: `token:${auth.tokenId}`,
-      source: "mcp",
-      action: spec.mutating ? "propose" : "read",
-      entity: "mcp_tool",
-      entityId: toolName,
-      after: { token_name: auth.tokenName, tool: toolName },
-    }).run();
     return result;
   };
 
@@ -986,7 +1217,8 @@ async function executeMcpTool(
       where.push(`COALESCE(es.state, 'posted') = ?`);
       params.push(args["state"]);
     }
-    const limit = Math.min(200, Math.max(1, Number(args["limit"] ?? 50)));
+    const parsedLimit = Number(args["limit"] ?? 50);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(200, Math.max(1, Math.trunc(parsedLimit))) : 50;
     const res = await db
       .prepare(
         `SELECT e.*, COALESCE(es.state, 'posted') AS entry_state
@@ -1113,7 +1345,8 @@ async function executeMcpTool(
   }
 
   if (toolName === "get_audit_log") {
-    const limit = Math.min(200, Math.max(1, Number(args["limit"] ?? 50)));
+    const parsedLimit = Number(args["limit"] ?? 50);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(200, Math.max(1, Math.trunc(parsedLimit))) : 50;
     const res = await db
       .prepare(`SELECT * FROM audit_log WHERE root_pot_id = ? ORDER BY at DESC LIMIT ?`)
       .bind(auth.rootPotId, limit)
@@ -1156,32 +1389,68 @@ async function executeMcpTool(
 
   const changeRequestId = crypto.randomUUID();
   const { idempotency_key: _ik, ...payloadWithoutKey } = args;
-
-  await db
-    .prepare(
-      `INSERT INTO change_requests (
-         id, root_pot_id, actor, source, tool, kind, payload, status, idempotency_key
-       )
-       VALUES (?, ?, ?, 'mcp', ?, ?, ?, 'pending', ?)`,
-    )
-    .bind(
-      changeRequestId,
-      auth.rootPotId,
-      `token:${auth.tokenId}`,
-      toolName,
-      spec.scope === "pots:delete" ? "delete" : "write",
-      JSON.stringify(payloadWithoutKey),
-      idempotencyKey,
-    )
-    .run();
-
-  return saveIdempotent({
+  const responseObj: Record<string, unknown> = {
     change_request_id: changeRequestId,
     status: "pending",
     requires_confirmation: true,
     message:
       "Staged in the review queue. A person must confirm this change in the app (or via confirm_change if pots:confirm was granted).",
-  });
+  };
+
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO change_requests (
+             id, root_pot_id, actor, source, tool, kind, payload, status, idempotency_key
+           )
+           VALUES (?, ?, ?, 'mcp', ?, ?, ?, 'pending', ?)`,
+        )
+        .bind(
+          changeRequestId,
+          auth.rootPotId,
+          `token:${auth.tokenId}`,
+          toolName,
+          spec.scope === "pots:delete" ? "delete" : "write",
+          JSON.stringify(payloadWithoutKey),
+          idempotencyKey,
+        ),
+      db
+        .prepare(
+          `INSERT INTO idempotency_keys (key, token_id, request_hash, response)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .bind(idempotencyKey, auth.tokenId, requestHash, JSON.stringify(responseObj)),
+      buildAuditStatement(db, {
+        rootPotId: auth.rootPotId,
+        actor: `token:${auth.tokenId}`,
+        source: "mcp",
+        action: "propose",
+        entity: "change_request",
+        entityId: changeRequestId,
+        after: { token_name: auth.tokenName, tool: toolName },
+      }),
+    ]);
+  } catch (err) {
+    if (isUniqueViolation(err) && idempotencyKey && requestHash) {
+      const existing = await db
+        .prepare(
+          `SELECT request_hash, response FROM idempotency_keys
+           WHERE key = ? AND token_id = ? LIMIT 1`,
+        )
+        .bind(idempotencyKey, auth.tokenId)
+        .first<{ request_hash: string; response: string }>();
+      if (existing) {
+        if (existing.request_hash !== requestHash) {
+          throw new Error("idempotency_key was already used with a different payload");
+        }
+        return JSON.parse(existing.response) as Record<string, unknown>;
+      }
+    }
+    throw err;
+  }
+
+  return responseObj;
 }
 
 export async function handleMcpJsonRpc(
@@ -1190,7 +1459,11 @@ export async function handleMcpJsonRpc(
 ): Promise<Record<string, unknown>> {
   const id = (body["id"] ?? null) as string | number | null;
   const method = String(body["method"] ?? "");
-  const params = (body["params"] ?? {}) as Record<string, unknown>;
+  const rawParams = body["params"];
+  const params =
+    rawParams && typeof rawParams === "object" && !Array.isArray(rawParams)
+      ? (rawParams as Record<string, unknown>)
+      : {};
 
   try {
     await assertMcpRateLimit(auth.tokenId);

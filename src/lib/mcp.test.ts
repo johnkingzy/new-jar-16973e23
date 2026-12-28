@@ -44,9 +44,9 @@ describe("Phase 6 MCP tool registry and idempotency", () => {
     }
   });
 
-  it("hashes idempotency payloads deterministically and distinguishes different bodies", () => {
+  it("hashes idempotency payloads deterministically regardless of key order and distinguishes different bodies", () => {
     const a = hashIdempotencyPayload("create_entry", { idempotency_key: "k1", amount_cents: 500 });
-    const b = hashIdempotencyPayload("create_entry", { idempotency_key: "k1", amount_cents: 500 });
+    const b = hashIdempotencyPayload("create_entry", { amount_cents: 500, idempotency_key: "k1" });
     const c = hashIdempotencyPayload("create_entry", { idempotency_key: "k1", amount_cents: 600 });
     expect(a).toBe(b);
     expect(a).not.toBe(c);
