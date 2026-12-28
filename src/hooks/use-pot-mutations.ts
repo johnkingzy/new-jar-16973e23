@@ -32,7 +32,7 @@ import type {
 type EntryValues = {
   direction: "in" | "out";
   amount: number;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate: string;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;
@@ -46,7 +46,7 @@ type EntryEdit = {
   id: string;
   direction?: "in" | "out" | undefined;
   amount?: number | undefined;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate?: string | undefined;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;
@@ -201,7 +201,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           entryId: values.id,
           ...(values.direction ? { direction: values.direction } : {}),
           ...(values.amount !== undefined ? { amount: toMinorUnits(values.amount) } : {}),
-          ...(values.personId ? { personId: values.personId } : {}),
+          ...(values.personId !== undefined ? { personId: values.personId } : {}),
           ...(values.entryDate ? { entryDate: values.entryDate } : {}),
           ...(values.note !== undefined ? { note: values.note } : {}),
           ...(values.recurrence ? { recurrence: values.recurrence } : {}),

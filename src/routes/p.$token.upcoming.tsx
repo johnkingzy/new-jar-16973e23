@@ -40,6 +40,8 @@ function UpcomingPage() {
         people={data.people}
         currencySymbol={data.pot.currency_symbol}
         canEdit={canEdit}
+        personRequired={data.settings.person_required || data.permission === "scoped_editor"}
+        today={data.today}
         onEdit={(id) => setEditing(data.entries.find((e) => e.id === id) ?? null)}
         onDelete={(id) => setDeleting(data.entries.find((e) => e.id === id) ?? null)}
         onTogglePause={(ruleId, paused) => mutations.setRecurringPaused.mutate({ ruleId, paused })}
@@ -50,6 +52,8 @@ function UpcomingPage() {
         entry={editing}
         people={data.people}
         currencySymbol={data.pot.currency_symbol}
+        personRequired={data.settings.person_required || data.permission === "scoped_editor"}
+        today={data.today}
         onClose={() => setEditing(null)}
         onSave={(values) => mutations.updateEntry.mutate(values)}
       />
@@ -57,7 +61,7 @@ function UpcomingPage() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Remove this entry?"
-        description="It comes out of the jar's history. There's no undo."
+        description="It comes out of the jar's history. Owners can restore it from Settings for 30 days."
         confirmLabel="Remove it"
         destructive
         pending={mutations.deleteEntry.isPending}

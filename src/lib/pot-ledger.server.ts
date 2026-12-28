@@ -11,6 +11,42 @@ import type { ShareRole } from "./roles";
 import { applyDueRecurring } from "./recurring.server";
 import { resolveScope } from "./pot-scope.server";
 
+async function assertActivePersonInTree(
+  db: Awaited<ReturnType<typeof getDb>>,
+  treeIds: string[],
+  personId: string,
+): Promise<void> {
+  const person = await db
+    .prepare(`SELECT id, pot_id FROM people WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
+    .bind(personId)
+    .first<{ id: string; pot_id: string }>();
+  if (!person) throw new Error("Person not found");
+
+  if (!treeIds.includes(person.pot_id)) {
+    const ph = placeholders(treeIds.length);
+    const [entryCountRow, recurringCountRow] = await Promise.all([
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM entries
+           WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
+        )
+        .bind(...treeIds, personId)
+        .first<{ cnt: number }>(),
+      db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM recurring_entries
+           WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
+        )
+        .bind(...treeIds, personId)
+        .first<{ cnt: number }>(),
+    ]);
+    const isTaggedInTree = (entryCountRow?.cnt ?? 0) > 0 || (recurringCountRow?.cnt ?? 0) > 0;
+    if (!isTaggedInTree) {
+      throw new Error("Person not found");
+    }
+  }
+}
+
 export async function createEntry(
   token: string,
   input: {
@@ -42,36 +78,11 @@ export async function createEntry(
   const db = await getDb();
 
   if (personId) {
-    const person = await db
-      .prepare(`SELECT id, pot_id FROM people WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
-      .bind(personId)
-      .first<{ id: string; pot_id: string }>();
-    if (!person) throw new Error("Person not found");
-
-    const treeIds = tree.map((p) => p.id);
-    if (!treeIds.includes(person.pot_id)) {
-      const ph = placeholders(treeIds.length);
-      const [entryCountRow, recurringCountRow] = await Promise.all([
-        db
-          .prepare(
-            `SELECT COUNT(*) AS cnt FROM entries
-             WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
-          )
-          .bind(...treeIds, personId)
-          .first<{ cnt: number }>(),
-        db
-          .prepare(
-            `SELECT COUNT(*) AS cnt FROM recurring_entries
-             WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
-          )
-          .bind(...treeIds, personId)
-          .first<{ cnt: number }>(),
-      ]);
-      const isTaggedInTree = (entryCountRow?.cnt ?? 0) > 0 || (recurringCountRow?.cnt ?? 0) > 0;
-      if (!isTaggedInTree) {
-        throw new Error("Person not found");
-      }
-    }
+    await assertActivePersonInTree(
+      db,
+      tree.map((p) => p.id),
+      personId,
+    );
   }
 
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
@@ -169,6 +180,7 @@ async function resolveRule(
   rootPotId: string;
   linkId: string;
   allowedPersonIds: string[];
+  treeIds: string[];
 }> {
   const { resolved, tree } = await resolveScope(token, undefined);
   const db = await getDb();
@@ -185,6 +197,7 @@ async function resolveRule(
     rootPotId: resolved.pot.id,
     linkId: resolved.link.id,
     allowedPersonIds: resolved.link.allowed_person_ids,
+    treeIds: tree.map((p) => p.id),
   };
 }
 
@@ -194,8 +207,11 @@ export async function setRecurringPaused(
   paused: boolean,
   auditSource?: AuditSource,
 ) {
-  const { rule, role, rootPotId, linkId } = await resolveRule(token, ruleId);
+  const { rule, role, rootPotId, linkId, allowedPersonIds } = await resolveRule(token, ruleId);
   if (role === "viewer") throw new Error("Not allowed to change repeats");
+  if (role === "scoped_editor" && (!rule.person_id || !allowedPersonIds.includes(rule.person_id))) {
+    throw new Error("Not allowed to change repeats for this person");
+  }
 
   const db = await getDb();
   const settings = await getJarSettings(rootPotId);
@@ -246,11 +262,18 @@ export async function updateRecurring(
     auditSource?: AuditSource | undefined;
   },
 ) {
-  const { rule, role, rootPotId, linkId, allowedPersonIds } = await resolveRule(token, ruleId);
+  const { rule, role, rootPotId, linkId, allowedPersonIds, treeIds } = await resolveRule(
+    token,
+    ruleId,
+  );
   if (role === "viewer") throw new Error("Not allowed to change repeats");
-
-  if (role === "scoped_editor" && input.personId && !allowedPersonIds.includes(input.personId)) {
-    throw new Error("Not allowed to change repeats for this person");
+  if (role === "scoped_editor") {
+    if (!rule.person_id || !allowedPersonIds.includes(rule.person_id)) {
+      throw new Error("Not allowed to change repeats for this person");
+    }
+    if (input.personId !== undefined && (!input.personId || !allowedPersonIds.includes(input.personId))) {
+      throw new Error("Not allowed to change repeats for this person");
+    }
   }
 
   const db = await getDb();
@@ -279,6 +302,9 @@ export async function updateRecurring(
   }
   if (settings.person_required && !nextPersonId) {
     throw new Error("Pick a person");
+  }
+  if (input.personId) {
+    await assertActivePersonInTree(db, treeIds, input.personId);
   }
 
   const audit = await resolveAuditActor(linkId, input.auditSource);
@@ -336,8 +362,11 @@ export async function cancelRecurring(
   ruleId: string,
   auditSource?: AuditSource,
 ) {
-  const { rule, role, rootPotId, linkId } = await resolveRule(token, ruleId);
+  const { rule, role, rootPotId, linkId, allowedPersonIds } = await resolveRule(token, ruleId);
   if (role === "viewer") throw new Error("Not allowed to change repeats");
+  if (role === "scoped_editor" && (!rule.person_id || !allowedPersonIds.includes(rule.person_id))) {
+    throw new Error("Not allowed to change repeats for this person");
+  }
 
   const db = await getDb();
   const audit = await resolveAuditActor(linkId, auditSource);
@@ -381,7 +410,7 @@ export async function updateEntry(
     auditSource?: AuditSource | undefined;
   },
 ) {
-  const { resolved, scope } = await resolveScope(token, input.potId);
+  const { resolved, scope, tree } = await resolveScope(token, input.potId);
   if (resolved.link.role === "viewer") throw new Error("Not allowed to edit entries");
 
   const db = await getDb();
@@ -397,28 +426,29 @@ export async function updateEntry(
     throw new Error("Money moved between jars can't be edited -- remove it and move it again");
   }
 
-  if (
-    resolved.link.role === "scoped_editor" &&
-    (!input.personId || !resolved.link.allowed_person_ids.includes(input.personId)) &&
-    !resolved.link.allowed_person_ids.includes(existing.person_id ?? "")
-  ) {
-    throw new Error("Not allowed to edit this entry");
-  }
-
   const direction = input.direction ?? existing.direction;
   const amount = input.amount ?? existing.amount;
   const personId = input.personId === undefined ? existing.person_id : input.personId;
   const entryDate = input.entryDate ?? existing.entry_date;
   const note = input.note !== undefined ? input.note : existing.note;
 
-  if (
-    resolved.link.role === "scoped_editor" &&
-    (!personId || !resolved.link.allowed_person_ids.includes(personId))
-  ) {
-    throw new Error("Not allowed to edit this entry");
+  if (resolved.link.role === "scoped_editor") {
+    if (!existing.person_id || !resolved.link.allowed_person_ids.includes(existing.person_id)) {
+      throw new Error("Not allowed to edit this entry");
+    }
+    if (!personId || !resolved.link.allowed_person_ids.includes(personId)) {
+      throw new Error("Not allowed to edit this entry");
+    }
   }
   if (settings.person_required && !personId) {
     throw new Error("Pick a person");
+  }
+  if (input.personId) {
+    await assertActivePersonInTree(
+      db,
+      tree.map((p) => p.id),
+      input.personId,
+    );
   }
 
   let recurringEntryId = existing.recurring_entry_id;

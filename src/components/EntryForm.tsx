@@ -18,12 +18,14 @@ function PersonPicks({
   onChange,
   options,
   label,
+  allowClear = false,
   onAdd,
 }: {
-  value?: string;
-  onChange?: (value: string) => void;
+  value?: string | undefined;
+  onChange?: (value: string | undefined) => void;
   options: { label: string; value: string }[];
   label: string;
+  allowClear?: boolean | undefined;
   onAdd?: (() => void) | undefined;
 }) {
   return (
@@ -36,7 +38,9 @@ function PersonPicks({
           aria-checked={value === option.value}
           className="person-pick"
           data-on={value === option.value}
-          onClick={() => onChange?.(option.value)}
+          onClick={() =>
+            onChange?.(allowClear && value === option.value ? undefined : option.value)
+          }
         >
           {option.label}
         </button>
@@ -56,7 +60,7 @@ const DATE_FORMAT = "YYYY-MM-DD";
 type EntryFormValues = {
   direction: "in" | "out";
   amount: number;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate: string;
   note: string;
   recurrence?: RecurrenceDraft | undefined;
@@ -185,7 +189,7 @@ export function EntryForm({
     onSubmit({
       direction,
       amount: values.amount,
-      ...(toJar || !values.personId ? {} : { personId: values.personId }),
+      ...(toJar ? {} : { personId: values.personId ?? null }),
       entryDate: values.entryDate.format(DATE_FORMAT),
       note: values.note?.trim() ?? "",
       ...(recurring
@@ -330,7 +334,12 @@ export function EntryForm({
               : []
           }
         >
-          <PersonPicks options={personOptions} label={isIn ? "From" : "For"} onAdd={onAddPerson} />
+          <PersonPicks
+            options={personOptions}
+            label={isIn ? "From" : "For"}
+            allowClear={!personRequired}
+            onAdd={onAddPerson}
+          />
         </Form.Item>
       )}
 

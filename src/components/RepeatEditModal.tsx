@@ -7,7 +7,7 @@ export type RepeatEditValues = {
   ruleId: string;
   direction: "in" | "out";
   amount: number;
-  personId: string;
+  personId?: string | null | undefined;
   entryDate: string;
   note: string;
   frequency: RecurrenceFrequency;
@@ -26,6 +26,8 @@ export function RepeatEditModal({
   endDate,
   people,
   currencySymbol,
+  personRequired = true,
+  today,
   onClose,
   onSave,
 }: {
@@ -40,6 +42,8 @@ export function RepeatEditModal({
   endDate: string | null;
   people: Person[];
   currencySymbol: string;
+  personRequired?: boolean | undefined;
+  today?: string | undefined;
   onClose: () => void;
   onSave: (values: RepeatEditValues) => void;
 }) {
@@ -61,6 +65,8 @@ export function RepeatEditModal({
         defaultDirection={direction}
         lockDirection
         editRepeat
+        personRequired={personRequired}
+        today={today}
         onCancel={onClose}
         initialValues={{
           amount,
@@ -75,7 +81,7 @@ export function RepeatEditModal({
             ruleId,
             direction: values.direction,
             amount: values.amount,
-            personId: values.personId ?? personId ?? "",
+            personId: values.personId ?? null,
             entryDate: values.entryDate,
             note: values.note ?? "",
             frequency: values.recurrence?.frequency ?? frequency,

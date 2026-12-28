@@ -142,6 +142,8 @@ function ActivityPage() {
             people={data.people}
             currencySymbol={data.pot.currency_symbol}
             canEdit={canEdit}
+            personRequired={data.settings.person_required || data.permission === "scoped_editor"}
+            today={data.today}
             showVerdict={upcoming.length <= UPCOMING_PREVIEW}
             showNote={false}
             onEdit={(id) => setEditing(data.entries.find((e) => e.id === id) ?? null)}
