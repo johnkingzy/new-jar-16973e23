@@ -1,0 +1,101 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import {
+  createApiToken as createApiTokenServer,
+  listApiTokens as listApiTokensServer,
+  revokeApiToken as revokeApiTokenServer,
+} from "./api-tokens.server";
+import {
+  confirmReviewFacts as confirmReviewFactsServer,
+  dismissReviewFacts as dismissReviewFactsServer,
+  listReviewQueue as listReviewQueueServer,
+  upsertMerchantPotRule as upsertMerchantPotRuleServer,
+} from "./imports.server";
+
+const scopeSchema = z.enum([
+  "pots:read",
+  "pots:write",
+  "pots:import",
+  "pots:delete",
+  "pots:confirm",
+]);
+
+export const listApiTokens = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({ token: z.string().min(1) }).parse(data))
+  .handler(async ({ data }) => listApiTokensServer(data.token));
+
+export const createApiToken = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        name: z.string().min(1).max(80),
+        scopes: z.array(scopeSchema).min(1),
+        expiresAt: z.string().datetime().nullable().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) =>
+    createApiTokenServer(data.token, {
+      name: data.name,
+      scopes: data.scopes,
+      expiresAt: data.expiresAt,
+    }),
+  );
+
+export const revokeApiToken = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z.object({ token: z.string().min(1), tokenId: z.string().uuid() }).parse(data),
+  )
+  .handler(async ({ data }) => revokeApiTokenServer(data.token, data.tokenId));
+
+export const listReviewQueue = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({ token: z.string().min(1) }).parse(data))
+  .handler(async ({ data }) => listReviewQueueServer(data.token));
+
+export const confirmReviewFacts = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        factIds: z.array(z.string().uuid()).min(1).max(100),
+        personId: z.string().uuid().nullable().optional(),
+        targetPotId: z.string().uuid().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) =>
+    confirmReviewFactsServer(data.token, {
+      factIds: data.factIds,
+      personId: data.personId,
+      targetPotId: data.targetPotId,
+    }),
+  );
+
+export const dismissReviewFacts = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        factIds: z.array(z.string().uuid()).min(1).max(100),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => dismissReviewFactsServer(data.token, data.factIds));
+
+export const upsertMerchantPotRule = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        merchantPattern: z.string().min(1).max(120),
+        targetPotId: z.string().uuid(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) =>
+    upsertMerchantPotRuleServer(data.token, {
+      merchantPattern: data.merchantPattern,
+      targetPotId: data.targetPotId,
+    }),
+  );

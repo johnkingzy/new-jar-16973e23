@@ -1,15 +1,26 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Button, Collapse, Tag } from "antd";
-import { History, RotateCcw, Trash2 } from "lucide-react";
+import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Tag } from "antd";
+import { History, Inbox, KeyRound, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { OwnerOnly } from "@/components/OwnerOnly";
 import { SectionTabs } from "@/components/SectionTabs";
 import { SettingsForm } from "@/components/SettingsForm";
+import { useNotify } from "@/hooks/use-notify";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
+import { formatCurrency } from "@/lib/jar-format";
 import { listAuditLog, listDeletedItems } from "@/lib/pots.functions";
+import {
+  confirmReviewFacts,
+  createApiToken,
+  dismissReviewFacts,
+  listApiTokens,
+  listReviewQueue,
+  revokeApiToken,
+} from "@/lib/imports.functions";
+import type { ApiTokenScope } from "@/db/types";
 
 export const Route = createFileRoute("/p/$token/settings")({
   component: SettingsPage,
@@ -28,9 +39,20 @@ function formatTimestamp(iso: string) {
 
 function SettingsPage() {
   const { data, token, scopeId } = useJarSection();
+  const queryClient = useQueryClient();
+  const notify = useNotify();
   const [openPanels, setOpenPanels] = useState<string[]>([]);
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [createdRawToken, setCreatedRawToken] = useState<string | null>(null);
+  const [tokenForm] = Form.useForm<{ name: string; scopes: ApiTokenScope[] }>();
   const listDeletedFn = useServerFn(listDeletedItems);
   const listAuditFn = useServerFn(listAuditLog);
+  const listTokensFn = useServerFn(listApiTokens);
+  const createTokenFn = useServerFn(createApiToken);
+  const revokeTokenFn = useServerFn(revokeApiToken);
+  const listReviewFn = useServerFn(listReviewQueue);
+  const confirmReviewFn = useServerFn(confirmReviewFacts);
+  const dismissReviewFn = useServerFn(dismissReviewFacts);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,
@@ -40,6 +62,8 @@ function SettingsPage() {
 
   const deletedOpen = openPanels.includes("deleted");
   const auditOpen = openPanels.includes("audit");
+  const tokensOpen = openPanels.includes("tokens");
+  const reviewOpen = openPanels.includes("review");
 
   const deletedQuery = useQuery({
     queryKey: ["pot-deleted", token],
@@ -51,6 +75,69 @@ function SettingsPage() {
     queryKey: ["pot-audit", token],
     queryFn: () => listAuditFn({ data: { token, limit: 50 } }),
     enabled: Boolean(data && data.permission === "owner" && auditOpen),
+  });
+
+  const tokensQuery = useQuery({
+    queryKey: ["pot-api-tokens", token],
+    queryFn: () => listTokensFn({ data: { token } }),
+    enabled: Boolean(data && data.permission === "owner" && tokensOpen),
+  });
+
+  const reviewQuery = useQuery({
+    queryKey: ["pot-review-queue", token],
+    queryFn: () => listReviewFn({ data: { token } }),
+    enabled: Boolean(data && reviewOpen),
+  });
+
+  const createTokenMutation = useMutation({
+    mutationFn: (values: { name: string; scopes: ApiTokenScope[] }) =>
+      createTokenFn({ data: { token, name: values.name, scopes: values.scopes } }),
+    onSuccess: (res) => {
+      setCreatedRawToken(res.rawToken);
+      setTokenModalOpen(false);
+      tokenForm.resetFields();
+      void queryClient.invalidateQueries({ queryKey: ["pot-api-tokens", token] });
+      notify.ok("API token created — copy it now, it won't be shown again");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const revokeTokenMutation = useMutation({
+    mutationFn: (tokenId: string) => revokeTokenFn({ data: { token, tokenId } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["pot-api-tokens", token] });
+      notify.ok("API token revoked");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const confirmFactMutation = useMutation({
+    mutationFn: (factId: string) =>
+      confirmReviewFn({
+        data: {
+          token,
+          factIds: [factId],
+          personId: data?.settings.person_required
+            ? (data.people.find((p) => !p.archived)?.id ?? null)
+            : null,
+        },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["pot-review-queue", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
+      notify.ok("Import confirmed and booked");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const dismissFactMutation = useMutation({
+    mutationFn: (factId: string) => dismissReviewFn({ data: { token, factIds: [factId] } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["pot-review-queue", token] });
+      notify.ok("Staged import dismissed");
+    },
+    onError: (err: Error) => notify.fail(err.message),
   });
 
   if (!data) return null;
@@ -78,11 +165,135 @@ function SettingsPage() {
         onSave={(settings) => mutations.updateSettings.mutate(settings)}
       />
 
-      <div className="mt-8">
+      <div className="mt-8 space-y-4">
+        {createdRawToken && (
+          <Alert
+            type="success"
+            showIcon
+            closable
+            onClose={() => setCreatedRawToken(null)}
+            message="Copy your new API token now — it won't be shown again"
+            description={<code className="break-all text-xs">{createdRawToken}</code>}
+          />
+        )}
         <Collapse
           activeKey={openPanels}
           onChange={(keys) => setOpenPanels(Array.isArray(keys) ? keys.map(String) : [String(keys)])}
           items={[
+            {
+              key: "review",
+              label: (
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <Inbox size={15} />
+                  Review queue (staged imports)
+                </span>
+              ),
+              children: reviewQuery.isLoading ? (
+                <p className="jar-empty">Loading staged imports…</p>
+              ) : !reviewQuery.data || reviewQuery.data.length === 0 ? (
+                <p className="jar-empty">No staged imports waiting for review.</p>
+              ) : (
+                <div className="space-y-2">
+                  {reviewQuery.data.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                      style={{ background: "var(--color-secondary)" }}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold number-tabular">
+                            {item.direction === "in" ? "+" : "−"}
+                            {formatCurrency(data.pot.currency_symbol, item.amount)}
+                          </span>
+                          <span>{item.merchant || item.note || "Imported row"}</span>
+                          <Tag>{item.sourceKind}</Tag>
+                          {item.entryState === "pending" && <Tag color="gold">pending</Tag>}
+                          {item.matchedEntryId && <Tag color="blue">matched</Tag>}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {item.entryDate} · {item.targetPotName}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={confirmFactMutation.isPending}
+                          onClick={() => confirmFactMutation.mutate(item.id)}
+                        >
+                          Confirm
+                        </Button>
+                        <Button
+                          size="small"
+                          loading={dismissFactMutation.isPending}
+                          onClick={() => dismissFactMutation.mutate(item.id)}
+                        >
+                          Dismiss
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ),
+            },
+            {
+              key: "tokens",
+              label: (
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <KeyRound size={15} />
+                  API & integration tokens
+                </span>
+              ),
+              children: (
+                <div className="space-y-3">
+                  <Button
+                    size="small"
+                    icon={<Plus size={14} />}
+                    onClick={() => setTokenModalOpen(true)}
+                  >
+                    New API token
+                  </Button>
+                  {tokensQuery.isLoading ? (
+                    <p className="jar-empty">Loading tokens…</p>
+                  ) : !tokensQuery.data || tokensQuery.data.length === 0 ? (
+                    <p className="jar-empty">No API tokens yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {tokensQuery.data.map((t) => (
+                        <div
+                          key={t.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                          style={{ background: "var(--color-secondary)" }}
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold">
+                              {t.name}{" "}
+                              {t.revokedAt && <Tag color="red">revoked</Tag>}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap gap-1">
+                              {t.scopes.map((s) => (
+                                <Tag key={s}>{s}</Tag>
+                              ))}
+                            </div>
+                          </div>
+                          {!t.revokedAt && (
+                            <Button
+                              size="small"
+                              danger
+                              loading={revokeTokenMutation.isPending}
+                              onClick={() => revokeTokenMutation.mutate(t.id)}
+                            >
+                              Revoke
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ),
+            },
             {
               key: "deleted",
               label: (
@@ -161,6 +372,41 @@ function SettingsPage() {
           ]}
         />
       </div>
+
+      <Modal
+        open={tokenModalOpen}
+        onCancel={() => setTokenModalOpen(false)}
+        title="New API token"
+        footer={null}
+        centered
+        destroyOnHidden
+      >
+        <Form
+          form={tokenForm}
+          layout="vertical"
+          requiredMark={false}
+          initialValues={{ scopes: ["pots:read", "pots:write", "pots:import"] as ApiTokenScope[] }}
+          onFinish={(values) => createTokenMutation.mutate(values)}
+        >
+          <Form.Item name="name" label="Token name" rules={[{ required: true }]}>
+            <Input maxLength={80} placeholder="e.g. Monthly statement sync" />
+          </Form.Item>
+          <Form.Item name="scopes" label="Scopes" rules={[{ required: true }]}>
+            <Checkbox.Group
+              options={[
+                { label: "pots:read", value: "pots:read" },
+                { label: "pots:write (staged for review)", value: "pots:write" },
+                { label: "pots:import (stage rows)", value: "pots:import" },
+                { label: "pots:delete (staged soft delete)", value: "pots:delete" },
+                { label: "pots:confirm (off by default)", value: "pots:confirm" },
+              ]}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" block loading={createTokenMutation.isPending}>
+            Create token
+          </Button>
+        </Form>
+      </Modal>
     </OwnerOnly>
   );
 }
