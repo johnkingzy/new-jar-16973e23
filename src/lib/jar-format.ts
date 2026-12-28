@@ -35,8 +35,25 @@ export function formatSignedCurrency(symbol: string, value: number, direction?: 
   return `${sign}${formatCurrency(symbol, value)}`;
 }
 
-export function todayISO() {
-  return new Date().toISOString().split("T")[0] ?? "";
+export function isValidTimeZone(tz: string): boolean {
+  if (!tz || typeof tz !== "string") return false;
+  try {
+    Intl.DateTimeFormat("en-CA", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function todayISO(timeZone = "UTC", now: Date = new Date()): string {
+  const tz = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  // en-CA formats as YYYY-MM-DD natively across V8 / Cloudflare Workers / browsers.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
 }
 
 export function formatDay(dateStr: string) {
@@ -70,8 +87,7 @@ export function formatHeadingDay(dateStr: string) {
 }
 
 /** Entries that already count, newest first as the server returned them. */
-export function settledEntries(entries: EntryRecord[]): EntryRecord[] {
-  const today = todayISO();
+export function settledEntries(entries: EntryRecord[], today: string = todayISO()): EntryRecord[] {
   return entries.filter((e) => e.entry_date <= today);
 }
 

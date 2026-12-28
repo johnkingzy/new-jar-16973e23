@@ -93,16 +93,19 @@ export async function confirmFacts(
 
   const treat = new Set(input.treatMatchedAsSame ?? []);
   const overlays = input.overlays ?? {};
+  const personRequired = ctx.settings?.person_required ?? true;
 
   for (const fact of facts) {
     const overlay = overlays[fact.id];
     const personId = overlay?.personId ?? fact.person_id;
     const targetPotId = overlay?.targetPotId ?? fact.target_pot_id;
-    if (!personId) throw new Error("Pick a person before confirming.");
+    if ((personRequired || ctx.resolved.link.role === "scoped_editor") && !personId) {
+      throw new Error("Pick a person before confirming.");
+    }
     if (!ctx.subtreeIds.has(targetPotId)) throw new Error("That jar isn't in scope.");
     if (
       ctx.resolved.link.role === "scoped_editor" &&
-      !ctx.resolved.link.allowed_person_ids.includes(personId)
+      (!personId || !ctx.resolved.link.allowed_person_ids.includes(personId))
     ) {
       throw new Error("Not allowed to add entries for this person");
     }
@@ -114,9 +117,9 @@ export async function confirmFacts(
 
   for (const fact of facts) {
     const overlay = overlays[fact.id];
-    const personId = overlay?.personId ?? fact.person_id;
+    const personId = overlay?.personId ?? fact.person_id ?? null;
     const targetPotId = overlay?.targetPotId ?? fact.target_pot_id;
-    if (!personId) continue;
+    if ((personRequired || ctx.resolved.link.role === "scoped_editor") && !personId) continue;
 
     const claimed = await db
       .prepare(
@@ -150,6 +153,7 @@ export async function confirmFacts(
         personId,
         entryDate: fact.entry_date,
         note: fact.note ?? fact.merchant ?? undefined,
+        auditSource: "jar_brain",
       });
       if (!created.entryId) throw new Error("Failed to create entry");
 
@@ -326,6 +330,7 @@ export async function confirmAllocation(
     amount,
     entryDate: input.entryDate,
     note: input.note,
+    auditSource: "jar_brain",
   });
   logBrainEvent("brain.confirm", {
     brain_id: ctx.brain.id,
@@ -393,6 +398,7 @@ export async function confirmChange(
 }
 
 async function applyChange(ctx: BrainContext, proposal: ChangeProposal): Promise<string> {
+  const personRequired = ctx.settings?.person_required ?? true;
   switch (proposal.kind) {
     case "edit_entry": {
       await updateEntry(ctx.token, proposal.entry_id, {
@@ -402,11 +408,12 @@ async function applyChange(ctx: BrainContext, proposal: ChangeProposal): Promise
         note: proposal.after.note,
         ...(proposal.after.person_id ? { personId: proposal.after.person_id } : {}),
         direction: proposal.after.direction,
+        auditSource: "jar_brain",
       });
       return proposal.summary.trim() || "Updated the booked row.";
     }
     case "delete_entry": {
-      await deleteEntry(ctx.token, proposal.entry_id, proposal.pot_id);
+      await deleteEntry(ctx.token, proposal.entry_id, proposal.pot_id, "jar_brain");
       return proposal.summary.trim() || "Removed the booked row.";
     }
     case "edit_repeat": {
@@ -417,29 +424,31 @@ async function applyChange(ctx: BrainContext, proposal: ChangeProposal): Promise
         paused: proposal.after.paused,
         ...(proposal.after.person_id ? { personId: proposal.after.person_id } : {}),
         note: proposal.after.note,
+        auditSource: "jar_brain",
       });
       return proposal.summary.trim() || "Updated the repeat.";
     }
     case "create_repeat": {
-      if (!proposal.person_id) {
+      if ((personRequired || ctx.resolved.link.role === "scoped_editor") && !proposal.person_id) {
         throw new Error("A new repeat needs a person.");
       }
       await createEntry(ctx.token, {
         potId: proposal.pot_id,
         direction: proposal.direction,
         amount: proposal.amount_minor,
-        personId: proposal.person_id,
+        personId: proposal.person_id ?? null,
         entryDate: proposal.entry_date,
         ...(proposal.note ? { note: proposal.note } : {}),
         recurrence: {
           frequency: proposal.frequency,
           ...(proposal.end_date ? { endDate: proposal.end_date } : {}),
         },
+        auditSource: "jar_brain",
       });
       return proposal.summary.trim() || "Set up the repeat.";
     }
     case "cancel_repeat": {
-      await cancelRecurring(ctx.token, proposal.rule_id);
+      await cancelRecurring(ctx.token, proposal.rule_id, "jar_brain");
       return proposal.summary.trim() || "Stopped the repeat.";
     }
   }

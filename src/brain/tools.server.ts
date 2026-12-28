@@ -45,12 +45,13 @@ async function loadSubtreeEntries(
   potId?: string | undefined,
   opts?: { date_from?: string | undefined; date_to?: string | undefined } | undefined,
 ): Promise<Entry[]> {
-  await applyDueRecurring(ctx.linkTreeIds);
+  const tz = ctx.settings?.timezone ?? "UTC";
+  await applyDueRecurring(ctx.resolved.pot.id, ctx.linkTreeIds, tz);
   const scopeId = potId ?? ctx.scope.id;
   if (!ctx.subtreeIds.has(scopeId)) throw new Error("That jar isn't in scope.");
   const ids = [...ctx.subtreeIds];
   const db = await getDb();
-  const where: string[] = [`pot_id IN (${placeholders(ids.length)})`];
+  const where: string[] = [`pot_id IN (${placeholders(ids.length)})`, `deleted_at IS NULL`];
   const params: unknown[] = [...ids];
   if (opts?.date_from) {
     where.push(`entry_date >= ?`);
@@ -79,7 +80,11 @@ export async function listPeopleRows(
 
   const [peopleRes, entryPeopleRes, recurringPeopleRes] = await Promise.all([
     db
-      .prepare(`SELECT id, name, archived, pot_id FROM people WHERE pot_id IN (${ph})${archivedFilter} ORDER BY name`)
+      .prepare(
+        `SELECT id, name, archived, pot_id FROM people
+         WHERE pot_id IN (${ph}) AND deleted_at IS NULL${archivedFilter}
+         ORDER BY name`,
+      )
       .bind(...ctx.linkTreeIds)
       .all<RawRow>(),
     db
@@ -87,7 +92,10 @@ export async function listPeopleRows(
         `SELECT DISTINCT p.id, p.name, p.archived, p.pot_id
          FROM entries e
          JOIN people p ON p.id = e.person_id
-         WHERE e.pot_id IN (${ph}) AND e.person_id IS NOT NULL`,
+         WHERE e.pot_id IN (${ph})
+           AND e.deleted_at IS NULL
+           AND e.person_id IS NOT NULL
+           AND p.deleted_at IS NULL`,
       )
       .bind(...ctx.linkTreeIds)
       .all<RawRow>(),
@@ -96,7 +104,10 @@ export async function listPeopleRows(
         `SELECT DISTINCT p.id, p.name, p.archived, p.pot_id
          FROM recurring_entries r
          JOIN people p ON p.id = r.person_id
-         WHERE r.pot_id IN (${ph}) AND r.person_id IS NOT NULL`,
+         WHERE r.pot_id IN (${ph})
+           AND r.deleted_at IS NULL
+           AND r.person_id IS NOT NULL
+           AND p.deleted_at IS NULL`,
       )
       .bind(...ctx.linkTreeIds)
       .all<RawRow>(),
@@ -119,18 +130,23 @@ export async function listPeopleRows(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function resolveDate(input: {
-  entry_date?: string | undefined;
-  relative?: RelativeDate | undefined;
-}): string {
-  if (input.relative) return resolveRelativeDate(input.relative);
-  if (input.entry_date) return assertEntryDate(input.entry_date);
+function resolveDate(
+  input: {
+    entry_date?: string | undefined;
+    relative?: RelativeDate | undefined;
+  },
+  today: string,
+): string {
+  if (input.relative) return resolveRelativeDate(input.relative, today);
+  if (input.entry_date) return assertEntryDate(input.entry_date, today);
   throw new Error("Need a date or a relative word (today, Friday, last week).");
 }
 
 export function buildJarTools(ctx: BrainContext) {
   const viewer = ctx.resolved.link.role === "viewer";
   const canAllocate = ctx.resolved.link.role === "owner" || ctx.resolved.link.role === "editor";
+  const tz = ctx.settings?.timezone ?? "UTC";
+  const personRequired = ctx.settings?.person_required ?? true;
 
   const query_ledger = tool({
     description:
@@ -146,7 +162,7 @@ export function buildJarTools(ctx: BrainContext) {
       limit: z.number().int().min(1).max(100).optional(),
     }),
     execute: async (input) => {
-      const today = todayISO();
+      const today = todayISO(tz);
       const entries = await loadSubtreeEntries(ctx, input.pot_id, {
         date_from: input.date_from,
         date_to: input.date_to,
@@ -296,8 +312,9 @@ export function buildJarTools(ctx: BrainContext) {
       if (!ctx.subtreeIds.has(scopeId)) throw new Error("That jar isn't in scope.");
       const entries = await loadSubtreeEntries(ctx, scopeId);
       const effective = collectSubtreeIds(ctx.tree, scopeId);
-      const { own, totals } = computeJarTotals(scopeId, effective, entries, todayISO());
-      return { own, totals, as_of: todayISO() };
+      const today = todayISO(tz);
+      const { own, totals } = computeJarTotals(scopeId, effective, entries, today);
+      return { own, totals, as_of: today };
     },
   });
 
@@ -329,12 +346,15 @@ export function buildJarTools(ctx: BrainContext) {
       "Repeats and future-dated entries. Recurring items have ruleId (no entryId). jarName is only set when the item lives in a sub-jar. Paused items are listed but not owed.",
     inputSchema: z.object({}),
     execute: async () => {
-      const today = todayISO();
+      const today = todayISO(tz);
       const entries = await loadSubtreeEntries(ctx);
       const db = await getDb();
       const subIds = [...ctx.subtreeIds];
       const recRes = await db
-        .prepare(`SELECT * FROM recurring_entries WHERE pot_id IN (${placeholders(subIds.length)})`)
+        .prepare(
+          `SELECT * FROM recurring_entries
+           WHERE pot_id IN (${placeholders(subIds.length)}) AND deleted_at IS NULL`,
+        )
         .bind(...subIds)
         .all<RawRow>();
       const recurringRows = (recRes.results ?? []).map(mapRecurring);
@@ -589,10 +609,13 @@ export function buildJarTools(ctx: BrainContext) {
           if (input.new_entry) {
             const amountMinor = toMinorUnits(input.new_entry.amount);
             if (amountMinor <= 0) throw new Error("Amount must be greater than zero.");
-            const entryDate = resolveDate({
-              entry_date: input.new_entry.entry_date,
-              relative: input.new_entry.relative,
-            });
+            const entryDate = resolveDate(
+              {
+                entry_date: input.new_entry.entry_date,
+                relative: input.new_entry.relative,
+              },
+              todayISO(tz),
+            );
             let personId = input.new_entry.person_id ?? input.person_id ?? null;
             if (!personId && input.new_entry.person_name) {
               const people = await listPeopleRows(ctx);
@@ -614,10 +637,12 @@ export function buildJarTools(ctx: BrainContext) {
             facts.push(row);
           }
 
-          const needs_person = facts.some((fact) => {
-            const overlay = overlays[fact.id];
-            return !(overlay?.personId ?? fact.person_id);
-          });
+          const needs_person =
+            (personRequired || ctx.resolved.link.role === "scoped_editor") &&
+            facts.some((fact) => {
+              const overlay = overlays[fact.id];
+              return !(overlay?.personId ?? fact.person_id);
+            });
 
           return entriesProposalSchema.parse({
             proposalId: crypto.randomUUID(),
@@ -638,7 +663,10 @@ export function buildJarTools(ctx: BrainContext) {
 
   async function loadScopedEntry(entryId: string) {
     const db = await getDb();
-    const raw = await db.prepare(`SELECT * FROM entries WHERE id = ? LIMIT 1`).bind(entryId).first<RawRow>();
+    const raw = await db
+      .prepare(`SELECT * FROM entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
+      .bind(entryId)
+      .first<RawRow>();
     const data = raw ? mapEntry(raw) : null;
     if (!data || !ctx.subtreeIds.has(data.pot_id)) {
       throw new Error("That row isn't in this jar.");
@@ -650,7 +678,7 @@ export function buildJarTools(ctx: BrainContext) {
   async function loadScopedRule(ruleId: string) {
     const db = await getDb();
     const raw = await db
-      .prepare(`SELECT * FROM recurring_entries WHERE id = ? LIMIT 1`)
+      .prepare(`SELECT * FROM recurring_entries WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
       .bind(ruleId)
       .first<RawRow>();
     const data = raw ? mapRecurring(raw) : null;
@@ -688,7 +716,10 @@ export function buildJarTools(ctx: BrainContext) {
           }
           const entryDate =
             input.relative || input.entry_date
-              ? resolveDate({ entry_date: input.entry_date, relative: input.relative })
+              ? resolveDate(
+                  { entry_date: input.entry_date, relative: input.relative },
+                  todayISO(tz),
+                )
               : undefined;
           const amountMinor = input.amount !== undefined ? toMinorUnits(input.amount) : undefined;
           return editEntryProposalSchema.parse({
@@ -763,7 +794,10 @@ export function buildJarTools(ctx: BrainContext) {
           const rule = await loadScopedRule(input.rule_id);
           const nextDate =
             input.relative || input.next_date
-              ? resolveDate({ entry_date: input.next_date, relative: input.relative })
+              ? resolveDate(
+                  { entry_date: input.next_date, relative: input.relative },
+                  todayISO(tz),
+                )
               : undefined;
           const amountMinor = input.amount !== undefined ? toMinorUnits(input.amount) : undefined;
           const frequency = ruleFrequency(rule.frequency);
@@ -813,10 +847,13 @@ export function buildJarTools(ctx: BrainContext) {
           target_pot_id: z.string().uuid().optional(),
         }),
         execute: async (input) => {
-          const entryDate = resolveDate({
-            entry_date: input.entry_date,
-            relative: input.relative,
-          });
+          const entryDate = resolveDate(
+            {
+              entry_date: input.entry_date,
+              relative: input.relative,
+            },
+            todayISO(tz),
+          );
           let personId = input.person_id ?? null;
           if (!personId && input.person_name) {
             personId = matchPerson(await listPeopleRows(ctx), input.person_name)?.id ?? null;
@@ -835,7 +872,8 @@ export function buildJarTools(ctx: BrainContext) {
             person_id: personId,
             note: input.note ?? null,
             end_date: input.end_date ?? null,
-            needs_person: !personId,
+            needs_person:
+              (personRequired || ctx.resolved.link.role === "scoped_editor") && !personId,
             summary: "Set up a new repeat.",
           });
         },
@@ -890,10 +928,13 @@ export function buildJarTools(ctx: BrainContext) {
             if (hits.length === 1) child = hits[0];
           }
           if (!child) throw new Error("That jar isn't inside this one");
-          const entryDate = resolveDate({
-            entry_date: input.entry_date,
-            relative: input.relative,
-          });
+          const entryDate = resolveDate(
+            {
+              entry_date: input.entry_date,
+              relative: input.relative,
+            },
+            todayISO(tz),
+          );
           return allocateProposalSchema.parse({
             proposalId: crypto.randomUUID(),
             kind: "allocate",

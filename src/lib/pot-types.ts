@@ -1,7 +1,7 @@
 /**
  * Jar shapes the UI and the server both speak. No database client in here.
  */
-import type { PotRow as DbPotRow, RecurringEntryRow } from "@/db/types";
+import type { Json, PotRow as DbPotRow, RecurringEntryRow } from "@/db/types";
 import { isRecurrenceFrequency, type RecurrenceFrequency } from "./recurrence";
 import type { ShareRole } from "./roles";
 
@@ -146,3 +146,34 @@ export type SavedJar = {
   token: string;
   role: ShareRole;
 };
+
+export interface JarSettings {
+  planning_enabled: boolean;
+  person_required: boolean;
+  timezone: string;
+  period_label: string;
+  preset_id: string | null;
+}
+
+export interface DeletedItemSummary {
+  deleteGroup: string;
+  kind: "entry" | "transfer" | "recurring" | "person" | "pot";
+  label: string;
+  detail: string | null;
+  deletedAt: string;
+  deletedBy: string | null;
+  expiresAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  rootPotId: string;
+  actor: string;
+  source: "app" | "share_link" | "jar_brain" | "mcp" | "import" | "system";
+  action: string;
+  entity: string;
+  entityId: string;
+  before: Json | null;
+  after: Json | null;
+  at: string;
+}

@@ -1,5 +1,8 @@
 import { getDb } from "./cf-env.server";
 import { fromBool, mapPerson, mapPot, placeholders, type RawRow } from "@/db/mappers";
+import { buildAuditStatement, resolveAuditActor } from "./audit.server";
+import { isValidTimeZone } from "./jar-format";
+import { upsertJarSettings } from "./jar-settings.server";
 import { toPotConfig, type Person, type PotConfig, type SavedJar } from "./pot-types";
 import { ROLE_RANK, type ShareRole } from "./roles";
 import { getOptionalUserId, requireUserId } from "./session.server";
@@ -15,31 +18,57 @@ export async function createPot(input: {
   name: string;
   currency: string;
   currencySymbol: string;
+  timezone?: string | undefined;
+  personRequired?: boolean | undefined;
 }): Promise<{ pot: PotConfig; token: string; linkedToAccount: boolean }> {
   const db = await getDb();
   const userId = await getOptionalUserId();
   const potId = crypto.randomUUID();
-
-  const potRaw = await db
-    .prepare(
-      `INSERT INTO pots (id, name, currency, currency_symbol, owner_user_id)
-       VALUES (?, ?, ?, ?, ?)
-       RETURNING *`,
-    )
-    .bind(potId, input.name, input.currency, input.currencySymbol, userId)
-    .first<RawRow>();
-
-  if (!potRaw) throw new Error("Failed to create pot");
-  const pot = mapPot(potRaw);
+  const tz = input.timezone && isValidTimeZone(input.timezone) ? input.timezone : "UTC";
+  const personRequired = input.personRequired ?? true;
 
   const ownerToken = generateToken();
-  await db
-    .prepare(
-      `INSERT INTO share_links (id, pot_id, token_hash, role, label)
-       VALUES (?, ?, ?, 'owner', 'Owner')`,
-    )
-    .bind(crypto.randomUUID(), pot.id, hashToken(ownerToken))
-    .run();
+  const linkId = crypto.randomUUID();
+  const actor = userId ? `user:${userId}` : `link:${linkId}`;
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO pots (id, name, currency, currency_symbol, owner_user_id)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .bind(potId, input.name, input.currency, input.currencySymbol, userId),
+    db
+      .prepare(
+        `INSERT INTO share_links (id, pot_id, token_hash, role, label)
+         VALUES (?, ?, ?, 'owner', 'Owner')`,
+      )
+      .bind(linkId, potId, hashToken(ownerToken)),
+    db
+      .prepare(
+        `INSERT INTO jar_settings (root_pot_id, planning_enabled, person_required, timezone, period_label)
+         VALUES (?, 0, ?, ?, 'Period')`,
+      )
+      .bind(potId, fromBool(personRequired), tz),
+    buildAuditStatement(db, {
+      rootPotId: potId,
+      actor,
+      source: userId ? "app" : "share_link",
+      action: "create",
+      entity: "pot",
+      entityId: potId,
+      after: {
+        name: input.name,
+        currency: input.currency,
+        timezone: tz,
+        person_required: personRequired,
+      },
+    }),
+  ]);
+
+  const potRaw = await db.prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`).bind(potId).first<RawRow>();
+  if (!potRaw) throw new Error("Failed to create pot");
+  const pot = mapPot(potRaw);
 
   if (userId) {
     await upsertSavedJar(userId, pot.id, ownerToken, "owner");
@@ -156,7 +185,7 @@ export async function listMyJars(): Promise<SavedJar[]> {
          p.owner_user_id AS p_owner_user_id, p.parent_pot_id AS p_parent_pot_id
        FROM saved_jars sj
        JOIN pots p ON p.id = sj.pot_id
-       WHERE sj.user_id = ?`,
+       WHERE sj.user_id = ? AND p.deleted_at IS NULL`,
     )
     .bind(userId)
     .all<RawRow>();
@@ -265,23 +294,31 @@ export async function upsertPerson(
   const db = await getDb();
   const treeIds = (await loadSubtree(resolved.pot.id)).map((p) => p.id);
   const ph = placeholders(treeIds.length);
+  const audit = await resolveAuditActor(resolved.link.id);
 
   if (input.id) {
     const existing = await db
-      .prepare(`SELECT id, pot_id FROM people WHERE id = ? LIMIT 1`)
+      .prepare(`SELECT * FROM people WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
       .bind(input.id)
-      .first<{ id: string; pot_id: string }>();
+      .first<RawRow>();
     if (!existing) throw new Error("Person not found");
+    const existingPerson = mapPerson(existing);
 
-    const inTree = treeIds.includes(existing.pot_id);
+    const inTree = treeIds.includes(existingPerson.pot_id);
     if (!inTree) {
       const [entryCountRow, recurringCountRow] = await Promise.all([
         db
-          .prepare(`SELECT COUNT(*) AS cnt FROM entries WHERE pot_id IN (${ph}) AND person_id = ?`)
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM entries
+             WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
+          )
           .bind(...treeIds, input.id)
           .first<{ cnt: number }>(),
         db
-          .prepare(`SELECT COUNT(*) AS cnt FROM recurring_entries WHERE pot_id IN (${ph}) AND person_id = ?`)
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM recurring_entries
+             WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
+          )
           .bind(...treeIds, input.id)
           .first<{ cnt: number }>(),
       ]);
@@ -290,74 +327,119 @@ export async function upsertPerson(
 
       const [origEntriesRow, origRecurringRow] = await Promise.all([
         db
-          .prepare(`SELECT COUNT(*) AS cnt FROM entries WHERE pot_id = ? AND person_id = ?`)
-          .bind(existing.pot_id, input.id)
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM entries
+             WHERE pot_id = ? AND person_id = ? AND deleted_at IS NULL`,
+          )
+          .bind(existingPerson.pot_id, input.id)
           .first<{ cnt: number }>(),
         db
-          .prepare(`SELECT COUNT(*) AS cnt FROM recurring_entries WHERE pot_id = ? AND person_id = ?`)
-          .bind(existing.pot_id, input.id)
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM recurring_entries
+             WHERE pot_id = ? AND person_id = ? AND deleted_at IS NULL`,
+          )
+          .bind(existingPerson.pot_id, input.id)
           .first<{ cnt: number }>(),
       ]);
 
       const usedInOriginal = (origEntriesRow?.cnt ?? 0) > 0 || (origRecurringRow?.cnt ?? 0) > 0;
       if (usedInOriginal) {
-        const clonedRaw = await db
-          .prepare(
-            `INSERT INTO people (id, pot_id, name, note, archived)
-             VALUES (?, ?, ?, ?, ?)
-             RETURNING *`,
-          )
-          .bind(
-            crypto.randomUUID(),
-            resolved.pot.id,
-            input.name,
-            input.note ?? null,
-            fromBool(input.archived ?? false),
-          )
-          .first<RawRow>();
-        if (!clonedRaw) throw new Error("Failed to update person");
-        const cloned = mapPerson(clonedRaw);
-
-        await Promise.all([
+        const clonedId = crypto.randomUUID();
+        await db.batch([
+          db
+            .prepare(
+              `INSERT INTO people (id, pot_id, name, note, archived)
+               VALUES (?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              clonedId,
+              resolved.pot.id,
+              input.name,
+              input.note ?? null,
+              fromBool(input.archived ?? false),
+            ),
           db
             .prepare(`UPDATE entries SET person_id = ? WHERE pot_id IN (${ph}) AND person_id = ?`)
-            .bind(cloned.id, ...treeIds, input.id)
-            .run(),
+            .bind(clonedId, ...treeIds, input.id),
           db
-            .prepare(`UPDATE recurring_entries SET person_id = ? WHERE pot_id IN (${ph}) AND person_id = ?`)
-            .bind(cloned.id, ...treeIds, input.id)
-            .run(),
+            .prepare(
+              `UPDATE recurring_entries SET person_id = ? WHERE pot_id IN (${ph}) AND person_id = ?`,
+            )
+            .bind(clonedId, ...treeIds, input.id),
+          buildAuditStatement(db, {
+            rootPotId: resolved.pot.id,
+            actor: audit.actor,
+            source: audit.source,
+            action: "update",
+            entity: "person",
+            entityId: clonedId,
+            before: { name: existingPerson.name, note: existingPerson.note, archived: existingPerson.archived },
+            after: { name: input.name, note: input.note ?? null, archived: input.archived ?? false },
+          }),
         ]);
-        return cloned as Person;
+        const clonedRaw = await db
+          .prepare(`SELECT * FROM people WHERE id = ? LIMIT 1`)
+          .bind(clonedId)
+          .first<RawRow>();
+        if (!clonedRaw) throw new Error("Failed to update person");
+        return mapPerson(clonedRaw) as Person;
       }
     }
 
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE people
+           SET name = ?, note = ?, archived = ?, pot_id = ?
+           WHERE id = ? AND deleted_at IS NULL`,
+        )
+        .bind(
+          input.name,
+          input.note ?? null,
+          fromBool(input.archived ?? false),
+          inTree ? existingPerson.pot_id : resolved.pot.id,
+          input.id,
+        ),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "update",
+        entity: "person",
+        entityId: input.id,
+        before: { name: existingPerson.name, note: existingPerson.note, archived: existingPerson.archived },
+        after: { name: input.name, note: input.note ?? null, archived: input.archived ?? false },
+      }),
+    ]);
     const updatedRaw = await db
-      .prepare(
-        `UPDATE people
-         SET name = ?, note = ?, archived = ?, pot_id = ?
-         WHERE id = ?
-         RETURNING *`,
-      )
-      .bind(
-        input.name,
-        input.note ?? null,
-        fromBool(input.archived ?? false),
-        inTree ? existing.pot_id : resolved.pot.id,
-        input.id,
-      )
+      .prepare(`SELECT * FROM people WHERE id = ? LIMIT 1`)
+      .bind(input.id)
       .first<RawRow>();
     if (!updatedRaw) throw new Error("Failed to update person");
     return mapPerson(updatedRaw) as Person;
   }
 
+  const newId = crypto.randomUUID();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO people (id, pot_id, name, note)
+         VALUES (?, ?, ?, ?)`,
+      )
+      .bind(newId, resolved.pot.id, input.name, input.note ?? null),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "create",
+      entity: "person",
+      entityId: newId,
+      after: { name: input.name, note: input.note ?? null },
+    }),
+  ]);
   const insertedRaw = await db
-    .prepare(
-      `INSERT INTO people (id, pot_id, name, note)
-       VALUES (?, ?, ?, ?)
-       RETURNING *`,
-    )
-    .bind(crypto.randomUUID(), resolved.pot.id, input.name, input.note ?? null)
+    .prepare(`SELECT * FROM people WHERE id = ? LIMIT 1`)
+    .bind(newId)
     .first<RawRow>();
   if (!insertedRaw) throw new Error("Failed to create person");
   return mapPerson(insertedRaw) as Person;
@@ -370,22 +452,29 @@ export async function deletePerson(token: string, personId: string) {
 
   const db = await getDb();
   const treeIds = (await loadSubtree(resolved.pot.id)).map((p) => p.id);
-  const existing = await db
-    .prepare(`SELECT id, pot_id FROM people WHERE id = ? LIMIT 1`)
+  const existingRaw = await db
+    .prepare(`SELECT * FROM people WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
     .bind(personId)
-    .first<{ id: string; pot_id: string }>();
-  if (!existing) throw new Error("Person not found");
+    .first<RawRow>();
+  if (!existingRaw) throw new Error("Person not found");
+  const existing = mapPerson(existingRaw);
 
   const inTree = treeIds.includes(existing.pot_id);
   if (!inTree) {
     const ph = placeholders(treeIds.length);
     const [entryCountRow, recurringCountRow] = await Promise.all([
       db
-        .prepare(`SELECT COUNT(*) AS cnt FROM entries WHERE pot_id IN (${ph}) AND person_id = ?`)
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM entries
+           WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
+        )
         .bind(...treeIds, personId)
         .first<{ cnt: number }>(),
       db
-        .prepare(`SELECT COUNT(*) AS cnt FROM recurring_entries WHERE pot_id IN (${ph}) AND person_id = ?`)
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM recurring_entries
+           WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
+        )
         .bind(...treeIds, personId)
         .first<{ cnt: number }>(),
     ]);
@@ -393,7 +482,29 @@ export async function deletePerson(token: string, personId: string) {
     if (!isTaggedInTree) throw new Error("Person not found");
   }
 
-  await db.prepare(`DELETE FROM people WHERE id = ?`).bind(personId).run();
+  const audit = await resolveAuditActor(resolved.link.id);
+  const nowIso = new Date().toISOString();
+  const deleteGroup = crypto.randomUUID();
+
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE people
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE id = ? AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, personId),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "delete",
+      entity: "person",
+      entityId: personId,
+      before: { name: existing.name, note: existing.note, delete_group: deleteGroup },
+      after: null,
+    }),
+  ]);
   return { ok: true };
 }
 
@@ -407,21 +518,33 @@ export async function createShareLink(
 
   const db = await getDb();
   const newToken = generateToken();
+  const linkId = crypto.randomUUID();
+  const audit = await resolveAuditActor(resolved.link.id);
 
-  await db
-    .prepare(
-      `INSERT INTO share_links (id, pot_id, token_hash, label, role, allowed_person_ids)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      resolved.pot.id,
-      hashToken(newToken),
-      input.label,
-      input.role,
-      JSON.stringify(input.allowedPersonIds ?? []),
-    )
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO share_links (id, pot_id, token_hash, label, role, allowed_person_ids)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        linkId,
+        resolved.pot.id,
+        hashToken(newToken),
+        input.label,
+        input.role,
+        JSON.stringify(input.allowedPersonIds ?? []),
+      ),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "create",
+      entity: "share_link",
+      entityId: linkId,
+      after: { label: input.label, role: input.role },
+    }),
+  ]);
 
   return { token: newToken };
 }
@@ -432,23 +555,81 @@ export async function revokeShareLink(token: string, linkId: string) {
   if (resolved.link.role !== "owner") throw new Error("Only owners can revoke links");
 
   const db = await getDb();
-  await db
-    .prepare(`UPDATE share_links SET revoked = 1 WHERE id = ? AND pot_id = ?`)
-    .bind(linkId, resolved.pot.id)
-    .run();
+  const audit = await resolveAuditActor(resolved.link.id);
+  await db.batch([
+    db
+      .prepare(`UPDATE share_links SET revoked = 1 WHERE id = ? AND pot_id = ?`)
+      .bind(linkId, resolved.pot.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "revoke",
+      entity: "share_link",
+      entityId: linkId,
+      before: { revoked: false },
+      after: { revoked: true },
+    }),
+  ]);
 }
 
 export async function updatePotSettings(
   token: string,
-  input: { potId?: string | undefined; name?: string | undefined },
+  input: {
+    potId?: string | undefined;
+    name?: string | undefined;
+    timezone?: string | undefined;
+    personRequired?: boolean | undefined;
+    planningEnabled?: boolean | undefined;
+    periodLabel?: string | undefined;
+  },
 ) {
   const { resolved, scope } = await resolveScope(token, input.potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can change settings");
 
   const db = await getDb();
+  const audit = await resolveAuditActor(resolved.link.id);
+
+  if (input.name !== undefined && input.name !== scope.name) {
+    await db.batch([
+      db
+        .prepare(`UPDATE pots SET name = ? WHERE id = ? AND deleted_at IS NULL`)
+        .bind(input.name, scope.id),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "update",
+        entity: "pot",
+        entityId: scope.id,
+        before: { name: scope.name },
+        after: { name: input.name },
+      }),
+    ]);
+  }
+
+  const hasJarSettingsPatch =
+    input.timezone !== undefined ||
+    input.personRequired !== undefined ||
+    input.planningEnabled !== undefined ||
+    input.periodLabel !== undefined;
+
+  if (hasJarSettingsPatch) {
+    await upsertJarSettings(
+      resolved.pot.id,
+      {
+        timezone: input.timezone,
+        person_required: input.personRequired,
+        planning_enabled: input.planningEnabled,
+        period_label: input.periodLabel,
+      },
+      audit,
+    );
+  }
+
   const updatedRaw = await db
-    .prepare(`UPDATE pots SET name = ? WHERE id = ? RETURNING *`)
-    .bind(input.name ?? scope.name, scope.id)
+    .prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`)
+    .bind(scope.id)
     .first<RawRow>();
 
   if (!updatedRaw) throw new Error("Failed to update pot settings");

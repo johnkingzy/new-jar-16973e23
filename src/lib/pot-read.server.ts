@@ -19,6 +19,7 @@ import {
   type ShareLink,
 } from "./pot-types";
 import { getOptionalUserId } from "./session.server";
+import { getJarSettings } from "./jar-settings.server";
 import { applyDueRecurring } from "./recurring.server";
 import { resolveScope } from "./pot-scope.server";
 
@@ -26,19 +27,27 @@ export async function getPotData(token: string, potId?: string | undefined) {
   const { resolved, scope, tree } = await resolveScope(token, potId);
 
   const db = await getDb();
-  const userId = await getOptionalUserId();
+  const [userId, settings] = await Promise.all([
+    getOptionalUserId(),
+    getJarSettings(resolved.pot.id),
+  ]);
   const treeIds = tree.map((p) => p.id);
   const ph = placeholders(treeIds.length);
 
   // Before anything is counted: whatever fell due today becomes a real entry.
-  await applyDueRecurring(treeIds);
+  await applyDueRecurring(resolved.pot.id, treeIds, settings.timezone);
 
   const [peopleRes, entriesRes, entryPeopleRes, linksRes, recurringRes, recurringPeopleRes] =
     await Promise.all([
-      db.prepare(`SELECT * FROM people WHERE pot_id IN (${ph}) ORDER BY name`).bind(...treeIds).all<RawRow>(),
+      db
+        .prepare(`SELECT * FROM people WHERE pot_id IN (${ph}) AND deleted_at IS NULL ORDER BY name`)
+        .bind(...treeIds)
+        .all<RawRow>(),
       db
         .prepare(
-          `SELECT * FROM entries WHERE pot_id IN (${ph}) ORDER BY entry_date DESC, created_at DESC`,
+          `SELECT * FROM entries
+           WHERE pot_id IN (${ph}) AND deleted_at IS NULL
+           ORDER BY entry_date DESC, created_at DESC`,
         )
         .bind(...treeIds)
         .all<RawRow>(),
@@ -46,7 +55,10 @@ export async function getPotData(token: string, potId?: string | undefined) {
         .prepare(
           `SELECT DISTINCT p.* FROM entries e
            JOIN people p ON p.id = e.person_id
-           WHERE e.pot_id IN (${ph}) AND e.person_id IS NOT NULL`,
+           WHERE e.pot_id IN (${ph})
+             AND e.deleted_at IS NULL
+             AND e.person_id IS NOT NULL
+             AND p.deleted_at IS NULL`,
         )
         .bind(...treeIds)
         .all<RawRow>(),
@@ -58,12 +70,18 @@ export async function getPotData(token: string, potId?: string | undefined) {
         )
         .bind(resolved.pot.id)
         .all<RawRow>(),
-      db.prepare(`SELECT * FROM recurring_entries WHERE pot_id IN (${ph})`).bind(...treeIds).all<RawRow>(),
+      db
+        .prepare(`SELECT * FROM recurring_entries WHERE pot_id IN (${ph}) AND deleted_at IS NULL`)
+        .bind(...treeIds)
+        .all<RawRow>(),
       db
         .prepare(
           `SELECT DISTINCT p.* FROM recurring_entries r
            JOIN people p ON p.id = r.person_id
-           WHERE r.pot_id IN (${ph}) AND r.person_id IS NOT NULL`,
+           WHERE r.pot_id IN (${ph})
+             AND r.deleted_at IS NULL
+             AND r.person_id IS NOT NULL
+             AND p.deleted_at IS NULL`,
         )
         .bind(...treeIds)
         .all<RawRow>(),
@@ -82,7 +100,7 @@ export async function getPotData(token: string, potId?: string | undefined) {
     return rest as Omit<ShareLink, "token_hash">;
   });
 
-  const today = todayISO();
+  const today = todayISO(settings.timezone);
   const money = computePotNodeStats(tree, entries, today);
   const stats = new Map<string, PotNodeStat>();
   for (const node of tree) {
@@ -160,5 +178,7 @@ export async function getPotData(token: string, potId?: string | undefined) {
     totals,
     upcoming,
     links,
+    settings,
+    today,
   };
 }

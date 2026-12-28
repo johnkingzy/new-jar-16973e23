@@ -41,9 +41,12 @@ export async function buildSystemPrompt(ctx: BrainContext): Promise<string> {
     2,
   );
 
+  const tz = ctx.settings?.timezone ?? "UTC";
+  const today = todayISO(tz);
+
   return [
     ...brainVoice(ctx.scope.currency_symbol),
-    `Today (UTC): ${todayISO()}.`,
+    `Today (${tz}): ${today}.`,
     `Role: ${ctx.resolved.link.role}.${allowed ? ` Limited to: ${allowed}.` : ""}`,
     `Jar Context (Canonical IDs):`,
     `\`\`\`json`,
