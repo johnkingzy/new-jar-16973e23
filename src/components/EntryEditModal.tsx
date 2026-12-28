@@ -8,7 +8,7 @@ type EntryEdit = {
   id: string;
   direction?: "in" | "out" | undefined;
   amount?: number | undefined;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate?: string | undefined;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;

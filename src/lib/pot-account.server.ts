@@ -1,8 +1,9 @@
+import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import { getDb } from "./cf-env.server";
 import { fromBool, mapPerson, mapPot, placeholders, type RawRow } from "@/db/mappers";
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
 import { isValidTimeZone } from "./jar-format";
-import { upsertJarSettings } from "./jar-settings.server";
+import { getJarSettings } from "./jar-settings.server";
 import { toPotConfig, type Person, type PotConfig, type SavedJar } from "./pot-types";
 import { ROLE_RANK, type ShareRole } from "./roles";
 import { getOptionalUserId, requireUserId } from "./session.server";
@@ -461,25 +462,7 @@ export async function deletePerson(token: string, personId: string) {
 
   const inTree = treeIds.includes(existing.pot_id);
   if (!inTree) {
-    const ph = placeholders(treeIds.length);
-    const [entryCountRow, recurringCountRow] = await Promise.all([
-      db
-        .prepare(
-          `SELECT COUNT(*) AS cnt FROM entries
-           WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
-        )
-        .bind(...treeIds, personId)
-        .first<{ cnt: number }>(),
-      db
-        .prepare(
-          `SELECT COUNT(*) AS cnt FROM recurring_entries
-           WHERE pot_id IN (${ph}) AND person_id = ? AND deleted_at IS NULL`,
-        )
-        .bind(...treeIds, personId)
-        .first<{ cnt: number }>(),
-    ]);
-    const isTaggedInTree = (entryCountRow?.cnt ?? 0) > 0 || (recurringCountRow?.cnt ?? 0) > 0;
-    if (!isTaggedInTree) throw new Error("Person not found");
+    throw new Error("That person belongs to another jar and can't be removed from here");
   }
 
   const audit = await resolveAuditActor(resolved.link.id);
@@ -587,11 +570,16 @@ export async function updatePotSettings(
   const { resolved, scope } = await resolveScope(token, input.potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can change settings");
 
+  if (input.timezone !== undefined && !isValidTimeZone(input.timezone)) {
+    throw new Error(`Invalid time zone: ${input.timezone}`);
+  }
+
   const db = await getDb();
   const audit = await resolveAuditActor(resolved.link.id);
+  const stmts: D1PreparedStatement[] = [];
 
   if (input.name !== undefined && input.name !== scope.name) {
-    await db.batch([
+    stmts.push(
       db
         .prepare(`UPDATE pots SET name = ? WHERE id = ? AND deleted_at IS NULL`)
         .bind(input.name, scope.id),
@@ -605,7 +593,7 @@ export async function updatePotSettings(
         before: { name: scope.name },
         after: { name: input.name },
       }),
-    ]);
+    );
   }
 
   const hasJarSettingsPatch =
@@ -615,16 +603,50 @@ export async function updatePotSettings(
     input.periodLabel !== undefined;
 
   if (hasJarSettingsPatch) {
-    await upsertJarSettings(
-      resolved.pot.id,
-      {
-        timezone: input.timezone,
-        person_required: input.personRequired,
-        planning_enabled: input.planningEnabled,
-        period_label: input.periodLabel,
-      },
-      audit,
+    const before = await getJarSettings(resolved.pot.id);
+    const next = {
+      planning_enabled: input.planningEnabled ?? before.planning_enabled,
+      person_required: input.personRequired ?? before.person_required,
+      timezone: input.timezone ?? before.timezone,
+      period_label: input.periodLabel ?? before.period_label,
+      preset_id: before.preset_id,
+    };
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO jar_settings (root_pot_id, planning_enabled, person_required, timezone, period_label, preset_id, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           ON CONFLICT(root_pot_id) DO UPDATE SET
+             planning_enabled = excluded.planning_enabled,
+             person_required = excluded.person_required,
+             timezone = excluded.timezone,
+             period_label = excluded.period_label,
+             preset_id = excluded.preset_id,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          resolved.pot.id,
+          fromBool(next.planning_enabled),
+          fromBool(next.person_required),
+          next.timezone,
+          next.period_label,
+          next.preset_id,
+        ),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "update",
+        entity: "jar_settings",
+        entityId: resolved.pot.id,
+        before,
+        after: next,
+      }),
     );
+  }
+
+  if (stmts.length > 0) {
+    await db.batch(stmts);
   }
 
   const updatedRaw = await db

@@ -50,6 +50,12 @@ export async function listDeletedItems(token: string): Promise<DeletedItemSummar
   if (resolved.link.role !== "owner") throw new Error("Only owners can view deleted items");
 
   const db = await getDb();
+  // Opportunistically purge expired rows (> 30 days) and sweep their R2/xAI storage.
+  try {
+    await purgeExpiredSoftDeletes(resolved.pot.id);
+  } catch (err) {
+    console.error("[listDeletedItems] purgeExpiredSoftDeletes failed", err);
+  }
   const tree = await loadFullTreeIncludingDeleted(resolved.pot.id);
   const treeIds = tree.map((p) => p.id);
   const ph = placeholders(treeIds.length);
@@ -174,6 +180,12 @@ export async function restoreDeleteGroup(
   if (resolved.link.role !== "owner") throw new Error("Only owners can restore deleted items");
 
   const db = await getDb();
+  // Opportunistically purge expired rows (> 30 days) and sweep their R2/xAI storage.
+  try {
+    await purgeExpiredSoftDeletes(resolved.pot.id);
+  } catch (err) {
+    console.error("[listDeletedItems] purgeExpiredSoftDeletes failed", err);
+  }
   const tree = await loadFullTreeIncludingDeleted(resolved.pot.id);
   const treeIds = tree.map((p) => p.id);
   const ph = placeholders(treeIds.length);
@@ -223,6 +235,35 @@ export async function restoreDeleteGroup(
 
   if (allDeletedAts.some((ts) => ts < cutoff)) {
     throw new Error("This deleted item is past the 30-day restore window");
+  }
+
+  // Ensure no restored row would be orphaned under a still-deleted parent or transfer counterparty pot.
+  const restoringPotIds = new Set(pots.map((p) => p.id));
+  const activePotIds = new Set(tree.filter((p) => !p.deleted_at).map((p) => p.id));
+  const potWillBeActive = (potId: string) => activePotIds.has(potId) || restoringPotIds.has(potId);
+
+  for (const pot of pots) {
+    if (pot.parent_pot_id && !potWillBeActive(pot.parent_pot_id)) {
+      throw new Error("Restore the parent jar first before restoring this sub-jar");
+    }
+  }
+  for (const entry of entries) {
+    if (!potWillBeActive(entry.pot_id)) {
+      throw new Error("Restore the jar this entry belongs to first");
+    }
+    if (entry.transfer_pot_id && !potWillBeActive(entry.transfer_pot_id)) {
+      throw new Error("Restore the linked sub-jar first before restoring this move");
+    }
+  }
+  for (const person of people) {
+    if (!potWillBeActive(person.pot_id)) {
+      throw new Error("Restore the jar this person belongs to first");
+    }
+  }
+  for (const rule of recurring) {
+    if (!potWillBeActive(rule.pot_id)) {
+      throw new Error("Restore the jar this repeat belongs to first");
+    }
   }
 
   // Check for active person name collisions before restoring any people rows.

@@ -271,6 +271,7 @@ function ProposalParts({
               jars={jars}
               currencySymbol={currencySymbol}
               canEdit={canEdit}
+              requirePerson={proposal.needs_person}
               confirming={confirming}
               resolution={resolutions[proposal.proposalId]}
               onConfirm={onConfirmFacts}
