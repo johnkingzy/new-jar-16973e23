@@ -4,6 +4,8 @@ import { fromBool, mapPerson, mapPot, placeholders, type RawRow } from "@/db/map
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
 import { isValidTimeZone } from "./jar-format";
 import { getJarSettings } from "./jar-settings.server";
+import { applyPresetToJar } from "./presets.server";
+import { getPresetById } from "./presets";
 import { toPotConfig, type Person, type PotConfig, type SavedJar } from "./pot-types";
 import { ROLE_RANK, type ShareRole } from "./roles";
 import { getOptionalUserId, requireUserId } from "./session.server";
@@ -21,7 +23,11 @@ export async function createPot(input: {
   currencySymbol: string;
   timezone?: string | undefined;
   personRequired?: boolean | undefined;
+  presetId?: string | undefined;
 }): Promise<{ pot: PotConfig; token: string; linkedToAccount: boolean }> {
+  if (input.presetId && !getPresetById(input.presetId)) {
+    throw new Error(`Unknown preset: ${input.presetId}`);
+  }
   const db = await getDb();
   const userId = await getOptionalUserId();
   const potId = crypto.randomUUID();
@@ -73,6 +79,12 @@ export async function createPot(input: {
 
   if (userId) {
     await upsertSavedJar(userId, pot.id, ownerToken, "owner");
+  }
+
+  if (input.presetId) {
+    await applyPresetToJar(ownerToken, input.presetId, {
+      overrideTimezone: !input.timezone,
+    });
   }
 
   return {
