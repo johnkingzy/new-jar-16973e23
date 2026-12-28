@@ -1,4 +1,5 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
+import { placeholders } from "@/db/mappers";
 import type { BrainContext } from "./access.server";
 import type { BrainFeedbackVote, BrainMessageFeedback } from "./types";
 import { assistantClientMessageId } from "./hydrate";
@@ -9,24 +10,29 @@ export async function listMessageFeedback(
   threadId: string,
 ): Promise<BrainMessageFeedback[]> {
   await assertThread(ctx, threadId);
-  const { data: messages, error: messageError } = await supabaseAdmin
-    .from("brain_messages")
-    .select("id, client_message_id")
-    .eq("thread_id", threadId)
-    .eq("role", "assistant");
-  if (messageError) throw new Error("Couldn't load feedback.");
-  const ids = (messages ?? []).map((row) => row.id);
+  const db = await getDb();
+  const msgRes = await db
+    .prepare(
+      `SELECT id, client_message_id FROM brain_messages
+       WHERE thread_id = ? AND role = 'assistant'`,
+    )
+    .bind(threadId)
+    .all<{ id: string; client_message_id: string | null }>();
+
+  const messages = msgRes.results ?? [];
+  const ids = messages.map((row) => row.id);
   if (ids.length === 0) return [];
 
-  const { data, error } = await supabaseAdmin
-    .from("brain_message_feedback")
-    .select("message_id, vote")
-    .eq("user_id", ctx.userId)
-    .in("message_id", ids);
-  if (error) throw new Error("Couldn't load feedback.");
+  const fbRes = await db
+    .prepare(
+      `SELECT message_id, vote FROM brain_message_feedback
+       WHERE user_id = ? AND message_id IN (${placeholders(ids.length)})`,
+    )
+    .bind(ctx.userId, ...ids)
+    .all<{ message_id: string; vote: string }>();
 
-  const clientIdById = new Map((messages ?? []).map((row) => [row.id, row.client_message_id]));
-  return (data ?? []).flatMap((row) => {
+  const clientIdById = new Map(messages.map((row) => [row.id, row.client_message_id]));
+  return (fbRes.results ?? []).flatMap((row) => {
     if (row.vote !== "helpful" && row.vote !== "not_helpful") return [];
     return [
       {
@@ -44,14 +50,18 @@ export async function setMessageFeedback(
 ): Promise<{ vote: BrainFeedbackVote }> {
   await assertThread(ctx, input.threadId);
   const prefix = assistantClientMessageId(input.messageId);
-  const { data: assistants, error: findError } = await supabaseAdmin
-    .from("brain_messages")
-    .select("id, client_message_id")
-    .eq("thread_id", input.threadId)
-    .eq("role", "assistant")
-    .order("created_at", { ascending: false });
-  if (findError) throw new Error("Couldn't save that feedback.");
-  const message = (assistants ?? []).find((row) => {
+  const db = await getDb();
+
+  const msgRes = await db
+    .prepare(
+      `SELECT id, client_message_id FROM brain_messages
+       WHERE thread_id = ? AND role = 'assistant'
+       ORDER BY created_at DESC`,
+    )
+    .bind(input.threadId)
+    .all<{ id: string; client_message_id: string | null }>();
+
+  const message = (msgRes.results ?? []).find((row) => {
     const stored = row.client_message_id;
     return (
       row.id === input.messageId ||
@@ -62,14 +72,14 @@ export async function setMessageFeedback(
   });
   if (!message) throw new Error("That reply isn't on this chat.");
 
-  const { error } = await supabaseAdmin.from("brain_message_feedback").upsert(
-    {
-      message_id: message.id,
-      user_id: ctx.userId,
-      vote: input.vote,
-    },
-    { onConflict: "message_id,user_id" },
-  );
-  if (error) throw new Error("Couldn't save that feedback.");
+  await db
+    .prepare(
+      `INSERT INTO brain_message_feedback (id, message_id, user_id, vote)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(message_id, user_id) DO UPDATE SET vote = excluded.vote`,
+    )
+    .bind(crypto.randomUUID(), message.id, ctx.userId, input.vote)
+    .run();
+
   return { vote: input.vote };
 }

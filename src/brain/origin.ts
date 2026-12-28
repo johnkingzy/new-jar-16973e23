@@ -21,8 +21,7 @@ export function originAllowed(origin: string | null): boolean {
     return url.port === "3000" || url.port === "";
   }
   if (url.protocol !== "https:") return false;
-  if (url.hostname === "new-jar.lovable.app") return true;
-  if (url.hostname === "lovable.app" || url.hostname.endsWith(".lovable.app")) return true;
-  if (url.hostname === "lovable.dev" || url.hostname.endsWith(".lovable.dev")) return true;
+  if (url.hostname === "kip.6hints.com") return true;
+  if (url.hostname === "workers.dev" || url.hostname.endsWith(".workers.dev")) return true;
   return false;
 }

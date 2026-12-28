@@ -1,40 +1,34 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "./cf-env.server";
+import { mapRecurring, placeholders, type RawRow } from "@/db/mappers";
 import { todayISO } from "./jar-format";
 import { toRecurringRule } from "./pot-types";
 import { advanceDate } from "./recurrence";
 
 /** How many missed occurrences one read is willing to catch up on. */
 const MAX_CATCH_UP = 120;
-/**
- * Books every recurring entry that has come due, then moves its rule on to the
- * next date. Called on read, which is what makes "applied on the day itself"
- * true without a scheduler: whoever opens the jar first that day writes the
- * entry, and until then the occurrence shows as upcoming.
- *
- * Each occurrence is claimed with a compare-and-swap on `next_date`, so two
- * simultaneous reads can't book the same payment twice.
- */
+
 export async function applyDueRecurring(potIds: string[]): Promise<void> {
   if (potIds.length === 0) return;
-  const supabase = supabaseAdmin;
+  const db = await getDb();
   const today = todayISO();
 
-  const { data: due, error } = await supabase
-    .from("recurring_entries")
-    .select("*")
-    .in("pot_id", potIds)
-    .eq("paused", false)
-    .lte("next_date", today);
-
-  // A jar that can't book its repeats is still worth showing, so log and move on
-  // rather than failing the whole read.
-  if (error) {
-    console.error("[applyDueRecurring] lookup failed", error.message);
+  let dueRows: RawRow[] = [];
+  try {
+    const res = await db
+      .prepare(
+        `SELECT * FROM recurring_entries
+         WHERE pot_id IN (${placeholders(potIds.length)}) AND paused = 0 AND next_date <= ?`,
+      )
+      .bind(...potIds, today)
+      .all<RawRow>();
+    dueRows = res.results ?? [];
+  } catch (err) {
+    console.error("[applyDueRecurring] lookup failed", err);
     return;
   }
 
-  for (const row of due ?? []) {
-    const rule = toRecurringRule(row);
+  for (const raw of dueRows) {
+    const rule = toRecurringRule(mapRecurring(raw));
     let cursor = rule.next_date;
 
     for (let step = 0; step < MAX_CATCH_UP; step += 1) {
@@ -42,36 +36,40 @@ export async function applyDueRecurring(potIds: string[]): Promise<void> {
       if (rule.end_date && cursor > rule.end_date) break;
 
       const following = advanceDate(cursor, rule.frequency);
-      const { data: claimed } = await supabase
-        .from("recurring_entries")
-        .update({ next_date: following })
-        .eq("id", rule.id)
-        .eq("next_date", cursor)
-        .select("id")
-        .maybeSingle();
+      const claimed = await db
+        .prepare(
+          `UPDATE recurring_entries SET next_date = ?
+           WHERE id = ? AND next_date = ?
+           RETURNING id`,
+        )
+        .bind(following, rule.id, cursor)
+        .first<{ id: string }>();
 
-      // Somebody else claimed this occurrence, or the rule changed underneath us.
       if (!claimed) break;
 
-      const { error: insertError } = await supabase.from("entries").insert({
-        pot_id: rule.pot_id,
-        direction: rule.direction,
-        amount: rule.amount,
-        person_id: rule.person_id,
-        entry_date: cursor,
-        note: rule.note,
-        recurring_entry_id: rule.id,
-      });
-
-      if (insertError) {
-        // Hand the occurrence back so it isn't silently skipped. The next read
-        // retries it.
-        await supabase
-          .from("recurring_entries")
-          .update({ next_date: cursor })
-          .eq("id", rule.id)
-          .eq("next_date", following);
-        console.error("[applyDueRecurring] booking failed", insertError.message);
+      try {
+        await db
+          .prepare(
+            `INSERT INTO entries (id, pot_id, direction, amount, person_id, entry_date, note, recurring_entry_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            crypto.randomUUID(),
+            rule.pot_id,
+            rule.direction,
+            rule.amount,
+            rule.person_id,
+            cursor,
+            rule.note,
+            rule.id,
+          )
+          .run();
+      } catch (err) {
+        await db
+          .prepare(`UPDATE recurring_entries SET next_date = ? WHERE id = ? AND next_date = ?`)
+          .bind(cursor, rule.id, following)
+          .run();
+        console.error("[applyDueRecurring] booking failed", err);
         break;
       }
 

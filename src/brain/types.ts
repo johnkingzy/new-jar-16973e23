@@ -2,7 +2,7 @@
  * Client-safe brain types. Values from this module may be imported from routes
  * and components. Keep server clients and node builtins out.
  */
-import type { Json } from "@/integrations/supabase/types";
+import type { Json } from "@/db/types";
 
 export type BrainFactStatus = "pending" | "booking" | "booked" | "dismissed";
 export type BrainFactKind = "upload" | "chat";

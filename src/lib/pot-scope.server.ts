@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "./cf-env.server";
+import { mapPot, parseStringArray, placeholders, toBool, type RawRow } from "@/db/mappers";
 import {
   toPotConfig,
   type PotConfig,
@@ -18,48 +19,74 @@ export function generateToken(): string {
 }
 
 export async function resolveLink(token: string): Promise<ResolvedLink | null> {
-  const supabase = supabaseAdmin;
+  const db = await getDb();
   const tokenHash = hashToken(token);
 
-  const { data, error } = await supabase
-    .from("share_links")
-    .select("*, pots(*)")
-    .eq("token_hash", tokenHash)
-    .eq("revoked", false)
-    .single();
+  const row = await db
+    .prepare(
+      `SELECT
+         sl.id AS sl_id,
+         sl.pot_id AS sl_pot_id,
+         sl.token_hash AS sl_token_hash,
+         sl.label AS sl_label,
+         sl.role AS sl_role,
+         sl.allowed_person_ids AS sl_allowed_person_ids,
+         sl.revoked AS sl_revoked,
+         p.id AS p_id,
+         p.name AS p_name,
+         p.currency AS p_currency,
+         p.currency_symbol AS p_currency_symbol,
+         p.owner_user_id AS p_owner_user_id,
+         p.parent_pot_id AS p_parent_pot_id,
+         p.created_at AS p_created_at
+       FROM share_links sl
+       JOIN pots p ON p.id = sl.pot_id
+       WHERE sl.token_hash = ? AND sl.revoked = 0
+       LIMIT 1`,
+    )
+    .bind(tokenHash)
+    .first<RawRow>();
 
-  if (error || !data) return null;
+  if (!row) return null;
 
   const link: ShareLink = {
-    id: data.id,
-    pot_id: data.pot_id,
-    token_hash: data.token_hash,
-    label: data.label,
-    role: data.role as ShareRole,
-    allowed_person_ids: data.allowed_person_ids ?? [],
-    revoked: data.revoked,
+    id: String(row["sl_id"]),
+    pot_id: String(row["sl_pot_id"]),
+    token_hash: String(row["sl_token_hash"]),
+    label: (row["sl_label"] as string | null) ?? null,
+    role: row["sl_role"] as ShareRole,
+    allowed_person_ids: parseStringArray(row["sl_allowed_person_ids"]),
+    revoked: toBool(row["sl_revoked"]),
   };
 
-  const potRow = data.pots as unknown as PotRow;
+  const potRow: PotRow = {
+    id: String(row["p_id"]),
+    name: String(row["p_name"]),
+    currency: String(row["p_currency"]),
+    currency_symbol: String(row["p_currency_symbol"]),
+    owner_user_id: (row["p_owner_user_id"] as string | null) ?? null,
+    parent_pot_id: (row["p_parent_pot_id"] as string | null) ?? null,
+    created_at: String(row["p_created_at"]),
+  };
 
   return { pot: toPotConfig(potRow), link, ownerUserId: potRow.owner_user_id };
 }
 
 /** Every jar in the tree rooted at `rootId`, including the root itself. */
 export async function loadSubtree(rootId: string): Promise<PotRow[]> {
-  const supabase = supabaseAdmin;
-  const { data: root } = await supabase.from("pots").select("*").eq("id", rootId).maybeSingle();
-  if (!root) return [];
+  const db = await getDb();
+  const rootRaw = await db.prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`).bind(rootId).first<RawRow>();
+  if (!rootRaw) return [];
 
-  const all: PotRow[] = [root];
+  const all: PotRow[] = [mapPot(rootRaw)];
   let frontier = [rootId];
-  // Depth-bounded so a cycle introduced by bad data can never spin forever.
   for (let depth = 0; depth < 12 && frontier.length > 0; depth += 1) {
-    const { data: children } = await supabase
-      .from("pots")
-      .select("*")
-      .in("parent_pot_id", frontier);
-    const fresh = (children ?? []).filter((c) => !all.some((p) => p.id === c.id));
+    const res = await db
+      .prepare(`SELECT * FROM pots WHERE parent_pot_id IN (${placeholders(frontier.length)})`)
+      .bind(...frontier)
+      .all<RawRow>();
+    const children = (res.results ?? []).map(mapPot);
+    const fresh = children.filter((c) => !all.some((p) => p.id === c.id));
     if (fresh.length === 0) break;
     all.push(...fresh);
     frontier = fresh.map((c) => c.id);

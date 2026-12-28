@@ -1,5 +1,6 @@
-import type { Json } from "@/integrations/supabase/types";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Json } from "@/db/types";
+import { getDb } from "@/lib/cf-env.server";
+import { parseJson, placeholders, type RawRow } from "@/db/mappers";
 import {
   allocateToSubJar,
   cancelRecurring,
@@ -31,13 +32,16 @@ type FactRow = {
 };
 
 async function reapStaleBookings(brainId: string): Promise<void> {
+  const db = await getDb();
   const cutoff = new Date(Date.now() - STALE_BOOKING_MS).toISOString();
-  await supabaseAdmin
-    .from("brain_facts")
-    .update({ status: "pending", updated_at: new Date().toISOString() })
-    .eq("brain_id", brainId)
-    .eq("status", "booking")
-    .lt("updated_at", cutoff);
+  await db
+    .prepare(
+      `UPDATE brain_facts
+       SET status = 'pending', updated_at = ?
+       WHERE brain_id = ? AND status = 'booking' AND updated_at < ?`,
+    )
+    .bind(new Date().toISOString(), brainId, cutoff)
+    .run();
 }
 
 function canWriteEntries(ctx: BrainContext): boolean {
@@ -64,17 +68,26 @@ export async function confirmFacts(
   if (!canWriteEntries(ctx)) throw new Error("Not allowed to add entries");
   await reapStaleBookings(ctx.brain.id);
 
-  const { data: facts, error } = await supabaseAdmin
-    .from("brain_facts")
-    .select(
-      "id, person_id, target_pot_id, direction, amount, entry_date, note, merchant, matched_entry_id, raw",
-    )
-    .eq("brain_id", ctx.brain.id)
-    .in("id", input.factIds)
-    .eq("status", "pending");
+  if (input.factIds.length === 0) {
+    return { booked: 0, summary: "Booked 0 rows." };
+  }
 
-  if (error) throw new Error("Couldn't load those rows.");
-  if (!facts || facts.length !== input.factIds.length) {
+  const db = await getDb();
+  const factsRes = await db
+    .prepare(
+      `SELECT id, person_id, target_pot_id, direction, amount, entry_date, note, merchant, matched_entry_id, raw
+       FROM brain_facts
+       WHERE brain_id = ? AND id IN (${placeholders(input.factIds.length)}) AND status = 'pending'`,
+    )
+    .bind(ctx.brain.id, ...input.factIds)
+    .all<RawRow>();
+
+  const facts: FactRow[] = (factsRes.results ?? []).map((row) => ({
+    ...(row as unknown as FactRow),
+    raw: parseJson<Json>(row["raw"], {}),
+  }));
+
+  if (facts.length !== input.factIds.length) {
     throw new Error("Some of those rows are no longer pending.");
   }
 
@@ -99,38 +112,33 @@ export async function confirmFacts(
   let failed = 0;
   let firstError: string | null = null;
 
-  for (const fact of facts as FactRow[]) {
+  for (const fact of facts) {
     const overlay = overlays[fact.id];
     const personId = overlay?.personId ?? fact.person_id;
     const targetPotId = overlay?.targetPotId ?? fact.target_pot_id;
     if (!personId) continue;
 
-    const { data: claimed } = await supabaseAdmin
-      .from("brain_facts")
-      .update({
-        status: "booking",
-        person_id: personId,
-        target_pot_id: targetPotId,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", fact.id)
-      .eq("status", "pending")
-      .select("id")
-      .maybeSingle();
+    const claimed = await db
+      .prepare(
+        `UPDATE brain_facts
+         SET status = 'booking', person_id = ?, target_pot_id = ?, updated_at = ?
+         WHERE id = ? AND status = 'pending'
+         RETURNING id`,
+      )
+      .bind(personId, targetPotId, new Date().toISOString(), fact.id)
+      .first<{ id: string }>();
     if (!claimed) continue;
 
     try {
       if (treat.has(fact.id) && fact.matched_entry_id) {
-        const { error: bookError } = await supabaseAdmin
-          .from("brain_facts")
-          .update({
-            status: "booked",
-            booked_entry_id: fact.matched_entry_id,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", fact.id)
-          .eq("status", "booking");
-        if (bookError) throw bookError;
+        await db
+          .prepare(
+            `UPDATE brain_facts
+             SET status = 'booked', booked_entry_id = ?, updated_at = ?
+             WHERE id = ? AND status = 'booking'`,
+          )
+          .bind(fact.matched_entry_id, new Date().toISOString(), fact.id)
+          .run();
         booked += 1;
         continue;
       }
@@ -145,30 +153,27 @@ export async function confirmFacts(
       });
       if (!created.entryId) throw new Error("Failed to create entry");
 
-      const { error: bookError } = await supabaseAdmin
-        .from("brain_facts")
-        .update({
-          status: "booked",
-          booked_entry_id: created.entryId,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", fact.id)
-        .eq("status", "booking");
-      if (bookError) throw bookError;
+      await db
+        .prepare(
+          `UPDATE brain_facts
+           SET status = 'booked', booked_entry_id = ?, updated_at = ?
+           WHERE id = ? AND status = 'booking'`,
+        )
+        .bind(created.entryId, new Date().toISOString(), fact.id)
+        .run();
       booked += 1;
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : "Couldn't book that row.";
       firstError = firstError ?? message;
-      await supabaseAdmin
-        .from("brain_facts")
-        .update({
-          status: "pending",
-          raw: mergeRaw(fact.raw, { last_error: message }),
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", fact.id)
-        .eq("status", "booking");
+      await db
+        .prepare(
+          `UPDATE brain_facts
+           SET status = 'pending', raw = ?, updated_at = ?
+           WHERE id = ? AND status = 'booking'`,
+        )
+        .bind(JSON.stringify(mergeRaw(fact.raw, { last_error: message })), new Date().toISOString(), fact.id)
+        .run();
     }
   }
 
@@ -209,16 +214,21 @@ export async function dismissFacts(
   if (!canWriteEntries(ctx)) throw new Error("Not allowed to add entries");
   await reapStaleBookings(ctx.brain.id);
 
-  const { data, error } = await supabaseAdmin
-    .from("brain_facts")
-    .update({ status: "dismissed", updated_at: new Date().toISOString() })
-    .eq("brain_id", ctx.brain.id)
-    .in("id", factIds)
-    .in("status", ["pending", "booking"])
-    .select("id");
+  let dismissed = 0;
+  if (factIds.length > 0) {
+    const db = await getDb();
+    const res = await db
+      .prepare(
+        `UPDATE brain_facts
+         SET status = 'dismissed', updated_at = ?
+         WHERE brain_id = ? AND id IN (${placeholders(factIds.length)}) AND status IN ('pending', 'booking')
+         RETURNING id`,
+      )
+      .bind(new Date().toISOString(), ctx.brain.id, ...factIds)
+      .all<{ id: string }>();
+    dismissed = res.results?.length ?? 0;
+  }
 
-  if (error) throw new Error("Couldn't skip those rows.");
-  const dismissed = data?.length ?? 0;
   const summary = dismissed === 1 ? "Skipped 1 row." : `Skipped ${dismissed} rows.`;
   if (proposalId) {
     await recordProposalResolution(ctx, {
@@ -244,14 +254,8 @@ export async function patchFact(
 ): Promise<{ ok: true }> {
   if (!canWriteEntries(ctx)) throw new Error("Not allowed to add entries");
 
-  const patch: {
-    person_id?: string;
-    target_pot_id?: string;
-    note?: string | null;
-    entry_date?: string;
-    amount?: number;
-    updated_at: string;
-  } = { updated_at: new Date().toISOString() };
+  const sets: string[] = ["updated_at = ?"];
+  const params: unknown[] = [new Date().toISOString()];
 
   if (input.personId) {
     if (
@@ -260,31 +264,41 @@ export async function patchFact(
     ) {
       throw new Error("Not allowed to add entries for this person");
     }
-    patch.person_id = input.personId;
+    sets.push("person_id = ?");
+    params.push(input.personId);
   }
   if (input.targetPotId) {
     if (!ctx.subtreeIds.has(input.targetPotId)) throw new Error("That jar isn't in scope.");
-    patch.target_pot_id = input.targetPotId;
+    sets.push("target_pot_id = ?");
+    params.push(input.targetPotId);
   }
-  if (input.note !== undefined) patch.note = input.note;
-  if (input.entryDate) patch.entry_date = input.entryDate;
+  if (input.note !== undefined) {
+    sets.push("note = ?");
+    params.push(input.note);
+  }
+  if (input.entryDate) {
+    sets.push("entry_date = ?");
+    params.push(input.entryDate);
+  }
   if (input.amountMajor !== undefined) {
     const amount = toMinorUnits(input.amountMajor);
     if (amount <= 0) throw new Error("Amount must be greater than zero.");
-    patch.amount = amount;
+    sets.push("amount = ?");
+    params.push(amount);
   }
 
-  const { data, error } = await supabaseAdmin
-    .from("brain_facts")
-    .update(patch)
-    .eq("id", input.factId)
-    .eq("brain_id", ctx.brain.id)
-    .eq("status", "pending")
-    .select("id")
-    .maybeSingle();
+  const db = await getDb();
+  const updated = await db
+    .prepare(
+      `UPDATE brain_facts
+       SET ${sets.join(", ")}
+       WHERE id = ? AND brain_id = ? AND status = 'pending'
+       RETURNING id`,
+    )
+    .bind(...params, input.factId, ctx.brain.id)
+    .first<{ id: string }>();
 
-  if (error) throw new Error("Couldn't edit that row.");
-  if (!data) throw new Error("That row is no longer pending.");
+  if (!updated) throw new Error("That row is no longer pending.");
   return { ok: true };
 }
 

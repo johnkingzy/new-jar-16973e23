@@ -2,7 +2,7 @@
  * xAI Files + Collections. Used only when a scan/xlsx needs chunks or when
  * search_documents first asks for a file. Default upload never calls this.
  */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
 
 const FILES_URL = "https://api.x.ai/v1/files";
 const SEARCH_URL = "https://api.x.ai/v1/documents/search";
@@ -220,11 +220,11 @@ export async function ensureBrainCollection(brain: {
 }): Promise<string> {
   if (brain.xai_collection_id) return brain.xai_collection_id;
   const collectionId = await createCollection(collectionNameFor(brain.pot_id));
-  const { error } = await supabaseAdmin
-    .from("jar_brains")
-    .update({ xai_collection_id: collectionId })
-    .eq("id", brain.id);
-  if (error) throw new Error("Couldn't save the collection id.");
+  const db = await getDb();
+  await db
+    .prepare(`UPDATE jar_brains SET xai_collection_id = ? WHERE id = ?`)
+    .bind(collectionId, brain.id)
+    .run();
   brain.xai_collection_id = collectionId;
   return collectionId;
 }
@@ -241,16 +241,20 @@ export async function recreateBrainCollection(brain: {
       // Sweep anyway. Orphaned collections still bill.
     }
   }
+  const db = await getDb();
   try {
     const collectionId = await createCollection(collectionNameFor(brain.pot_id));
-    await supabaseAdmin
-      .from("jar_brains")
-      .update({ xai_collection_id: collectionId })
-      .eq("id", brain.id);
+    await db
+      .prepare(`UPDATE jar_brains SET xai_collection_id = ? WHERE id = ?`)
+      .bind(collectionId, brain.id)
+      .run();
     brain.xai_collection_id = collectionId;
     return collectionId;
   } catch {
-    await supabaseAdmin.from("jar_brains").update({ xai_collection_id: null }).eq("id", brain.id);
+    await db
+      .prepare(`UPDATE jar_brains SET xai_collection_id = NULL WHERE id = ?`)
+      .bind(brain.id)
+      .run();
     brain.xai_collection_id = null;
     return null;
   }

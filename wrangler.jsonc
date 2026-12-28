@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "money-jar",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat", "enable_nodejs_fs_module"],
+  "observability": {
+    "enabled": true
+  },
+  "workers_dev": true,
+  "preview_urls": true,
+  "routes": [
+    {
+      "pattern": "kip.6hints.com",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "money-jar-db",
+      "database_id": "227b6a8b-8150-4492-bf1d-4ea20ed1ec79",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BRAIN_SOURCES",
+      "bucket_name": "money-jar-brain-sources"
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, Result } from "antd";
 import { AppThemeProvider } from "@/components/ThemeProvider";
 import { THEME_INIT_SCRIPT } from "@/theme/theme-mode";
@@ -17,7 +17,6 @@ import { THEME_INIT_SCRIPT } from "@/theme/theme-mode";
 // from public/) so it gets minified, hashed and long-cached like any other asset.
 import antdCss from "../antd.generated.css?url";
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
   return (
@@ -41,9 +40,6 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
@@ -80,7 +76,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Money Jar" },
       { name: "description", content: "A shared money pot for tracking money in and money out." },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Money Jar" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

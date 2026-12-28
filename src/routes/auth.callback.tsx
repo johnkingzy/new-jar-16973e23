@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import type { EmailOtpType } from "@supabase/supabase-js";
 import { Button, Result, Spin, Typography } from "antd";
-import { supabase } from "@/integrations/supabase/client";
+import { getStoredToken, setStoredSession } from "@/lib/auth-client";
+import { verifyLinkFn } from "@/lib/auth.functions";
 
 export const Route = createFileRoute("/auth/callback")({
   head: () => ({
@@ -11,16 +11,6 @@ export const Route = createFileRoute("/auth/callback")({
   component: AuthCallbackPage,
 });
 
-/**
- * Landing spot for the tappable link in the auth email. Supabase can deliver the
- * session two ways depending on flow:
- *   - implicit: `#access_token=...&refresh_token=...`
- *   - PKCE / token hash: `?token_hash=...&type=...`
- *
- * This route only establishes the session. Any stashed jar is deliberately left
- * alone for /jars to ask about, so there is exactly one place that claims a jar
- * and exactly one place that asks permission first.
- */
 function AuthCallbackPage() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -32,38 +22,15 @@ function AuthCallbackPage() {
 
     const run = async () => {
       const url = new URL(window.location.href);
-      const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
-
-      const hashError = hash.get("error_description") ?? url.searchParams.get("error_description");
-      if (hashError) {
-        setError(decodeURIComponent(hashError).replace(/\+/g, " "));
-        return;
-      }
-
-      const accessToken = hash.get("access_token");
-      const refreshToken = hash.get("refresh_token");
       const tokenHash = url.searchParams.get("token_hash");
-      const type = (url.searchParams.get("type") ?? "email") as EmailOtpType;
 
       try {
-        if (accessToken && refreshToken) {
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (sessionError) throw sessionError;
-        } else if (tokenHash) {
-          const { error: verifyError } = await supabase.auth.verifyOtp({
-            token_hash: tokenHash,
-            type,
-          });
-          if (verifyError) throw verifyError;
-        } else {
-          const { data } = await supabase.auth.getSession();
-          if (!data.session) {
-            setError("That link is missing its sign-in details. Try entering the code instead.");
-            return;
-          }
+        if (tokenHash) {
+          const res = await verifyLinkFn({ data: { tokenHash } });
+          setStoredSession(res.token, res.user);
+        } else if (!getStoredToken()) {
+          setError("That link is missing its sign-in details. Try entering the code instead.");
+          return;
         }
       } catch {
         setError("That link didn't work. It may have expired or already been used.");

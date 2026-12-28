@@ -1,4 +1,5 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "./cf-env.server";
+import { fromBool, mapEntry, mapRecurring, placeholders, type RawRow } from "@/db/mappers";
 import { todayISO } from "./jar-format";
 import { toRecurringRule, type Entry, type EntryDirection, type RecurringRule } from "./pot-types";
 import { advanceDate, nextOccurrenceFrom, type RecurrenceFrequency } from "./recurrence";
@@ -26,30 +27,28 @@ export async function createEntry(
     throw new Error("Not allowed to add entries for this person");
   }
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
 
-  const { data: person } = await supabase
-    .from("people")
-    .select("id, pot_id")
-    .eq("id", input.personId)
-    .maybeSingle();
+  const person = await db
+    .prepare(`SELECT id, pot_id FROM people WHERE id = ? LIMIT 1`)
+    .bind(input.personId)
+    .first<{ id: string; pot_id: string }>();
   if (!person) throw new Error("Person not found");
 
   const treeIds = tree.map((p) => p.id);
   if (!treeIds.includes(person.pot_id)) {
-    const [{ count: entryCount }, { count: recurringCount }] = await Promise.all([
-      supabase
-        .from("entries")
-        .select("id", { count: "exact", head: true })
-        .in("pot_id", treeIds)
-        .eq("person_id", input.personId),
-      supabase
-        .from("recurring_entries")
-        .select("id", { count: "exact", head: true })
-        .in("pot_id", treeIds)
-        .eq("person_id", input.personId),
+    const ph = placeholders(treeIds.length);
+    const [entryCountRow, recurringCountRow] = await Promise.all([
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM entries WHERE pot_id IN (${ph}) AND person_id = ?`)
+        .bind(...treeIds, input.personId)
+        .first<{ cnt: number }>(),
+      db
+        .prepare(`SELECT COUNT(*) AS cnt FROM recurring_entries WHERE pot_id IN (${ph}) AND person_id = ?`)
+        .bind(...treeIds, input.personId)
+        .first<{ cnt: number }>(),
     ]);
-    const isTaggedInTree = (entryCount ?? 0) > 0 || (recurringCount ?? 0) > 0;
+    const isTaggedInTree = (entryCountRow?.cnt ?? 0) > 0 || (recurringCountRow?.cnt ?? 0) > 0;
     if (!isTaggedInTree) {
       throw new Error("Person not found");
     }
@@ -60,77 +59,69 @@ export async function createEntry(
       throw new Error("The end date is before the first payment");
     }
 
-    // Recorded as a rule only. Booking the whole series up front would mean
-    // deleting rows to pause or cancel it, and the point of a repeat is that
-    // stopping it leaves what already happened alone.
-    const { error: ruleError } = await supabase.from("recurring_entries").insert({
-      pot_id: scope.id,
-      direction: input.direction,
-      amount: input.amount,
-      person_id: input.personId,
-      note: input.note ?? null,
-      frequency: input.recurrence.frequency,
-      next_date: input.entryDate,
-      end_date: input.recurrence.endDate ?? null,
-    });
+    await db
+      .prepare(
+        `INSERT INTO recurring_entries (id, pot_id, direction, amount, person_id, note, frequency, next_date, end_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        scope.id,
+        input.direction,
+        input.amount,
+        input.personId,
+        input.note ?? null,
+        input.recurrence.frequency,
+        input.entryDate,
+        input.recurrence.endDate ?? null,
+      )
+      .run();
 
-    if (ruleError) throw new Error("Failed to set up the repeat");
-
-    // A repeat starting today (or backdated) books straight away instead of
-    // waiting for the next read.
     await applyDueRecurring([scope.id]);
     return { ok: true, recurring: true, entryId: null, jarName: null };
   }
 
-  const { data, error } = await supabase
-    .from("entries")
-    .insert({
-      pot_id: scope.id,
-      direction: input.direction,
-      amount: input.amount,
-      person_id: input.personId,
-      entry_date: input.entryDate,
-      note: input.note ?? null,
-    })
-    .select("id")
-    .single();
+  const entryId = crypto.randomUUID();
+  await db
+    .prepare(
+      `INSERT INTO entries (id, pot_id, direction, amount, person_id, entry_date, note)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      entryId,
+      scope.id,
+      input.direction,
+      input.amount,
+      input.personId,
+      input.entryDate,
+      input.note ?? null,
+    )
+    .run();
 
-  if (error || !data) throw new Error("Failed to create entry");
-  return { ok: true, recurring: false, entryId: data.id, jarName: null };
+  return { ok: true, recurring: false, entryId, jarName: null };
 }
 
-/**
- * Finds a repeat inside the tree this link covers. Repeats live on a jar, so the
- * same tree check every other write does applies here too.
- */
 async function resolveRule(
   token: string,
   ruleId: string,
 ): Promise<{ rule: RecurringRule; role: ShareRole }> {
   const { resolved, tree } = await resolveScope(token, undefined);
-  const supabase = supabaseAdmin;
+  const db = await getDb();
 
-  const { data } = await supabase
-    .from("recurring_entries")
-    .select("*")
-    .eq("id", ruleId)
-    .maybeSingle();
+  const raw = await db
+    .prepare(`SELECT * FROM recurring_entries WHERE id = ? LIMIT 1`)
+    .bind(ruleId)
+    .first<RawRow>();
 
-  if (!data || !tree.some((p) => p.id === data.pot_id)) throw new Error("Repeat not found");
-  return { rule: toRecurringRule(data), role: resolved.link.role };
+  if (!raw || !tree.some((p) => p.id === raw["pot_id"])) throw new Error("Repeat not found");
+  return { rule: toRecurringRule(mapRecurring(raw)), role: resolved.link.role };
 }
 
-/**
- * Pausing leaves the rule and its history in place; nothing is booked while it's
- * paused. Resuming skips the occurrences that went by rather than backfilling
- * them -- a paused repeat means "don't take this money", so charging for it
- * retrospectively would be the wrong reading.
- */
 export async function setRecurringPaused(token: string, ruleId: string, paused: boolean) {
   const { rule, role } = await resolveRule(token, ruleId);
   if (role === "viewer") throw new Error("Not allowed to change repeats");
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
   const today = todayISO();
   const nextDate = paused
     ? rule.next_date
@@ -140,21 +131,15 @@ export async function setRecurringPaused(token: string, ruleId: string, paused: 
     throw new Error("This repeat has already reached its end date");
   }
 
-  const { error } = await supabase
-    .from("recurring_entries")
-    .update({ paused, next_date: nextDate })
-    .eq("id", ruleId);
-  if (error) throw new Error("Failed to update the repeat");
+  await db
+    .prepare(`UPDATE recurring_entries SET paused = ?, next_date = ? WHERE id = ?`)
+    .bind(fromBool(paused), nextDate, ruleId)
+    .run();
 
   if (!paused) await applyDueRecurring([rule.pot_id]);
   return { ok: true };
 }
 
-/**
- * Changes the live rule. Booked rows stay as they were; the next occurrence
- * uses whatever this writes. Pass `paused` without `nextDate` to skip missed
- * dates on resume, same as setRecurringPaused.
- */
 export async function updateRecurring(
   token: string,
   ruleId: string,
@@ -180,7 +165,7 @@ export async function updateRecurring(
     throw new Error("Not allowed to change repeats for this person");
   }
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
   const today = todayISO();
   const frequency = input.frequency ?? rule.frequency;
   const paused = input.paused ?? rule.paused;
@@ -196,35 +181,34 @@ export async function updateRecurring(
     throw new Error("Amount must be greater than zero");
   }
 
-  const { error } = await supabase
-    .from("recurring_entries")
-    .update({
-      amount: input.amount ?? rule.amount,
-      next_date: nextDate,
+  await db
+    .prepare(
+      `UPDATE recurring_entries
+       SET amount = ?, next_date = ?, frequency = ?, paused = ?, person_id = ?, note = ?, end_date = ?
+       WHERE id = ?`,
+    )
+    .bind(
+      input.amount ?? rule.amount,
+      nextDate,
       frequency,
-      paused,
-      person_id: input.personId ?? rule.person_id,
-      note: input.note === undefined ? rule.note : input.note,
-      end_date: endDate,
-    })
-    .eq("id", ruleId);
-  if (error) throw new Error("Failed to update the repeat");
+      fromBool(paused),
+      input.personId ?? rule.person_id,
+      input.note === undefined ? rule.note : input.note,
+      endDate,
+      ruleId,
+    )
+    .run();
 
   if (!paused) await applyDueRecurring([rule.pot_id]);
   return { ok: true };
 }
 
-/**
- * Stops a repeat for good. Entries it already booked stay: they are payments that
- * really happened, and deleting them would rewrite the jar's history.
- */
 export async function cancelRecurring(token: string, ruleId: string) {
   const { rule, role } = await resolveRule(token, ruleId);
   if (role === "viewer") throw new Error("Not allowed to change repeats");
 
-  const supabase = supabaseAdmin;
-  const { error } = await supabase.from("recurring_entries").delete().eq("id", rule.id);
-  if (error) throw new Error("Failed to stop the repeat");
+  const db = await getDb();
+  await db.prepare(`DELETE FROM recurring_entries WHERE id = ?`).bind(rule.id).run();
   return { ok: true };
 }
 
@@ -244,13 +228,13 @@ export async function updateEntry(
   const { resolved, scope } = await resolveScope(token, input.potId);
   if (resolved.link.role === "viewer") throw new Error("Not allowed to edit entries");
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
 
-  const { data: existing } = await supabase
-    .from("entries")
-    .select("*")
-    .eq("id", entryId)
-    .maybeSingle();
+  const existingRaw = await db
+    .prepare(`SELECT * FROM entries WHERE id = ? LIMIT 1`)
+    .bind(entryId)
+    .first<RawRow>();
+  const existing = existingRaw ? mapEntry(existingRaw) : null;
   if (!existing || existing.pot_id !== scope.id) throw new Error("Entry not found");
   if (existing.transfer_group) {
     throw new Error("Money moved between jars can't be edited -- remove it and move it again");
@@ -281,55 +265,53 @@ export async function updateEntry(
     if (input.recurrence.endDate && input.recurrence.endDate < nextDate) {
       throw new Error("The end date is before the next payment");
     }
-    const { data: rule, error: ruleError } = await supabase
-      .from("recurring_entries")
-      .insert({
-        pot_id: existing.pot_id,
+    const newRuleId = crypto.randomUUID();
+    await db
+      .prepare(
+        `INSERT INTO recurring_entries (id, pot_id, direction, amount, person_id, note, frequency, next_date, end_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        newRuleId,
+        existing.pot_id,
         direction,
         amount,
-        person_id: personId,
-        note: note ?? null,
-        frequency: input.recurrence.frequency,
-        next_date: nextDate,
-        end_date: input.recurrence.endDate ?? null,
-      })
-      .select("id")
-      .single();
-    if (ruleError || !rule) throw new Error("Failed to set up the repeat");
-    recurringEntryId = rule.id;
+        personId,
+        note ?? null,
+        input.recurrence.frequency,
+        nextDate,
+        input.recurrence.endDate ?? null,
+      )
+      .run();
+    recurringEntryId = newRuleId;
   }
 
-  const { data, error } = await supabase
-    .from("entries")
-    .update({
-      direction,
-      amount,
-      person_id: personId,
-      entry_date: entryDate,
-      note,
-      recurring_entry_id: recurringEntryId,
-    })
-    .eq("id", entryId)
-    .select()
-    .single();
+  const updatedRaw = await db
+    .prepare(
+      `UPDATE entries
+       SET direction = ?, amount = ?, person_id = ?, entry_date = ?, note = ?, recurring_entry_id = ?
+       WHERE id = ?
+       RETURNING *`,
+    )
+    .bind(direction, amount, personId, entryDate, note, recurringEntryId, entryId)
+    .first<RawRow>();
 
-  if (error || !data) throw new Error("Failed to update entry");
+  if (!updatedRaw) throw new Error("Failed to update entry");
   if (input.recurrence) await applyDueRecurring([existing.pot_id]);
-  return data as Entry;
+  return mapEntry(updatedRaw) as Entry;
 }
 
 export async function deleteEntry(token: string, entryId: string, potId?: string | undefined) {
   const { resolved, scope } = await resolveScope(token, potId);
   if (resolved.link.role === "viewer") throw new Error("Not allowed to delete entries");
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
 
-  const { data: existing } = await supabase
-    .from("entries")
-    .select("*")
-    .eq("id", entryId)
-    .maybeSingle();
-  // Already gone (e.g. double-click or stale list): treat as success.
+  const existingRaw = await db
+    .prepare(`SELECT * FROM entries WHERE id = ? LIMIT 1`)
+    .bind(entryId)
+    .first<RawRow>();
+  const existing = existingRaw ? mapEntry(existingRaw) : null;
   if (!existing) return { ok: true };
   if (existing.pot_id !== scope.id) throw new Error("Entry not found");
 
@@ -341,17 +323,10 @@ export async function deleteEntry(token: string, entryId: string, potId?: string
   }
 
   if (existing.transfer_group) {
-    // Both halves of a move go together, otherwise one jar keeps money the other
-    // no longer shows leaving.
-    const { error: pairError } = await supabase
-      .from("entries")
-      .delete()
-      .eq("transfer_group", existing.transfer_group);
-    if (pairError) throw new Error("Failed to delete entry");
+    await db.prepare(`DELETE FROM entries WHERE transfer_group = ?`).bind(existing.transfer_group).run();
     return { ok: true };
   }
 
-  const { error } = await supabase.from("entries").delete().eq("id", entryId);
-  if (error) throw new Error("Failed to delete entry");
+  await db.prepare(`DELETE FROM entries WHERE id = ?`).bind(entryId).run();
   return { ok: true };
 }

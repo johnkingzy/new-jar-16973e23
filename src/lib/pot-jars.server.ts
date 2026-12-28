@@ -1,5 +1,6 @@
 import crypto from "crypto";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "./cf-env.server";
+import { mapPot, type RawRow } from "@/db/mappers";
 import type { LinkableJar } from "./jar-types";
 import { collectSubtreeIds } from "./jar-totals";
 import { adoptOutsidePeople } from "./people-repair.server";
@@ -19,30 +20,28 @@ export async function createSubJar(
   const { resolved, scope } = await resolveScope(token, input.parentPotId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can add sub-jars");
 
-  const supabase = supabaseAdmin;
-  const { data, error } = await supabase
-    .from("pots")
-    .insert({
-      name: input.name,
-      currency: input.currency ?? resolved.pot.currency,
-      currency_symbol: input.currencySymbol ?? resolved.pot.currency_symbol,
-      owner_user_id: resolved.ownerUserId,
-      parent_pot_id: scope.id,
-    })
-    .select()
-    .single();
+  const db = await getDb();
+  const id = crypto.randomUUID();
+  const row = await db
+    .prepare(
+      `INSERT INTO pots (id, name, currency, currency_symbol, owner_user_id, parent_pot_id)
+       VALUES (?, ?, ?, ?, ?, ?)
+       RETURNING *`,
+    )
+    .bind(
+      id,
+      input.name,
+      input.currency ?? resolved.pot.currency,
+      input.currencySymbol ?? resolved.pot.currency_symbol,
+      resolved.ownerUserId,
+      scope.id,
+    )
+    .first<RawRow>();
 
-  if (error || !data) throw new Error("Failed to create sub-jar");
-  return toPotConfig(data);
+  if (!row) throw new Error("Failed to create sub-jar");
+  return toPotConfig(mapPot(row));
 }
 
-/**
- * The signed-in user's own jars that could be moved inside this one, so the UI
- * can offer a list to pick from instead of asking for a pasted link.
- *
- * Only standalone jars they own are eligible, and never a jar that is already
- * part of this tree.
- */
 export async function listLinkableJars(
   token: string,
   potId?: string | undefined,
@@ -53,22 +52,21 @@ export async function listLinkableJars(
   const userId = await getOptionalUserId();
   if (!userId) return [];
 
-  const supabase = supabaseAdmin;
-  const { data, error } = await supabase
-    .from("saved_jars")
-    .select("pot_id, pots(id, name, currency, currency_symbol, parent_pot_id, owner_user_id)")
-    .eq("user_id", userId)
-    .eq("role", "owner");
-
-  if (error) throw new Error("Couldn't load your jars.");
+  const db = await getDb();
+  const res = await db
+    .prepare(
+      `SELECT p.id, p.name, p.currency, p.currency_symbol, p.parent_pot_id, p.owner_user_id
+       FROM saved_jars sj
+       JOIN pots p ON p.id = sj.pot_id
+       WHERE sj.user_id = ? AND sj.role = 'owner'`,
+    )
+    .bind(userId)
+    .all<RawRow>();
 
   const treeIds = new Set(tree.map((p) => p.id));
 
-  return (data ?? []).flatMap((row) => {
-    const pot = row.pots as unknown as PotRow | null;
-    if (!pot) return [];
-    // Ownership is checked against the jar itself, not the saved role, so a
-    // revoked or downgraded link can't be used to move somebody else's jar.
+  return (res.results ?? []).flatMap((row) => {
+    const pot = mapPot(row);
     if (pot.owner_user_id !== userId) return [];
     if (pot.parent_pot_id) return [];
     if (treeIds.has(pot.id)) return [];
@@ -83,12 +81,6 @@ export async function listLinkableJars(
   });
 }
 
-/**
- * Places an existing standalone jar inside this tree. The caller must hold the
- * owner link of this jar and own the jar being moved, the jar must not already
- * live inside another one, and the move must never create a loop (a jar
- * containing itself).
- */
 export async function linkSubJar(
   token: string,
   parentPotId: string | undefined,
@@ -98,12 +90,12 @@ export async function linkSubJar(
   const { resolved, scope, tree } = await resolveScope(token, parentPotId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can link jars");
 
-  const supabase = supabaseAdmin;
-  const { data: child } = await supabase
-    .from("pots")
-    .select("*")
-    .eq("id", childPotId)
-    .maybeSingle();
+  const db = await getDb();
+  const childRaw = await db
+    .prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`)
+    .bind(childPotId)
+    .first<RawRow>();
+  const child = childRaw ? mapPot(childRaw) : null;
 
   if (!child) throw new Error("That jar doesn't exist anymore");
   if (child.owner_user_id !== userId) {
@@ -114,57 +106,37 @@ export async function linkSubJar(
   }
   if (child.parent_pot_id) throw new Error("That jar is already inside another jar");
 
-  // If the jar we're attaching has the current jar anywhere beneath it, the
-  // tree would become a circle.
   const childTree = await loadSubtree(child.id);
   if (childTree.some((p) => p.id === scope.id || p.id === resolved.pot.id)) {
     throw new Error("Can't link a jar inside itself");
   }
 
-  // People named on either side but living outside the joined tree get a home
-  // on the link root before the jars are joined. A failure leaves the tree as
-  // it was, so the same link can be tried again.
   const joinedIds = [...new Set([...tree.map((pot) => pot.id), ...childTree.map((pot) => pot.id)])];
   await adoptOutsidePeople(resolved.pot.id, joinedIds);
 
-  const { error } = await supabase
-    .from("pots")
-    .update({ parent_pot_id: scope.id })
-    .eq("id", child.id);
-  if (error) throw new Error("Failed to link jar");
+  await db.prepare(`UPDATE pots SET parent_pot_id = ? WHERE id = ?`).bind(scope.id, child.id).run();
   return { ok: true, potId: child.id, name: child.name };
 }
 
-/**
- * Takes a sub-jar back out of the tree without deleting it: the jar keeps its
- * entries and its own share links, so it works standalone again. The transfer
- * entries that fed it stay as history on both sides.
- */
 export async function unlinkSubJar(token: string, potId: string) {
   const { resolved, scope, tree } = await resolveScope(token, potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can unlink jars");
   if (!scope.parent_pot_id) throw new Error("The top jar can't be unlinked");
 
-  // The jar and everything nested in it leave together. Anyone still named on
-  // the jars that stay is given a home on the direct parent first.
   const leaving = collectSubtreeIds(tree, scope.id);
   const remainingTreeIds = tree.map((pot) => pot.id).filter((id) => !leaving.has(id));
   await adoptOutsidePeople(scope.parent_pot_id, remainingTreeIds);
 
-  const { error } = await supabaseAdmin
-    .from("pots")
-    .update({ parent_pot_id: null })
-    .eq("id", scope.id);
-  if (error) throw new Error("Failed to unlink jar");
+  const db = await getDb();
+  await db.prepare(`UPDATE pots SET parent_pot_id = NULL WHERE id = ?`).bind(scope.id).run();
   return { ok: true };
 }
 
 export async function renameSubJar(token: string, potId: string, name: string) {
   const { resolved, scope } = await resolveScope(token, potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can rename jars");
-  const supabase = supabaseAdmin;
-  const { error } = await supabase.from("pots").update({ name }).eq("id", scope.id);
-  if (error) throw new Error("Failed to rename jar");
+  const db = await getDb();
+  await db.prepare(`UPDATE pots SET name = ? WHERE id = ?`).bind(name, scope.id).run();
   return { ok: true };
 }
 
@@ -173,25 +145,14 @@ export async function deleteSubJar(token: string, potId: string) {
   if (resolved.link.role !== "owner") throw new Error("Only owners can delete jars");
   if (scope.id === resolved.pot.id) throw new Error("You can't delete the top jar from here");
 
-  const supabase = supabaseAdmin;
-  // Sweep Storage and xAI before the pot row cascades. Dynamic import keeps
-  // pots.server out of the brain module cycle (brain already imports createEntry).
+  const db = await getDb();
   const { onPotDeleted } = await import("@/brain/sources.server");
   await onPotDeleted(scope.id);
-  // Deleting a sub-jar also undoes the allocations that fed it, so the parent
-  // jar's balance goes back to what it was before the money was set aside.
-  await supabase.from("entries").delete().eq("transfer_pot_id", scope.id);
-  const { error } = await supabase.from("pots").delete().eq("id", scope.id);
-  if (error) throw new Error("Failed to delete jar");
+  await db.prepare(`DELETE FROM entries WHERE transfer_pot_id = ?`).bind(scope.id).run();
+  await db.prepare(`DELETE FROM pots WHERE id = ?`).bind(scope.id).run();
   return { ok: true };
 }
 
-/**
- * Moves money between the open jar and a direct child as a linked pair of
- * entries. The house total does not change: parent own goes down and the child
- * goes up, or the reverse. `direction: "in"` files into the child, `"out"`
- * pulls it back.
- */
 export async function allocateToSubJar(
   token: string,
   input: {
@@ -230,52 +191,57 @@ export async function allocateToSubJar(
     child = { id: match.id, name: match.name };
   }
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
   const group = crypto.randomUUID();
+  const parentEntryId = crypto.randomUUID();
+  const childEntryId = crypto.randomUUID();
   const parentNote = input.note ?? (intoChild ? `To ${child.name}` : `From ${child.name}`);
   const childNote = input.note ?? (intoChild ? `From ${scope.name}` : `To ${scope.name}`);
 
   try {
-    const { data, error } = await supabase
-      .from("entries")
-      .insert([
-        {
-          pot_id: scope.id,
-          direction: (intoChild ? "out" : "in") as EntryDirection,
-          amount: input.amount,
-          entry_date: input.entryDate,
-          note: parentNote,
-          transfer_pot_id: child.id,
-          transfer_group: group,
-        },
-        {
-          pot_id: child.id,
-          direction: (intoChild ? "in" : "out") as EntryDirection,
-          amount: input.amount,
-          entry_date: input.entryDate,
-          note: childNote,
-          transfer_pot_id: scope.id,
-          transfer_group: group,
-        },
-      ])
-      .select("id, pot_id, transfer_group");
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO entries (id, pot_id, direction, amount, entry_date, note, transfer_pot_id, transfer_group)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          parentEntryId,
+          scope.id,
+          intoChild ? "out" : "in",
+          input.amount,
+          input.entryDate,
+          parentNote,
+          child.id,
+          group,
+        ),
+      db
+        .prepare(
+          `INSERT INTO entries (id, pot_id, direction, amount, entry_date, note, transfer_pot_id, transfer_group)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          childEntryId,
+          child.id,
+          intoChild ? "in" : "out",
+          input.amount,
+          input.entryDate,
+          childNote,
+          scope.id,
+          group,
+        ),
+    ]);
 
-    if (error || !data || data.length !== 2) throw new Error("Failed to move the money");
-    const parentRow = data.find((row) => row.pot_id === scope.id);
-    const childRow = data.find((row) => row.pot_id === child.id);
-    if (!parentRow || !childRow) throw new Error("Failed to move the money");
-    const outRow = intoChild ? parentRow : childRow;
-    const inRow = intoChild ? childRow : parentRow;
     return {
       ok: true as const,
-      transferGroup: outRow.transfer_group ?? group,
-      outEntryId: outRow.id,
-      inEntryId: inRow.id,
+      transferGroup: group,
+      outEntryId: intoChild ? parentEntryId : childEntryId,
+      inEntryId: intoChild ? childEntryId : parentEntryId,
       jarName: child.name,
     };
   } catch (err) {
     if (createdId) {
-      await supabase.from("pots").delete().eq("id", createdId);
+      await db.prepare(`DELETE FROM pots WHERE id = ?`).bind(createdId).run();
     }
     throw err;
   }

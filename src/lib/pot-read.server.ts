@@ -1,4 +1,12 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "./cf-env.server";
+import {
+  mapEntry,
+  mapPerson,
+  mapRecurring,
+  mapShareLink,
+  placeholders,
+  type RawRow,
+} from "@/db/mappers";
 import { todayISO } from "./jar-format";
 import { collectSubtreeIds, computeJarTotals, computePotNodeStats } from "./jar-totals";
 import { buildUpcoming, type UpcomingRule } from "./jar-upcoming";
@@ -17,47 +25,61 @@ import { resolveScope } from "./pot-scope.server";
 export async function getPotData(token: string, potId?: string | undefined) {
   const { resolved, scope, tree } = await resolveScope(token, potId);
 
-  const supabase = supabaseAdmin;
+  const db = await getDb();
   const userId = await getOptionalUserId();
   const treeIds = tree.map((p) => p.id);
+  const ph = placeholders(treeIds.length);
 
   // Before anything is counted: whatever fell due today becomes a real entry.
   await applyDueRecurring(treeIds);
 
-  const [{ data: peopleRows }, { data: allEntries }, { data: links }, { data: recurringRows }] =
+  const [peopleRes, entriesRes, entryPeopleRes, linksRes, recurringRes, recurringPeopleRes] =
     await Promise.all([
-      // People live on whichever jar they were added to. A linked-in sub-jar
-      // keeps its own list, so we load every person in the tree, not only the
-      // token's root. Otherwise opening a sub-jar looks empty until you unlink it.
-      supabase.from("people").select("*").in("pot_id", treeIds).order("name"),
-      supabase
-        .from("entries")
-        .select("*, people(*)")
-        .in("pot_id", treeIds)
-        .order("entry_date", { ascending: false })
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("share_links")
-        .select("id, pot_id, label, role, allowed_person_ids, revoked")
-        .eq("pot_id", resolved.pot.id)
-        .eq("revoked", false),
-      supabase.from("recurring_entries").select("*, people(*)").in("pot_id", treeIds),
+      db.prepare(`SELECT * FROM people WHERE pot_id IN (${ph}) ORDER BY name`).bind(...treeIds).all<RawRow>(),
+      db
+        .prepare(
+          `SELECT * FROM entries WHERE pot_id IN (${ph}) ORDER BY entry_date DESC, created_at DESC`,
+        )
+        .bind(...treeIds)
+        .all<RawRow>(),
+      db
+        .prepare(
+          `SELECT DISTINCT p.* FROM entries e
+           JOIN people p ON p.id = e.person_id
+           WHERE e.pot_id IN (${ph}) AND e.person_id IS NOT NULL`,
+        )
+        .bind(...treeIds)
+        .all<RawRow>(),
+      db
+        .prepare(
+          `SELECT id, pot_id, label, role, allowed_person_ids, revoked
+           FROM share_links
+           WHERE pot_id = ? AND revoked = 0`,
+        )
+        .bind(resolved.pot.id)
+        .all<RawRow>(),
+      db.prepare(`SELECT * FROM recurring_entries WHERE pot_id IN (${ph})`).bind(...treeIds).all<RawRow>(),
+      db
+        .prepare(
+          `SELECT DISTINCT p.* FROM recurring_entries r
+           JOIN people p ON p.id = r.person_id
+           WHERE r.pot_id IN (${ph}) AND r.person_id IS NOT NULL`,
+        )
+        .bind(...treeIds)
+        .all<RawRow>(),
     ]);
 
-  const people = mergePeople((peopleRows ?? []) as Person[], [
-    ...(allEntries ?? []).map((row) => (row as { people?: unknown }).people),
-    ...(recurringRows ?? []).map((row) => (row as { people?: unknown }).people),
+  const people = mergePeople((peopleRes.results ?? []).map(mapPerson) as Person[], [
+    ...(entryPeopleRes.results ?? []).map(mapPerson),
+    ...(recurringPeopleRes.results ?? []).map(mapPerson),
   ]);
 
-  const entries = (allEntries ?? []).map((row) => {
-    const { people: _embed, ...entry } = row as Entry & { people?: unknown };
-    return entry;
-  }) as Entry[];
-  const recurring = (recurringRows ?? []).map((row) => {
-    const { people: _embed, ...rule } = row as Parameters<typeof toRecurringRule>[0] & {
-      people?: unknown;
-    };
-    return toRecurringRule(rule);
+  const entries: Entry[] = (entriesRes.results ?? []).map(mapEntry);
+  const recurring = (recurringRes.results ?? []).map((row) => toRecurringRule(mapRecurring(row)));
+  const links = (linksRes.results ?? []).map((row) => {
+    const mapped = mapShareLink(row);
+    const { token_hash: _th, ...rest } = mapped;
+    return rest as Omit<ShareLink, "token_hash">;
   });
 
   const today = todayISO();
@@ -88,13 +110,6 @@ export async function getPotData(token: string, potId?: string | undefined) {
   const nameById = new Map(tree.map((node) => [node.id, node.name]));
   const scopeIds = collectSubtreeIds(tree, scope.id);
 
-  // Two views of the same money. `own` is entries that live on this jar.
-  // `totals` is the whole jar including everything nested. Money that lives
-  // on a sub-jar still counts here; it was never a split of this jar's pile.
-  //
-  // Transfers whose other half is inside the same subtree are internal, so they
-  // are left out of the rolled-up In/Out. Counting them would make a jar look
-  // like it had earned and spent money it only ever shuffled.
   const { own, totals } = computeJarTotals(scope.id, scopeIds, entries, today);
   const rules: UpcomingRule[] = recurring.map((rule) => ({
     id: rule.id,
@@ -119,17 +134,15 @@ export async function getPotData(token: string, potId?: string | undefined) {
 
   let savedToAccount = false;
   if (userId) {
-    const { data: saved, error: savedError } = await supabase
-      .from("saved_jars")
-      .select("pot_id")
-      .eq("user_id", userId)
-      .eq("pot_id", resolved.pot.id)
-      .maybeSingle();
-
-    if (savedError) {
-      console.error("[getPotData] saved_jars lookup failed", savedError.message);
+    try {
+      const saved = await db
+        .prepare(`SELECT pot_id FROM saved_jars WHERE user_id = ? AND pot_id = ? LIMIT 1`)
+        .bind(userId, resolved.pot.id)
+        .first<{ pot_id: string }>();
+      savedToAccount = Boolean(saved);
+    } catch (err) {
+      console.error("[getPotData] saved_jars lookup failed", err);
     }
-    savedToAccount = Boolean(saved);
   }
 
   return {
@@ -141,12 +154,11 @@ export async function getPotData(token: string, potId?: string | undefined) {
     permission: resolved.link.role,
     allowedPersonIds: resolved.link.allowed_person_ids,
     savedToAccount,
-    people: (people ?? []) as Person[],
+    people,
     entries: entries.filter((e) => e.pot_id === scope.id),
     own,
     totals,
     upcoming,
-    // token_hash is deliberately never returned to clients.
-    links: (links ?? []) as Omit<ShareLink, "token_hash">[],
+    links,
   };
 }

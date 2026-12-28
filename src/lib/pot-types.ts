@@ -1,7 +1,7 @@
 /**
  * Jar shapes the UI and the server both speak. No database client in here.
  */
-import type { Database } from "@/integrations/supabase/types";
+import type { PotRow as DbPotRow, RecurringEntryRow } from "@/db/types";
 import { isRecurrenceFrequency, type RecurrenceFrequency } from "./recurrence";
 import type { ShareRole } from "./roles";
 
@@ -74,7 +74,7 @@ export interface RecurringRule {
   paused: boolean;
 }
 
-type RecurringRow = Database["public"]["Tables"]["recurring_entries"]["Row"];
+type RecurringRow = RecurringEntryRow;
 
 /**
  * `frequency` is text with a CHECK constraint, so the row type is `string`.
@@ -125,7 +125,7 @@ export type PotNodeStat = {
   childCount: number;
 };
 
-export type PotRow = Database["public"]["Tables"]["pots"]["Row"];
+export type PotRow = DbPotRow;
 
 export function toPotConfig(row: PotRow): PotConfig {
   return {

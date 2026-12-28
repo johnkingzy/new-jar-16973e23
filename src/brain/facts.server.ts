@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
+import { isUniqueViolation } from "@/db/mappers";
 import { toMinorUnits } from "@/lib/jar-totals";
 import type { BrainContext } from "./access.server";
 import type { ExtractedFact } from "./extract-schema";
@@ -45,6 +46,7 @@ export async function insertExtractedFacts(
   startOccurrence: number,
   jarCurrency: string,
 ): Promise<{ inserted: number; nextOccurrence: number }> {
+  const db = await getDb();
   let occurrence = startOccurrence;
   let inserted = 0;
 
@@ -67,33 +69,41 @@ export async function insertExtractedFacts(
       merchant: merchant ?? "",
     });
 
-    const { error } = await supabaseAdmin.from("brain_facts").insert({
-      brain_id: ctx.brain.id,
-      source_id: sourceId,
-      kind: "upload",
-      status: "pending",
-      direction: fact.direction,
-      amount: amountMinor,
-      entry_date: fact.entry_date,
-      merchant,
-      note: fact.note ?? null,
-      target_pot_id: ctx.scope.id,
-      dedup_key: dedupKey,
-      raw: {
-        occurrence,
-        account_hint: fact.account_hint ?? null,
-        currency: currency ?? null,
-        currency_mismatch: mismatch,
-        amount_major: fact.amount_major,
-      },
+    const rawJson = JSON.stringify({
+      occurrence,
+      account_hint: fact.account_hint ?? null,
+      currency: currency ?? null,
+      currency_mismatch: mismatch,
+      amount_major: fact.amount_major,
     });
 
-    if (error?.code === "23505") {
-      occurrence += 1;
-      continue;
+    try {
+      await db
+        .prepare(
+          `INSERT INTO brain_facts
+           (id, brain_id, source_id, kind, status, direction, amount, entry_date, merchant, note, target_pot_id, dedup_key, raw)
+           VALUES (?, ?, ?, 'upload', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          crypto.randomUUID(),
+          ctx.brain.id,
+          sourceId,
+          fact.direction,
+          amountMinor,
+          fact.entry_date,
+          merchant,
+          fact.note ?? null,
+          ctx.scope.id,
+          dedupKey,
+          rawJson,
+        )
+        .run();
+      inserted += 1;
+    } catch (err) {
+      if (!isUniqueViolation(err)) {
+        throw new Error("Couldn't save extracted rows.");
+      }
     }
-    if (error) throw new Error("Couldn't save extracted rows.");
-    inserted += 1;
     occurrence += 1;
   }
 
@@ -144,6 +154,7 @@ export async function insertChatFact(
   note: string | null;
   merchant: string | null;
 }> {
+  const db = await getDb();
   const dedupKey = chatDedupKey({
     entryDate: input.entryDate,
     amountMinor: input.amountMinor,
@@ -152,36 +163,53 @@ export async function insertChatFact(
     note: normalizeMerchant(input.note ?? input.merchant ?? ""),
   });
 
-  const { data, error } = await supabaseAdmin
-    .from("brain_facts")
-    .insert({
-      brain_id: ctx.brain.id,
-      source_id: null,
-      kind: "chat",
-      status: "pending",
-      direction: input.direction,
-      amount: input.amountMinor,
-      entry_date: input.entryDate,
-      merchant: input.merchant ?? null,
-      note: input.note,
-      person_id: input.personId,
-      target_pot_id: input.targetPotId,
-      dedup_key: dedupKey,
-      raw: { person_name: input.personName },
-    })
-    .select("id, person_id, target_pot_id, amount, entry_date, direction, note, merchant")
-    .single();
+  type ReturnedFact = {
+    id: string;
+    person_id: string | null;
+    target_pot_id: string;
+    amount: number;
+    entry_date: string;
+    direction: "in" | "out";
+    note: string | null;
+    merchant: string | null;
+  };
 
-  if (error?.code === "23505") {
-    const { data: existing, error: readError } = await supabaseAdmin
-      .from("brain_facts")
-      .select("id, person_id, target_pot_id, amount, entry_date, direction, note, merchant")
-      .eq("brain_id", ctx.brain.id)
-      .eq("dedup_key", dedupKey)
-      .maybeSingle();
-    if (readError || !existing) throw new Error("Couldn't stage that entry.");
+  try {
+    const row = await db
+      .prepare(
+        `INSERT INTO brain_facts
+         (id, brain_id, source_id, kind, status, direction, amount, entry_date, merchant, note, person_id, target_pot_id, dedup_key, raw)
+         VALUES (?, ?, NULL, 'chat', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         RETURNING id, person_id, target_pot_id, amount, entry_date, direction, note, merchant`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        ctx.brain.id,
+        input.direction,
+        input.amountMinor,
+        input.entryDate,
+        input.merchant ?? null,
+        input.note,
+        input.personId,
+        input.targetPotId,
+        dedupKey,
+        JSON.stringify({ person_name: input.personName }),
+      )
+      .first<ReturnedFact>();
+    if (!row) throw new Error("Couldn't stage that entry.");
+    return row;
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw new Error("Couldn't stage that entry.");
+    const existing = await db
+      .prepare(
+        `SELECT id, person_id, target_pot_id, amount, entry_date, direction, note, merchant
+         FROM brain_facts
+         WHERE brain_id = ? AND dedup_key = ?
+         LIMIT 1`,
+      )
+      .bind(ctx.brain.id, dedupKey)
+      .first<ReturnedFact>();
+    if (!existing) throw new Error("Couldn't stage that entry.");
     return existing;
   }
-  if (error || !data) throw new Error("Couldn't stage that entry.");
-  return data;
 }

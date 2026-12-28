@@ -1,6 +1,14 @@
 import { tool } from "ai";
 import { z } from "zod";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
+import {
+  mapEntry,
+  mapPerson,
+  mapRecurring,
+  placeholders,
+  toBool,
+  type RawRow,
+} from "@/db/mappers";
 import { summariseUpcoming, todayISO } from "@/lib/jar-format";
 import { collectSubtreeIds, computeJarTotals, toMinorUnits } from "@/lib/jar-totals";
 import { buildUpcoming, type UpcomingRule } from "@/lib/jar-upcoming";
@@ -41,65 +49,70 @@ async function loadSubtreeEntries(
   const scopeId = potId ?? ctx.scope.id;
   if (!ctx.subtreeIds.has(scopeId)) throw new Error("That jar isn't in scope.");
   const ids = [...ctx.subtreeIds];
-  let query = supabaseAdmin.from("entries").select("*").in("pot_id", ids);
-  if (opts?.date_from) query = query.gte("entry_date", opts.date_from);
-  if (opts?.date_to) query = query.lte("entry_date", opts.date_to);
-  const { data, error } = await query
-    .order("entry_date", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (error) throw new Error("Couldn't load Activity.");
-  return (data ?? []) as Entry[];
+  const db = await getDb();
+  const where: string[] = [`pot_id IN (${placeholders(ids.length)})`];
+  const params: unknown[] = [...ids];
+  if (opts?.date_from) {
+    where.push(`entry_date >= ?`);
+    params.push(opts.date_from);
+  }
+  if (opts?.date_to) {
+    where.push(`entry_date <= ?`);
+    params.push(opts.date_to);
+  }
+  const res = await db
+    .prepare(
+      `SELECT * FROM entries WHERE ${where.join(" AND ")} ORDER BY entry_date DESC, created_at DESC`,
+    )
+    .bind(...params)
+    .all<RawRow>();
+  return (res.results ?? []).map(mapEntry) as Entry[];
 }
 
 export async function listPeopleRows(
   ctx: BrainContext,
   opts: { includeArchived?: boolean } = {},
 ): Promise<Array<{ id: string; name: string; archived: boolean; pot_id: string }>> {
-  let query = supabaseAdmin
-    .from("people")
-    .select("id, name, archived, pot_id")
-    .in("pot_id", ctx.linkTreeIds)
-    .order("name");
+  const db = await getDb();
+  const ph = placeholders(ctx.linkTreeIds.length);
+  const archivedFilter = opts.includeArchived ? "" : " AND archived = 0";
 
-  if (!opts.includeArchived) {
-    query = query.eq("archived", false);
-  }
-
-  const { data, error } = await query;
-  if (error) throw new Error("Couldn't load people.");
-
-  // Also include people who are tagged on entries or repeats in this tree even if their pot_id sits outside
-  const [{ data: entryPeople }, { data: recurringPeople }] = await Promise.all([
-    supabaseAdmin
-      .from("entries")
-      .select("people(id, name, archived, pot_id)")
-      .in("pot_id", ctx.linkTreeIds)
-      .not("person_id", "is", null),
-    supabaseAdmin
-      .from("recurring_entries")
-      .select("people(id, name, archived, pot_id)")
-      .in("pot_id", ctx.linkTreeIds)
-      .not("person_id", "is", null),
+  const [peopleRes, entryPeopleRes, recurringPeopleRes] = await Promise.all([
+    db
+      .prepare(`SELECT id, name, archived, pot_id FROM people WHERE pot_id IN (${ph})${archivedFilter} ORDER BY name`)
+      .bind(...ctx.linkTreeIds)
+      .all<RawRow>(),
+    db
+      .prepare(
+        `SELECT DISTINCT p.id, p.name, p.archived, p.pot_id
+         FROM entries e
+         JOIN people p ON p.id = e.person_id
+         WHERE e.pot_id IN (${ph}) AND e.person_id IS NOT NULL`,
+      )
+      .bind(...ctx.linkTreeIds)
+      .all<RawRow>(),
+    db
+      .prepare(
+        `SELECT DISTINCT p.id, p.name, p.archived, p.pot_id
+         FROM recurring_entries r
+         JOIN people p ON p.id = r.person_id
+         WHERE r.pot_id IN (${ph}) AND r.person_id IS NOT NULL`,
+      )
+      .bind(...ctx.linkTreeIds)
+      .all<RawRow>(),
   ]);
 
-  const byId = new Map((data ?? []).map((p) => [p.id, p]));
-  type TaggedPerson = { id: string; name: string; archived?: boolean; pot_id?: string };
-  for (const row of [...(entryPeople ?? []), ...(recurringPeople ?? [])]) {
-    const raw = (row as { people?: unknown }).people;
-    const p = Array.isArray(raw) ? raw[0] : raw;
-    if (p && typeof p === "object" && typeof (p as Record<string, unknown>)["id"] === "string") {
-      const rec = p as TaggedPerson;
-      const isArchived = Boolean(rec.archived);
-      if (!opts.includeArchived && isArchived) continue;
-      const person = {
-        id: rec.id,
-        name: rec.name,
-        archived: isArchived,
-        pot_id: rec.pot_id ?? "",
-      };
-      if (!byId.has(person.id)) {
-        byId.set(person.id, person);
-      }
+  const rows = (peopleRes.results ?? []).map((r) => {
+    const p = mapPerson(r);
+    return { id: p.id, name: p.name, archived: p.archived, pot_id: p.pot_id };
+  });
+  const byId = new Map(rows.map((p) => [p.id, p]));
+
+  for (const r of [...(entryPeopleRes.results ?? []), ...(recurringPeopleRes.results ?? [])]) {
+    const p = mapPerson(r);
+    if (!opts.includeArchived && p.archived) continue;
+    if (!byId.has(p.id)) {
+      byId.set(p.id, { id: p.id, name: p.name, archived: p.archived, pot_id: p.pot_id });
     }
   }
 
@@ -201,23 +214,56 @@ export function buildJarTools(ctx: BrainContext) {
       if (brainIds.length === 0) {
         return { rows: [], sql_sum_in: 0, sql_sum_out: 0, truncated: false };
       }
-      let q = supabaseAdmin
-        .from("brain_facts")
-        .select(
-          "id, direction, amount, entry_date, merchant, note, person_id, target_pot_id, status",
-        )
-        .in("brain_id", brainIds);
+      const db = await getDb();
+      const where: string[] = [`brain_id IN (${placeholders(brainIds.length)})`];
+      const params: unknown[] = [...brainIds];
       const status = input.status ?? "pending";
-      if (status === "pending") q = q.in("status", ["pending", "booking"]);
-      else if (status !== "any") q = q.eq("status", status);
-      if (input.direction) q = q.eq("direction", input.direction);
-      if (input.date_from) q = q.gte("entry_date", input.date_from);
-      if (input.date_to) q = q.lte("entry_date", input.date_to);
-      if (input.amount_min) q = q.gte("amount", input.amount_min);
-      if (input.amount_max) q = q.lte("amount", input.amount_max);
-      const { data, error } = await q.order("entry_date", { ascending: false });
-      if (error) throw new Error("Couldn't load brain facts.");
-      let matched = data ?? [];
+      if (status === "pending") {
+        where.push(`status IN ('pending', 'booking')`);
+      } else if (status !== "any") {
+        where.push(`status = ?`);
+        params.push(status);
+      }
+      if (input.direction) {
+        where.push(`direction = ?`);
+        params.push(input.direction);
+      }
+      if (input.date_from) {
+        where.push(`entry_date >= ?`);
+        params.push(input.date_from);
+      }
+      if (input.date_to) {
+        where.push(`entry_date <= ?`);
+        params.push(input.date_to);
+      }
+      if (input.amount_min) {
+        where.push(`amount >= ?`);
+        params.push(input.amount_min);
+      }
+      if (input.amount_max) {
+        where.push(`amount <= ?`);
+        params.push(input.amount_max);
+      }
+      const res = await db
+        .prepare(
+          `SELECT id, direction, amount, entry_date, merchant, note, person_id, target_pot_id, status
+           FROM brain_facts
+           WHERE ${where.join(" AND ")}
+           ORDER BY entry_date DESC`,
+        )
+        .bind(...params)
+        .all<{
+          id: string;
+          direction: "in" | "out";
+          amount: number;
+          entry_date: string;
+          merchant: string | null;
+          note: string | null;
+          person_id: string | null;
+          target_pot_id: string;
+          status: string;
+        }>();
+      let matched = res.results ?? [];
       if (input.merchant_contains) {
         const needle = input.merchant_contains.toLowerCase();
         matched = matched.filter((row) => (row.merchant ?? "").toLowerCase().includes(needle));
@@ -285,11 +331,13 @@ export function buildJarTools(ctx: BrainContext) {
     execute: async () => {
       const today = todayISO();
       const entries = await loadSubtreeEntries(ctx);
-      const { data: recurringRows, error } = await supabaseAdmin
-        .from("recurring_entries")
-        .select("*")
-        .in("pot_id", [...ctx.subtreeIds]);
-      if (error) throw new Error("Couldn't load repeats.");
+      const db = await getDb();
+      const subIds = [...ctx.subtreeIds];
+      const recRes = await db
+        .prepare(`SELECT * FROM recurring_entries WHERE pot_id IN (${placeholders(subIds.length)})`)
+        .bind(...subIds)
+        .all<RawRow>();
+      const recurringRows = (recRes.results ?? []).map(mapRecurring);
       const rules: UpcomingRule[] = (recurringRows ?? []).map((row) => ({
         id: row.id,
         pot_id: row.pot_id,
@@ -328,21 +376,47 @@ export function buildJarTools(ctx: BrainContext) {
       source_id: z.string().uuid().optional(),
     }),
     execute: async (input) => {
-      const brainIds = ctx.subtreeBrainIds;
-      const { data: brains, error: brainError } = await supabaseAdmin
-        .from("jar_brains")
-        .select("id, xai_collection_id")
-        .in("id", brainIds.length ? brainIds : [ctx.brain.id]);
-      if (brainError) throw new Error("Couldn't load brains.");
+      const brainIds = ctx.subtreeBrainIds.length ? ctx.subtreeBrainIds : [ctx.brain.id];
+      const db = await getDb();
+      const ph = placeholders(brainIds.length);
+      const brainsRes = await db
+        .prepare(`SELECT id, xai_collection_id FROM jar_brains WHERE id IN (${ph})`)
+        .bind(...brainIds)
+        .all<{ id: string; xai_collection_id: string | null }>();
+      const brains = brainsRes.results ?? [];
 
-      let sourceQuery = supabaseAdmin
-        .from("brain_sources")
-        .select("id, filename, mime, index_status, xai_file_id, brain_id")
-        .in("brain_id", brainIds.length ? brainIds : [ctx.brain.id]);
-      if (input.source_id) sourceQuery = sourceQuery.eq("id", input.source_id);
-      const { data: sources, error } = await sourceQuery;
-      if (error) throw new Error("Couldn't load uploads.");
-      const rows = sources ?? [];
+      const sourcesRes = input.source_id
+        ? await db
+            .prepare(
+              `SELECT id, filename, mime, index_status, xai_file_id, brain_id
+               FROM brain_sources
+               WHERE brain_id IN (${ph}) AND id = ?`,
+            )
+            .bind(...brainIds, input.source_id)
+            .all<{
+              id: string;
+              filename: string;
+              mime: string;
+              index_status: string;
+              xai_file_id: string | null;
+              brain_id: string;
+            }>()
+        : await db
+            .prepare(
+              `SELECT id, filename, mime, index_status, xai_file_id, brain_id
+               FROM brain_sources
+               WHERE brain_id IN (${ph})`,
+            )
+            .bind(...brainIds)
+            .all<{
+              id: string;
+              filename: string;
+              mime: string;
+              index_status: string;
+              xai_file_id: string | null;
+              brain_id: string;
+            }>();
+      const rows = sourcesRes.results ?? [];
       if (rows.length === 0) {
         return input.source_id
           ? { error: "not_found" as const }
@@ -414,16 +488,27 @@ export function buildJarTools(ctx: BrainContext) {
       source_id: z.string().uuid(),
     }),
     execute: async (input) => {
-      const brainIds = ctx.subtreeBrainIds;
-      const { data, error } = await supabaseAdmin
-        .from("brain_sources")
-        .select("id, filename, status, index_status, fact_count, truncated, error")
-        .eq("id", input.source_id)
-        .in("brain_id", brainIds.length ? brainIds : [ctx.brain.id])
-        .maybeSingle();
-      if (error) throw new Error("Couldn't load that upload.");
+      const brainIds = ctx.subtreeBrainIds.length ? ctx.subtreeBrainIds : [ctx.brain.id];
+      const db = await getDb();
+      const data = await db
+        .prepare(
+          `SELECT id, filename, status, index_status, fact_count, truncated, error
+           FROM brain_sources
+           WHERE id = ? AND brain_id IN (${placeholders(brainIds.length)})
+           LIMIT 1`,
+        )
+        .bind(input.source_id, ...brainIds)
+        .first<RawRow>();
       if (!data) return { error: "not_found" as const };
-      return data;
+      return {
+        id: String(data["id"]),
+        filename: String(data["filename"]),
+        status: String(data["status"]),
+        index_status: String(data["index_status"]),
+        fact_count: Number(data["fact_count"]),
+        truncated: toBool(data["truncated"]),
+        error: (data["error"] as string | null) ?? null,
+      };
     },
   });
 
@@ -468,14 +553,27 @@ export function buildJarTools(ctx: BrainContext) {
           }> = [];
 
           if (input.fact_ids?.length) {
-            const brainIds = ctx.subtreeBrainIds;
-            const { data, error } = await supabaseAdmin
-              .from("brain_facts")
-              .select("id, person_id, target_pot_id, amount, entry_date, direction, note, merchant")
-              .in("brain_id", brainIds.length ? brainIds : [ctx.brain.id])
-              .in("id", input.fact_ids);
-            if (error) throw new Error("Couldn't load those rows.");
-            for (const row of data ?? []) {
+            const brainIds = ctx.subtreeBrainIds.length ? ctx.subtreeBrainIds : [ctx.brain.id];
+            const db = await getDb();
+            const res = await db
+              .prepare(
+                `SELECT id, person_id, target_pot_id, amount, entry_date, direction, note, merchant
+                 FROM brain_facts
+                 WHERE brain_id IN (${placeholders(brainIds.length)})
+                   AND id IN (${placeholders(input.fact_ids.length)})`,
+              )
+              .bind(...brainIds, ...input.fact_ids)
+              .all<{
+                id: string;
+                person_id: string | null;
+                target_pot_id: string;
+                amount: number;
+                entry_date: string;
+                direction: "in" | "out";
+                note: string | null;
+                merchant: string | null;
+              }>();
+            for (const row of res.results ?? []) {
               facts.push(row);
               const personId = input.person_id;
               const targetPotId = input.target_pot_id;
@@ -539,12 +637,9 @@ export function buildJarTools(ctx: BrainContext) {
   }
 
   async function loadScopedEntry(entryId: string) {
-    const { data, error } = await supabaseAdmin
-      .from("entries")
-      .select("*")
-      .eq("id", entryId)
-      .maybeSingle();
-    if (error) throw new Error("Couldn't load that row.");
+    const db = await getDb();
+    const raw = await db.prepare(`SELECT * FROM entries WHERE id = ? LIMIT 1`).bind(entryId).first<RawRow>();
+    const data = raw ? mapEntry(raw) : null;
     if (!data || !ctx.subtreeIds.has(data.pot_id)) {
       throw new Error("That row isn't in this jar.");
     }
@@ -553,12 +648,12 @@ export function buildJarTools(ctx: BrainContext) {
   }
 
   async function loadScopedRule(ruleId: string) {
-    const { data, error } = await supabaseAdmin
-      .from("recurring_entries")
-      .select("*")
-      .eq("id", ruleId)
-      .maybeSingle();
-    if (error) throw new Error("Couldn't load that repeat.");
+    const db = await getDb();
+    const raw = await db
+      .prepare(`SELECT * FROM recurring_entries WHERE id = ? LIMIT 1`)
+      .bind(ruleId)
+      .first<RawRow>();
+    const data = raw ? mapRecurring(raw) : null;
     if (!data || !ctx.subtreeIds.has(data.pot_id)) {
       throw new Error("That repeat isn't in this jar.");
     }

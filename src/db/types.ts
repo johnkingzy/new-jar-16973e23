@@ -1,0 +1,211 @@
+export type ShareRole = "viewer" | "editor" | "scoped_editor" | "owner";
+export type EntryDirection = "in" | "out";
+export type RecurrenceFrequency = "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+
+export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
+export type BrainIndexStatus = "pending" | "ready" | "failed";
+export type BrainFactStatus = "pending" | "booking" | "booked" | "dismissed";
+export type BrainFactKind = "upload" | "chat";
+export type BrainJobStatus = "queued" | "running" | "done" | "failed";
+export type BrainJobStep = "extract" | "index";
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export interface UserRow {
+  id: string;
+  email: string;
+  created_at: string;
+}
+
+export interface PotRow {
+  id: string;
+  name: string;
+  currency: string;
+  currency_symbol: string;
+  owner_user_id: string | null;
+  parent_pot_id: string | null;
+  created_at: string;
+}
+
+export interface PersonRow {
+  id: string;
+  pot_id: string;
+  name: string;
+  note: string | null;
+  archived: boolean;
+  created_at: string;
+}
+
+export interface EntryRow {
+  id: string;
+  pot_id: string;
+  direction: EntryDirection;
+  amount: number;
+  person_id: string | null;
+  entry_date: string;
+  note: string | null;
+  recurring_entry_id: string | null;
+  transfer_pot_id: string | null;
+  transfer_group: string | null;
+  created_at: string;
+}
+
+export interface ShareLinkRow {
+  id: string;
+  pot_id: string;
+  token_hash: string;
+  label: string | null;
+  role: ShareRole;
+  allowed_person_ids: string[];
+  revoked: boolean;
+  created_at: string;
+}
+
+export interface SavedJarRow {
+  user_id: string;
+  pot_id: string;
+  token: string;
+  role: ShareRole;
+  created_at: string;
+}
+
+export interface RecurringEntryRow {
+  id: string;
+  pot_id: string;
+  direction: EntryDirection;
+  amount: number;
+  person_id: string | null;
+  note: string | null;
+  frequency: RecurrenceFrequency;
+  next_date: string;
+  end_date: string | null;
+  paused: boolean;
+  created_at: string;
+}
+
+export interface JarBrainRow {
+  id: string;
+  pot_id: string;
+  xai_collection_id: string | null;
+  disabled_at: string | null;
+  created_at: string;
+}
+
+export interface BrainSourceRow {
+  id: string;
+  brain_id: string;
+  uploaded_by: string;
+  filename: string;
+  mime: string;
+  byte_size: number;
+  sha256: string;
+  storage_path: string;
+  xai_file_id: string | null;
+  status: BrainSourceStatus;
+  index_status: BrainIndexStatus;
+  error: string | null;
+  fact_count: number;
+  truncated: boolean;
+  created_at: string;
+}
+
+export interface BrainFactRow {
+  id: string;
+  brain_id: string;
+  source_id: string | null;
+  kind: BrainFactKind;
+  status: BrainFactStatus;
+  direction: EntryDirection;
+  amount: number;
+  entry_date: string;
+  merchant: string | null;
+  note: string | null;
+  person_id: string | null;
+  target_pot_id: string;
+  raw: Json;
+  dedup_key: string;
+  matched_entry_id: string | null;
+  booked_entry_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BrainThreadRow {
+  id: string;
+  brain_id: string;
+  created_by: string;
+  title: string | null;
+  title_stub: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BrainMessageRow {
+  id: string;
+  thread_id: string;
+  user_id: string | null;
+  client_message_id: string | null;
+  role: "user" | "assistant" | "system";
+  parts: Json;
+  created_at: string;
+}
+
+export interface BrainIngestJobRow {
+  id: string;
+  source_id: string;
+  step: BrainJobStep;
+  status: BrainJobStatus;
+  attempts: number;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BrainRateWindowRow {
+  id: string;
+  user_id: string | null;
+  brain_id: string;
+  kind: "chat" | "upload" | "ingest" | "search";
+  window_start: string;
+  count: number;
+}
+
+export interface BrainUsageEventRow {
+  id: string;
+  brain_id: string;
+  user_id: string;
+  kind: "chat" | "upload" | "ingest" | "search";
+  model: string | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  reasoning_tokens: number | null;
+  cached_tokens: number | null;
+  tool_steps: number | null;
+  created_at: string;
+}
+
+export interface BrainMessageFeedbackRow {
+  id: string;
+  message_id: string;
+  user_id: string;
+  vote: "helpful" | "not_helpful";
+  created_at: string;
+}
+
+export interface BrainProposalResolutionRow {
+  proposal_id: string;
+  brain_id: string;
+  user_id: string | null;
+  kind:
+    | "entries"
+    | "allocate"
+    | "edit_entry"
+    | "delete_entry"
+    | "edit_repeat"
+    | "create_repeat"
+    | "cancel_repeat";
+  outcome: "confirmed" | "skipped";
+  summary: string;
+  payload: Json;
+  created_at: string;
+}

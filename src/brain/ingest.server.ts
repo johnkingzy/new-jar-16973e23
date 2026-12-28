@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb, getR2 } from "@/lib/cf-env.server";
+import { fromBool, isUniqueViolation } from "@/db/mappers";
 import type { BrainContext } from "./access.server";
 import {
   addDocumentToCollection,
@@ -48,40 +49,49 @@ export function sha256Bytes(bytes: Uint8Array): string {
 }
 
 async function enqueueExtractJob(sourceId: string): Promise<void> {
-  const { error } = await supabaseAdmin.from("brain_ingest_jobs").insert({
-    source_id: sourceId,
-    step: "extract",
-    status: "queued",
-  });
-  if (error && error.code !== "23505") throw new Error("Couldn't queue extract.");
+  const db = await getDb();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO brain_ingest_jobs (id, source_id, step, status)
+         VALUES (?, ?, 'extract', 'queued')`,
+      )
+      .bind(crypto.randomUUID(), sourceId)
+      .run();
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw new Error("Couldn't queue extract.");
+  }
 }
 
 export async function enqueueIndexJob(sourceId: string): Promise<void> {
-  const { data: existing } = await supabaseAdmin
-    .from("brain_ingest_jobs")
-    .select("id, status")
-    .eq("source_id", sourceId)
-    .eq("step", "index")
-    .maybeSingle();
+  const db = await getDb();
+  const existing = await db
+    .prepare(`SELECT id, status FROM brain_ingest_jobs WHERE source_id = ? AND step = 'index' LIMIT 1`)
+    .bind(sourceId)
+    .first<{ id: string; status: string }>();
+
   if (existing) {
     if (existing.status === "queued" || existing.status === "running") return;
-    const { error } = await supabaseAdmin
-      .from("brain_ingest_jobs")
-      .update({
-        status: "queued",
-        last_error: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", existing.id);
-    if (error) throw new Error("Couldn't queue index.");
+    await db
+      .prepare(
+        `UPDATE brain_ingest_jobs SET status = 'queued', last_error = NULL, updated_at = ? WHERE id = ?`,
+      )
+      .bind(new Date().toISOString(), existing.id)
+      .run();
     return;
   }
-  const { error } = await supabaseAdmin.from("brain_ingest_jobs").insert({
-    source_id: sourceId,
-    step: "index",
-    status: "queued",
-  });
-  if (error && error.code !== "23505") throw new Error("Couldn't queue index.");
+
+  try {
+    await db
+      .prepare(
+        `INSERT INTO brain_ingest_jobs (id, source_id, step, status)
+         VALUES (?, ?, 'index', 'queued')`,
+      )
+      .bind(crypto.randomUUID(), sourceId)
+      .run();
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw new Error("Couldn't queue index.");
+  }
 }
 
 export async function storeUpload(
@@ -96,47 +106,53 @@ export async function storeUpload(
     throw new Error("That file type is not supported.");
   }
 
+  const db = await getDb();
   const digest = sha256Bytes(file.bytes);
-  const { data: existing } = await supabaseAdmin
-    .from("brain_sources")
-    .select("id")
-    .eq("brain_id", ctx.brain.id)
-    .eq("sha256", digest)
-    .maybeSingle();
+  const existing = await db
+    .prepare(`SELECT id FROM brain_sources WHERE brain_id = ? AND sha256 = ? LIMIT 1`)
+    .bind(ctx.brain.id, digest)
+    .first<{ id: string }>();
   if (existing) return { sourceId: existing.id, digest, reused: true };
 
   const sourceId = crypto.randomUUID();
   const filename = safeFilename(file.name);
   const storagePath = `${ctx.brain.id}/${sourceId}/${filename}`;
 
-  const { error: storageError } = await supabaseAdmin.storage
-    .from("brain-sources")
-    .upload(storagePath, file.bytes, { contentType: mime, upsert: false });
-  if (storageError) throw new Error("Couldn't store that file.");
+  const r2 = await getR2();
+  try {
+    await r2.put(storagePath, file.bytes, { httpMetadata: { contentType: mime } });
+  } catch {
+    throw new Error("Couldn't store that file.");
+  }
 
-  const { error: insertError } = await supabaseAdmin.from("brain_sources").insert({
-    id: sourceId,
-    brain_id: ctx.brain.id,
-    uploaded_by: ctx.userId,
-    filename,
-    mime,
-    byte_size: file.bytes.byteLength,
-    sha256: digest,
-    storage_path: storagePath,
-    status: "queued",
-    index_status: "pending",
-  });
-  if (insertError?.code === "23505") {
-    const { data: raced } = await supabaseAdmin
-      .from("brain_sources")
-      .select("id")
-      .eq("brain_id", ctx.brain.id)
-      .eq("sha256", digest)
-      .maybeSingle();
-    if (raced) return { sourceId: raced.id, digest, reused: true };
+  try {
+    await db
+      .prepare(
+        `INSERT INTO brain_sources
+         (id, brain_id, uploaded_by, filename, mime, byte_size, sha256, storage_path, status, index_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', 'pending')`,
+      )
+      .bind(
+        sourceId,
+        ctx.brain.id,
+        ctx.userId,
+        filename,
+        mime,
+        file.bytes.byteLength,
+        digest,
+        storagePath,
+      )
+      .run();
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      const raced = await db
+        .prepare(`SELECT id FROM brain_sources WHERE brain_id = ? AND sha256 = ? LIMIT 1`)
+        .bind(ctx.brain.id, digest)
+        .first<{ id: string }>();
+      if (raced) return { sourceId: raced.id, digest, reused: true };
+    }
     throw new Error("Couldn't save that upload.");
   }
-  if (insertError) throw new Error("Couldn't save that upload.");
 
   await enqueueExtractJob(sourceId);
   const indexable = new Set([
@@ -169,7 +185,6 @@ export type IngestResult = {
   error?: string;
 };
 
-/** Prefers index when extract is waiting on collection chunks. */
 export function pickIngestJob(
   jobs: JobRow[],
   now = Date.now(),
@@ -184,9 +199,10 @@ export function pickIngestJob(
 }
 
 async function downloadSource(path: string): Promise<Uint8Array> {
-  const { data, error } = await supabaseAdmin.storage.from("brain-sources").download(path);
-  if (error || !data) throw new Error("Couldn't read the stored file.");
-  return new Uint8Array(await data.arrayBuffer());
+  const r2 = await getR2();
+  const obj = await r2.get(path);
+  if (!obj) throw new Error("Couldn't read the stored file.");
+  return new Uint8Array(await obj.arrayBuffer());
 }
 
 async function markSource(
@@ -200,7 +216,39 @@ async function markSource(
     xai_file_id?: string;
   },
 ): Promise<void> {
-  await supabaseAdmin.from("brain_sources").update(patch).eq("id", sourceId);
+  const sets: string[] = [];
+  const params: unknown[] = [];
+  if (patch.status !== undefined) {
+    sets.push("status = ?");
+    params.push(patch.status);
+  }
+  if (patch.index_status !== undefined) {
+    sets.push("index_status = ?");
+    params.push(patch.index_status);
+  }
+  if (patch.error !== undefined) {
+    sets.push("error = ?");
+    params.push(patch.error);
+  }
+  if (patch.fact_count !== undefined) {
+    sets.push("fact_count = ?");
+    params.push(patch.fact_count);
+  }
+  if (patch.truncated !== undefined) {
+    sets.push("truncated = ?");
+    params.push(fromBool(patch.truncated));
+  }
+  if (patch.xai_file_id !== undefined) {
+    sets.push("xai_file_id = ?");
+    params.push(patch.xai_file_id);
+  }
+  if (sets.length === 0) return;
+
+  const db = await getDb();
+  await db
+    .prepare(`UPDATE brain_sources SET ${sets.join(", ")} WHERE id = ?`)
+    .bind(...params, sourceId)
+    .run();
 }
 
 function sleep(ms: number): Promise<void> {
@@ -334,13 +382,26 @@ async function waitForIndex(
 }
 
 async function runExtract(ctx: BrainContext, sourceId: string): Promise<IngestResult> {
-  const { data: source, error } = await supabaseAdmin
-    .from("brain_sources")
-    .select("id, mime, storage_path, fact_count, truncated, index_status, xai_file_id")
-    .eq("id", sourceId)
-    .eq("brain_id", ctx.brain.id)
-    .maybeSingle();
-  if (error || !source) throw new Error("Upload not found.");
+  const db = await getDb();
+  const source = await db
+    .prepare(
+      `SELECT id, mime, storage_path, fact_count, truncated, index_status, xai_file_id
+       FROM brain_sources
+       WHERE id = ? AND brain_id = ?
+       LIMIT 1`,
+    )
+    .bind(sourceId, ctx.brain.id)
+    .first<{
+      id: string;
+      mime: string;
+      storage_path: string;
+      fact_count: number;
+      truncated: number;
+      index_status: string;
+      xai_file_id: string | null;
+    }>();
+
+  if (!source) throw new Error("Upload not found.");
 
   await markSource(sourceId, { status: "extracting", error: null });
 
@@ -402,13 +463,25 @@ async function ensureSourceFile(source: {
 }
 
 async function runIndex(ctx: BrainContext, sourceId: string): Promise<IngestResult> {
-  const { data: source, error } = await supabaseAdmin
-    .from("brain_sources")
-    .select("id, filename, mime, storage_path, xai_file_id, index_status")
-    .eq("id", sourceId)
-    .eq("brain_id", ctx.brain.id)
-    .maybeSingle();
-  if (error || !source) throw new Error("Upload not found.");
+  const db = await getDb();
+  const source = await db
+    .prepare(
+      `SELECT id, filename, mime, storage_path, xai_file_id, index_status
+       FROM brain_sources
+       WHERE id = ? AND brain_id = ?
+       LIMIT 1`,
+    )
+    .bind(sourceId, ctx.brain.id)
+    .first<{
+      id: string;
+      filename: string;
+      mime: string;
+      storage_path: string;
+      xai_file_id: string | null;
+      index_status: string;
+    }>();
+
+  if (!source) throw new Error("Upload not found.");
 
   const collectionId = await ensureBrainCollection(ctx.brain);
   const fileId = await ensureSourceFile(source);
@@ -442,48 +515,56 @@ export async function runIngestStep(
   ctx: BrainContext,
   sourceId?: string | undefined,
 ): Promise<IngestResult> {
-  let query = supabaseAdmin
-    .from("brain_ingest_jobs")
-    .select("id, source_id, step, status, attempts, updated_at")
-    .in("status", ["queued", "running"])
-    .order("created_at", { ascending: true })
-    .limit(20);
+  const db = await getDb();
+  const jobsRes = sourceId
+    ? await db
+        .prepare(
+          `SELECT id, source_id, step, status, attempts, updated_at
+           FROM brain_ingest_jobs
+           WHERE source_id = ? AND status IN ('queued', 'running')
+           ORDER BY created_at ASC
+           LIMIT 20`,
+        )
+        .bind(sourceId)
+        .all<JobRow>()
+    : await db
+        .prepare(
+          `SELECT id, source_id, step, status, attempts, updated_at
+           FROM brain_ingest_jobs
+           WHERE status IN ('queued', 'running')
+           ORDER BY created_at ASC
+           LIMIT 20`,
+        )
+        .all<JobRow>();
 
-  if (sourceId) query = query.eq("source_id", sourceId);
-
-  const { data: jobs, error } = await query;
-  if (error) throw new Error("Couldn't load ingest jobs.");
-
-  const candidate = pickIngestJob((jobs ?? []) as JobRow[]);
+  const candidate = pickIngestJob(jobsRes.results ?? []);
   if (!candidate) {
     return { sourceId: sourceId ?? "", step: "extract", status: "idle" };
   }
 
-  const { data: claimed } = await supabaseAdmin
-    .from("brain_ingest_jobs")
-    .update({
-      status: "running",
-      attempts: candidate.attempts + 1,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", candidate.id)
-    .in("status", ["queued", "running"])
-    .select("id, attempts")
-    .maybeSingle();
+  const claimed = await db
+    .prepare(
+      `UPDATE brain_ingest_jobs
+       SET status = 'running', attempts = ?, updated_at = ?
+       WHERE id = ? AND status IN ('queued', 'running')
+       RETURNING id, attempts`,
+    )
+    .bind(candidate.attempts + 1, new Date().toISOString(), candidate.id)
+    .first<{ id: string; attempts: number }>();
 
   if (!claimed) {
     return { sourceId: candidate.source_id, step: candidate.step, status: "busy" };
   }
 
   if (claimed.attempts > 5) {
-    await supabaseAdmin
-      .from("brain_ingest_jobs")
-      .update({
-        status: "failed",
-        last_error: "Too many attempts.",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", candidate.id);
+    await db
+      .prepare(
+        `UPDATE brain_ingest_jobs
+         SET status = 'failed', last_error = 'Too many attempts.', updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(new Date().toISOString(), candidate.id)
+      .run();
     if (candidate.step === "extract") {
       await markSource(candidate.source_id, { status: "failed", error: "Too many attempts." });
     } else {
@@ -507,26 +588,36 @@ export async function runIngestStep(
         : await runExtract(ctx, candidate.source_id);
     const hold = result.status === "waiting_for_index" || result.status === "indexing";
     const done = result.status === "ready" || result.status === "failed";
-    await supabaseAdmin
-      .from("brain_ingest_jobs")
-      .update({
-        status: done ? (result.status === "ready" ? "done" : "failed") : "queued",
-        attempts: hold ? candidate.attempts : claimed.attempts,
-        last_error: result.error ?? null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", candidate.id);
+    await db
+      .prepare(
+        `UPDATE brain_ingest_jobs
+         SET status = ?, attempts = ?, last_error = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        done ? (result.status === "ready" ? "done" : "failed") : "queued",
+        hold ? candidate.attempts : claimed.attempts,
+        result.error ?? null,
+        new Date().toISOString(),
+        candidate.id,
+      )
+      .run();
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : "Ingest failed.";
-    await supabaseAdmin
-      .from("brain_ingest_jobs")
-      .update({
-        status: claimed.attempts >= 5 ? "failed" : "queued",
-        last_error: message,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", candidate.id);
+    await db
+      .prepare(
+        `UPDATE brain_ingest_jobs
+         SET status = ?, last_error = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .bind(
+        claimed.attempts >= 5 ? "failed" : "queued",
+        message,
+        new Date().toISOString(),
+        candidate.id,
+      )
+      .run();
     if (claimed.attempts >= 5) {
       if (candidate.step === "extract") {
         await markSource(candidate.source_id, { status: "failed", error: message });

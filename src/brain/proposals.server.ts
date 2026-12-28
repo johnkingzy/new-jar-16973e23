@@ -1,5 +1,5 @@
-import type { Json } from "@/integrations/supabase/types";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Json } from "@/db/types";
+import { getDb } from "@/lib/cf-env.server";
 import type { BrainContext } from "./access.server";
 import {
   isProposalKind,
@@ -11,12 +11,17 @@ import {
 export async function listProposalResolutions(
   ctx: BrainContext,
 ): Promise<BrainProposalResolution[]> {
-  const { data, error } = await supabaseAdmin
-    .from("brain_proposal_resolutions")
-    .select("proposal_id, kind, outcome, summary")
-    .eq("brain_id", ctx.brain.id);
-  if (error) throw new Error("Couldn't load confirmed proposals.");
-  return (data ?? []).flatMap((row) => {
+  const db = await getDb();
+  const res = await db
+    .prepare(
+      `SELECT proposal_id, kind, outcome, summary
+       FROM brain_proposal_resolutions
+       WHERE brain_id = ?`,
+    )
+    .bind(ctx.brain.id)
+    .all<{ proposal_id: string; kind: string; outcome: string; summary: string }>();
+
+  return (res.results ?? []).flatMap((row) => {
     if (!isProposalKind(row.kind)) return [];
     if (row.outcome !== "confirmed" && row.outcome !== "skipped") return [];
     return [
@@ -34,13 +39,17 @@ export async function getProposalResolution(
   ctx: BrainContext,
   proposalId: string,
 ): Promise<BrainProposalResolution | null> {
-  const { data, error } = await supabaseAdmin
-    .from("brain_proposal_resolutions")
-    .select("proposal_id, kind, outcome, summary")
-    .eq("brain_id", ctx.brain.id)
-    .eq("proposal_id", proposalId)
-    .maybeSingle();
-  if (error) throw new Error("Couldn't load that proposal.");
+  const db = await getDb();
+  const data = await db
+    .prepare(
+      `SELECT proposal_id, kind, outcome, summary
+       FROM brain_proposal_resolutions
+       WHERE brain_id = ? AND proposal_id = ?
+       LIMIT 1`,
+    )
+    .bind(ctx.brain.id, proposalId)
+    .first<{ proposal_id: string; kind: string; outcome: string; summary: string }>();
+
   if (!data || !isProposalKind(data.kind)) return null;
   if (data.outcome !== "confirmed" && data.outcome !== "skipped") return null;
   return {
@@ -64,32 +73,25 @@ export async function recordProposalResolution(
   const existing = await getProposalResolution(ctx, input.proposalId);
   if (existing) return existing;
 
-  const { data, error } = await supabaseAdmin
-    .from("brain_proposal_resolutions")
-    .insert({
-      proposal_id: input.proposalId,
-      brain_id: ctx.brain.id,
-      user_id: ctx.userId,
-      kind: input.kind,
-      outcome: input.outcome,
-      summary: input.summary,
-      payload: input.payload ?? {},
-    })
-    .select("proposal_id, kind, outcome, summary")
-    .single();
+  const db = await getDb();
+  await db
+    .prepare(
+      `INSERT INTO brain_proposal_resolutions (proposal_id, brain_id, user_id, kind, outcome, summary, payload)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(proposal_id) DO NOTHING`,
+    )
+    .bind(
+      input.proposalId,
+      ctx.brain.id,
+      ctx.userId,
+      input.kind,
+      input.outcome,
+      input.summary,
+      JSON.stringify(input.payload ?? {}),
+    )
+    .run();
 
-  if (error) {
-    const raced = await getProposalResolution(ctx, input.proposalId);
-    if (raced) return raced;
-    throw new Error("Couldn't save that confirmation.");
-  }
-  if (!isProposalKind(data.kind) || (data.outcome !== "confirmed" && data.outcome !== "skipped")) {
-    throw new Error("Couldn't save that confirmation.");
-  }
-  return {
-    proposalId: data.proposal_id,
-    kind: data.kind,
-    outcome: data.outcome,
-    summary: data.summary,
-  };
+  const saved = await getProposalResolution(ctx, input.proposalId);
+  if (!saved) throw new Error("Couldn't save that confirmation.");
+  return saved;
 }

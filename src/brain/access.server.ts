@@ -1,11 +1,5 @@
-/**
- * Who may talk to a jar's brain, and which ids that talk is allowed to see.
- *
- * Flag off by default. Unclaimed jars and anonymous visitors never get a row.
- * Kill one jar: UPDATE jar_brains SET disabled_at = now(). That only works
- * after a row exists. Kill everything: JAR_BRAIN_ENABLED=false.
- */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
+import { placeholders } from "@/db/mappers";
 import { collectSubtreeIds } from "@/lib/jar-totals";
 import { resolveScope, type PotConfig, type PotRow, type ResolvedLink } from "@/lib/pots.server";
 import { getOptionalUserIdFromRequest } from "@/lib/session.server";
@@ -35,52 +29,43 @@ export type BrainContext = {
   scope: PotConfig;
   tree: PotRow[];
   brain: JarBrainRow;
-  /** Share-link root tree. People load. */
   linkTreeIds: string[];
-  /** Open jar plus descendants. Facts, ledger queries, confirm targets. */
   subtreeIds: Set<string>;
-  /** Brain rows for that same subtree. Always includes this jar's brain. */
   subtreeBrainIds: string[];
 };
 
 async function loadSubtreeBrainIds(potIds: string[], ownBrainId: string): Promise<string[]> {
   if (potIds.length === 0) return [ownBrainId];
-  const { data, error } = await supabaseAdmin.from("jar_brains").select("id").in("pot_id", potIds);
-  if (error) throw new Error("Couldn't load brains.");
-  const ids = (data ?? []).map((row) => row.id);
+  const db = await getDb();
+  const res = await db
+    .prepare(`SELECT id FROM jar_brains WHERE pot_id IN (${placeholders(potIds.length)})`)
+    .bind(...potIds)
+    .all<{ id: string }>();
+  const ids = (res.results ?? []).map((row) => row.id);
   if (!ids.includes(ownBrainId)) ids.unshift(ownBrainId);
   return ids;
 }
 
 async function getOrCreateBrain(potId: string): Promise<JarBrainRow> {
-  const { data: existing, error: readError } = await supabaseAdmin
-    .from("jar_brains")
-    .select("id, pot_id, xai_collection_id, disabled_at")
-    .eq("pot_id", potId)
-    .maybeSingle();
-
-  if (readError) throw new Error("Couldn't open the jar brain.");
+  const db = await getDb();
+  const existing = await db
+    .prepare(`SELECT id, pot_id, xai_collection_id, disabled_at FROM jar_brains WHERE pot_id = ? LIMIT 1`)
+    .bind(potId)
+    .first<JarBrainRow>();
   if (existing) return existing;
 
-  const { data: created, error: insertError } = await supabaseAdmin
-    .from("jar_brains")
-    .insert({ pot_id: potId })
-    .select("id, pot_id, xai_collection_id, disabled_at")
-    .single();
+  const id = crypto.randomUUID();
+  await db
+    .prepare(`INSERT INTO jar_brains (id, pot_id) VALUES (?, ?) ON CONFLICT(pot_id) DO NOTHING`)
+    .bind(id, potId)
+    .run();
 
-  if (insertError) {
-    // Two first-opens racing: the unique pot_id constraint wins, then we read.
-    const { data: raced, error: racedError } = await supabaseAdmin
-      .from("jar_brains")
-      .select("id, pot_id, xai_collection_id, disabled_at")
-      .eq("pot_id", potId)
-      .maybeSingle();
-    if (racedError || !raced) throw new Error("Couldn't open the jar brain.");
-    return raced;
-  }
-
-  if (!created) throw new Error("Couldn't open the jar brain.");
-  return created;
+  const row = await db
+    .prepare(`SELECT id, pot_id, xai_collection_id, disabled_at FROM jar_brains WHERE pot_id = ? LIMIT 1`)
+    .bind(potId)
+    .first<JarBrainRow>();
+  if (!row) throw new Error("Couldn't open the jar brain.");
+  return row;
 }
 
 export async function requireBrainContext(
@@ -130,19 +115,17 @@ export async function brainStatus(
     const brain = await getOrCreateBrain(scope.id);
     if (brain.disabled_at) return { enabled: false };
 
-    const { count, error: countError } = await supabaseAdmin
-      .from("brain_facts")
-      .select("id", { count: "exact", head: true })
-      .eq("brain_id", brain.id)
-      .eq("status", "pending");
-
-    if (countError) throw countError;
+    const db = await getDb();
+    const row = await db
+      .prepare(`SELECT COUNT(*) AS cnt FROM brain_facts WHERE brain_id = ? AND status = 'pending'`)
+      .bind(brain.id)
+      .first<{ cnt: number }>();
 
     return {
       enabled: true,
       brainId: brain.id,
       potId: scope.id,
-      pendingFacts: count ?? 0,
+      pendingFacts: row?.cnt ?? 0,
       copy: SHARED_BRAIN_COPY,
     };
   } catch {

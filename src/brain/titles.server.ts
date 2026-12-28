@@ -1,21 +1,20 @@
 import { generateText } from "ai";
 import { xai } from "@ai-sdk/xai";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb, getEnvVar } from "@/lib/cf-env.server";
+import { toBool } from "@/db/mappers";
 import { fallbackThreadTitle, sanitizeThreadTitle } from "./titles";
 
-const MODEL = process.env["XAI_MODEL"] ?? "grok-4.6";
-
 export async function stubThreadTitle(threadId: string, userText: string): Promise<void> {
+  const db = await getDb();
   const title = fallbackThreadTitle(userText);
-  await supabaseAdmin
-    .from("brain_threads")
-    .update({
-      title,
-      title_stub: true,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", threadId)
-    .is("title", null);
+  await db
+    .prepare(
+      `UPDATE brain_threads
+       SET title = ?, title_stub = 1, updated_at = ?
+       WHERE id = ? AND title IS NULL`,
+    )
+    .bind(title, new Date().toISOString(), threadId)
+    .run();
 }
 
 export async function maybeTitleThread(
@@ -23,18 +22,19 @@ export async function maybeTitleThread(
   userText: string,
   assistantText: string,
 ): Promise<void> {
-  const { data: thread, error } = await supabaseAdmin
-    .from("brain_threads")
-    .select("id, title, title_stub")
-    .eq("id", threadId)
-    .maybeSingle();
-  if (error || !thread) return;
-  if (thread.title && !thread.title_stub) return;
+  const db = await getDb();
+  const thread = await db
+    .prepare(`SELECT id, title, title_stub FROM brain_threads WHERE id = ? LIMIT 1`)
+    .bind(threadId)
+    .first<{ id: string; title: string | null; title_stub: number | boolean }>();
+  if (!thread) return;
+  if (thread.title && !toBool(thread.title_stub)) return;
 
+  const model = (await getEnvVar("XAI_MODEL")) ?? "grok-4.6";
   let titled = sanitizeThreadTitle(thread.title ?? "") ?? fallbackThreadTitle(userText);
   try {
     const { text } = await generateText({
-      model: xai.responses(MODEL),
+      model: xai.responses(model),
       providerOptions: { xai: { reasoningEffort: "low" } },
       maxOutputTokens: 24,
       prompt: [
@@ -49,12 +49,12 @@ export async function maybeTitleThread(
     // Keep the stub. Naming the thread is not worth failing the turn.
   }
 
-  await supabaseAdmin
-    .from("brain_threads")
-    .update({
-      title: titled,
-      title_stub: false,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", threadId);
+  await db
+    .prepare(
+      `UPDATE brain_threads
+       SET title = ?, title_stub = 0, updated_at = ?
+       WHERE id = ?`,
+    )
+    .bind(titled, new Date().toISOString(), threadId)
+    .run();
 }

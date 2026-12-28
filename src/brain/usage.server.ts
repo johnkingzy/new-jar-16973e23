@@ -5,7 +5,7 @@
  * input / output. Reasoning tokens bill as output. Search is $2.50 / 1k.
  * Do not put statement text or prompts in these rows.
  */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
 import { BrainRateLimitError } from "./rate-limit.server";
 
 export const INPUT_USD_PER_MILLION = 2;
@@ -143,13 +143,22 @@ export function logBrainFailure(
 }
 
 async function maybeAlertDailyCost(brainId: string): Promise<void> {
+  const db = await getDb();
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await supabaseAdmin
-    .from("brain_usage_events")
-    .select("kind, prompt_tokens, completion_tokens, reasoning_tokens")
-    .eq("brain_id", brainId)
-    .gte("created_at", since);
-  if (error || !data) return;
+  const res = await db
+    .prepare(
+      `SELECT kind, prompt_tokens, completion_tokens, reasoning_tokens
+       FROM brain_usage_events
+       WHERE brain_id = ? AND created_at >= ?`,
+    )
+    .bind(brainId, since)
+    .all<{
+      kind: string;
+      prompt_tokens: number | null;
+      completion_tokens: number | null;
+      reasoning_tokens: number | null;
+    }>();
+  const data = res.results ?? [];
   const usd = data.reduce((sum, row) => sum + estimateEventUsd(row), 0);
   if (usd > DAILY_ALERT_USD) {
     logBrainEvent("brain.cost.alert", {
@@ -176,17 +185,26 @@ export async function recordUsage(input: {
 }): Promise<void> {
   const usage = input.usage ?? {};
   try {
-    await supabaseAdmin.from("brain_usage_events").insert({
-      brain_id: input.brainId,
-      user_id: input.userId,
-      kind: input.kind,
-      model: input.model ?? null,
-      prompt_tokens: usage.promptTokens ?? null,
-      completion_tokens: usage.completionTokens ?? null,
-      reasoning_tokens: usage.reasoningTokens ?? null,
-      cached_tokens: usage.cachedTokens ?? null,
-      tool_steps: input.toolSteps ?? null,
-    });
+    const db = await getDb();
+    await db
+      .prepare(
+        `INSERT INTO brain_usage_events
+         (id, brain_id, user_id, kind, model, prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, tool_steps)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.brainId,
+        input.userId,
+        input.kind,
+        input.model ?? null,
+        usage.promptTokens ?? null,
+        usage.completionTokens ?? null,
+        usage.reasoningTokens ?? null,
+        usage.cachedTokens ?? null,
+        input.toolSteps ?? null,
+      )
+      .run();
   } catch {
     logBrainEvent("brain.usage.persist_failed", { brain_id: input.brainId, kind: input.kind });
   }

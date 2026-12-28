@@ -1,11 +1,5 @@
-/**
- * Per-brain rate windows in Postgres. Isolates on Cloudflare do not share memory,
- * so an in-process map would not hold.
- *
- * Not called from requireBrainContext: listing threads must not burn the chat
- * quota. Chat, upload, ingest, and search call assertRateLimit themselves.
- */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { getDb } from "@/lib/cf-env.server";
+import { isUniqueViolation } from "@/db/mappers";
 import type { BrainContext } from "./access.server";
 
 export type RateKind = "chat" | "upload" | "ingest" | "search";
@@ -39,47 +33,57 @@ export function rateWindowStart(kind: RateKind, now = new Date()): string {
 }
 
 export async function assertRateLimit(ctx: BrainContext, kind: RateKind): Promise<void> {
+  const db = await getDb();
   const limit = LIMITS[kind];
   const windowStart = rateWindowStart(kind);
   const userId = kind === "upload" ? null : ctx.userId;
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    let query = supabaseAdmin
-      .from("brain_rate_windows")
-      .select("id, count")
-      .eq("brain_id", ctx.brain.id)
-      .eq("kind", kind)
-      .eq("window_start", windowStart);
-
-    query = userId ? query.eq("user_id", userId) : query.is("user_id", null);
-
-    const { data: existing, error: readError } = await query.maybeSingle();
-    if (readError) throw new Error("Couldn't check the rate limit.");
+    const existing = userId
+      ? await db
+          .prepare(
+            `SELECT id, count FROM brain_rate_windows
+             WHERE brain_id = ? AND kind = ? AND window_start = ? AND user_id = ?
+             LIMIT 1`,
+          )
+          .bind(ctx.brain.id, kind, windowStart, userId)
+          .first<{ id: string; count: number }>()
+      : await db
+          .prepare(
+            `SELECT id, count FROM brain_rate_windows
+             WHERE brain_id = ? AND kind = ? AND window_start = ? AND user_id IS NULL
+             LIMIT 1`,
+          )
+          .bind(ctx.brain.id, kind, windowStart)
+          .first<{ id: string; count: number }>();
 
     if (!existing) {
-      const { error: insertError } = await supabaseAdmin.from("brain_rate_windows").insert({
-        user_id: userId,
-        brain_id: ctx.brain.id,
-        kind,
-        window_start: windowStart,
-        count: 1,
-      });
-      if (insertError?.code === "23505") continue;
-      if (insertError) throw new Error("Couldn't check the rate limit.");
-      return;
+      try {
+        await db
+          .prepare(
+            `INSERT INTO brain_rate_windows (id, user_id, brain_id, kind, window_start, count)
+             VALUES (?, ?, ?, ?, ?, 1)`,
+          )
+          .bind(crypto.randomUUID(), userId, ctx.brain.id, kind, windowStart)
+          .run();
+        return;
+      } catch (err) {
+        if (isUniqueViolation(err)) continue;
+        throw new Error("Couldn't check the rate limit.");
+      }
     }
 
     if (existing.count >= limit) throw new BrainRateLimitError();
 
-    const { data: updated, error: updateError } = await supabaseAdmin
-      .from("brain_rate_windows")
-      .update({ count: existing.count + 1 })
-      .eq("id", existing.id)
-      .eq("count", existing.count)
-      .select("id")
-      .maybeSingle();
+    const updated = await db
+      .prepare(
+        `UPDATE brain_rate_windows SET count = ?
+         WHERE id = ? AND count = ?
+         RETURNING id`,
+      )
+      .bind(existing.count + 1, existing.id, existing.count)
+      .first<{ id: string }>();
 
-    if (updateError) throw new Error("Couldn't check the rate limit.");
     if (updated) return;
   }
 

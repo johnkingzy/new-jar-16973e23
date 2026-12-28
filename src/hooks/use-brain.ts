@@ -20,7 +20,7 @@ import {
   setBrainFeedback,
   skipBrainProposal,
 } from "@/brain/brain.functions";
-import { supabase } from "@/integrations/supabase/client";
+import { getStoredToken } from "@/lib/auth-client";
 import { useNotify } from "@/hooks/use-notify";
 
 function potArgs(token: string, potId: string | undefined) {
@@ -220,8 +220,7 @@ export function useBrainMutations(token: string, potId: string | undefined) {
 }
 
 export async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const access = data.session?.access_token;
+  const access = getStoredToken();
   if (!access) throw new Error("Sign in with your email first.");
   return { Authorization: `Bearer ${access}` };
 }
