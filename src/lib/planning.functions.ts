@@ -19,7 +19,7 @@ const cadenceSchema = z.enum([
   "custom",
   "irregular",
 ]);
-const periodStatusSchema = z.enum(["planned", "received", "closed"]);
+const openPeriodStatusSchema = z.enum(["planned", "received"]);
 
 export const getPlanningData = createServerFn({ method: "POST" })
   .inputValidator((data) =>
@@ -59,7 +59,7 @@ export const createFundingPeriod = createServerFn({ method: "POST" })
         actualCents: z.number().int().min(0).nullable().optional(),
         cadence: cadenceSchema.optional(),
         label: z.string().max(60).nullable().optional(),
-        status: periodStatusSchema.optional(),
+        status: openPeriodStatusSchema.optional(),
       })
       .parse(data),
   )
@@ -72,7 +72,7 @@ export const allocateFundingPeriod = createServerFn({ method: "POST" })
         token: z.string().min(1),
         periodId: z.string().uuid(),
         actualCents: z.number().int().min(0).nullable().optional(),
-        status: periodStatusSchema.optional(),
+        status: openPeriodStatusSchema.optional(),
         lines: z.array(
           z.object({
             potId: z.string().uuid(),

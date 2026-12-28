@@ -92,6 +92,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     void queryClient.invalidateQueries({ queryKey: ["pot", token] });
     void queryClient.invalidateQueries({ queryKey: ["pot-deleted", token] });
     void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
+    void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
   };
   const onError = (err: Error) => notify.fail(err.message);
 

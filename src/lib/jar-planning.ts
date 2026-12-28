@@ -172,7 +172,7 @@ export function buildFillSuggestions(
   return {
     suggestions,
     totalNeededCents,
-    leftoverCents: availableCents - totalNeededCents,
+    leftoverCents: remaining,
     shortfallCents: Math.max(0, totalNeededCents - availableCents),
   };
 }

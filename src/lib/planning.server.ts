@@ -27,6 +27,7 @@ import {
   computePeriodSummary,
   computePlanStatus,
   computePotLeft,
+  computeTargetAllocation,
   type PeriodSummary,
   type PotPlanStatus,
 } from "./jar-planning";
@@ -68,6 +69,7 @@ function aggregatePotPeriodActivity(
   entries: ReturnType<typeof mapEntry>[],
   periodStart: string,
   periodEndExclusive: string | null,
+  today: string,
 ) {
   const spentPosted = new Map<string, number>();
   const movedOut = new Map<string, number>();
@@ -75,6 +77,7 @@ function aggregatePotPeriodActivity(
 
   for (const e of entries) {
     if (e.entry_date < periodStart) continue;
+    if (e.entry_date > today) continue;
     if (periodEndExclusive && e.entry_date >= periodEndExclusive) continue;
 
     if (e.transfer_pot_id) {
@@ -85,6 +88,9 @@ function aggregatePotPeriodActivity(
       }
     } else if (e.direction === "out") {
       spentPosted.set(e.pot_id, (spentPosted.get(e.pot_id) ?? 0) + e.amount);
+    } else {
+      // Non-transfer inflows (e.g. refunds or direct deposits) restore pot left.
+      movedIn.set(e.pot_id, (movedIn.get(e.pot_id) ?? 0) + e.amount);
     }
   }
 
@@ -172,7 +178,7 @@ export async function getPlanningData(
 
   const entries = (entriesRes.results ?? []).map(mapEntry);
   const activity = activePeriod
-    ? aggregatePotPeriodActivity(entries, activePeriod.period_date, nextPeriodDate)
+    ? aggregatePotPeriodActivity(entries, activePeriod.period_date, nextPeriodDate, today)
     : {
         spentPosted: new Map<string, number>(),
         movedOut: new Map<string, number>(),
@@ -261,6 +267,8 @@ export async function upsertPotPlan(
   const resolved = await resolveLink(token);
   if (!resolved) throw new Error("Invalid or revoked link");
   if (resolved.link.role !== "owner") throw new Error("Only owners can change pot plans");
+  const settings = await getJarSettings(resolved.pot.id);
+  if (!settings.planning_enabled) throw new Error("Planning is off for this jar");
 
   const tree = await loadSubtree(resolved.pot.id);
   if (!tree.some((p) => p.id === input.potId)) {
@@ -353,6 +361,11 @@ export async function createFundingPeriod(
   if (resolved.link.role !== "owner" && resolved.link.role !== "editor") {
     throw new Error("Not allowed to create funding periods");
   }
+  const settings = await getJarSettings(resolved.pot.id);
+  if (!settings.planning_enabled) throw new Error("Planning is off for this jar");
+  if (input.status === "closed") {
+    throw new Error("Periods can only be closed via closeFundingPeriod");
+  }
 
   const db = await getDb();
   const id = crypto.randomUUID();
@@ -424,6 +437,11 @@ export async function allocateFundingPeriod(
   if (resolved.link.role !== "owner" && resolved.link.role !== "editor") {
     throw new Error("Not allowed to allocate funding periods");
   }
+  const settings = await getJarSettings(resolved.pot.id);
+  if (!settings.planning_enabled) throw new Error("Planning is off for this jar");
+  if (input.status === "closed") {
+    throw new Error("Only owners can close a funding period");
+  }
 
   const db = await getDb();
   const periodRaw = await db
@@ -466,6 +484,16 @@ export async function allocateFundingPeriod(
       db
         .prepare(`UPDATE funding_periods SET actual_cents = ?, status = ? WHERE id = ?`)
         .bind(nextActual, nextStatus, period.id),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "update",
+        entity: "funding_period",
+        entityId: period.id,
+        before: { actual_cents: period.actual_cents, status: period.status },
+        after: { actual_cents: nextActual, status: nextStatus },
+      }),
     );
   }
 
@@ -518,7 +546,9 @@ export async function fillPeriodFromPlans(
   auditSource?: AuditSource,
 ): Promise<{ ok: true; shortfallCents: number }> {
   const data = await getPlanningData(token, periodId);
-  if (!data.enabled || !data.activePeriod) throw new Error("Funding period not found");
+  if (!data.enabled || !data.activePeriod || data.activePeriod.id !== periodId) {
+    throw new Error("Funding period not found");
+  }
   const available = data.activePeriod.actual_cents ?? data.activePeriod.expected_cents;
   const { suggestions, shortfallCents } = buildFillSuggestions(
     data.rows.map((r) => ({
@@ -582,49 +612,54 @@ export async function closeFundingPeriod(
   if (options?.openNext) {
     const nextDate =
       options.nextPeriodDate ?? advancePeriodDate(period.period_date, period.cadence);
-    if (nextDate) {
-      nextPeriodId = crypto.randomUUID();
+    if (!nextDate) {
+      throw new Error(
+        "Provide a next period date to carry leftovers forward for custom or irregular cadences",
+      );
+    }
+    nextPeriodId = crypto.randomUUID();
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO funding_periods (id, root_pot_id, period_date, expected_cents, actual_cents, cadence, label, status)
+           VALUES (?, ?, ?, ?, NULL, ?, NULL, 'planned')`,
+        )
+        .bind(nextPeriodId, resolved.pot.id, nextDate, period.expected_cents, period.cadence),
+    );
+    for (const row of data.rows) {
+      const carryRule = row.plan?.carry_rule ?? "add_on_top";
+      const carryOut = computeCarryOut(
+        row.leftCents,
+        carryRule,
+        row.plan?.carry_cap_cents ?? null,
+      );
+      const basePlanned = row.plan?.planned_cents ?? row.plannedCents;
+      const nextPlanned = computeTargetAllocation(basePlanned, carryOut, carryRule);
       stmts.push(
         db
           .prepare(
-            `INSERT INTO funding_periods (id, root_pot_id, period_date, expected_cents, actual_cents, cadence, label, status)
-             VALUES (?, ?, ?, ?, NULL, ?, NULL, 'planned')`,
+            `INSERT INTO allocations (id, period_id, pot_id, planned_cents, allocated_cents, carried_in_cents)
+             VALUES (?, ?, ?, ?, 0, ?)`,
           )
-          .bind(nextPeriodId, resolved.pot.id, nextDate, period.expected_cents, period.cadence),
-      );
-      for (const row of data.rows) {
-        const carryOut = computeCarryOut(
-          row.leftCents,
-          row.plan?.carry_rule ?? "add_on_top",
-          row.plan?.carry_cap_cents ?? null,
-        );
-        const planned = row.plan?.planned_cents ?? row.plannedCents;
-        stmts.push(
-          db
-            .prepare(
-              `INSERT INTO allocations (id, period_id, pot_id, planned_cents, allocated_cents, carried_in_cents)
-               VALUES (?, ?, ?, ?, 0, ?)`,
-            )
-            .bind(crypto.randomUUID(), nextPeriodId, row.potId, planned, carryOut),
-        );
-      }
-      stmts.push(
-        buildAuditStatement(db, {
-          rootPotId: resolved.pot.id,
-          actor: audit.actor,
-          source: audit.source,
-          action: "create",
-          entity: "funding_period",
-          entityId: nextPeriodId,
-          after: {
-            period_date: nextDate,
-            expected_cents: period.expected_cents,
-            cadence: period.cadence,
-            carried_from_period_id: period.id,
-          },
-        }),
+          .bind(crypto.randomUUID(), nextPeriodId, row.potId, nextPlanned, carryOut),
       );
     }
+    stmts.push(
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "create",
+        entity: "funding_period",
+        entityId: nextPeriodId,
+        after: {
+          period_date: nextDate,
+          expected_cents: period.expected_cents,
+          cadence: period.cadence,
+          carried_from_period_id: period.id,
+        },
+      }),
+    );
   }
 
   await db.batch(stmts);
