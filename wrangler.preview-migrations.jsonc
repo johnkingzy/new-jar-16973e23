@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "d1_databases": [
+    {
+      "binding": "PREVIEW_DB",
+      "database_name": "money-jar-db-preview",
+      "database_id": "1fe3370c-8ad8-43a4-8ef2-f5b499bd6014",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
