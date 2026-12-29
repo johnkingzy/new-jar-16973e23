@@ -1,19 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
   Check,
   Copy,
-  Inbox,
   KeyRound,
   Link2,
   Moon,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
   Users,
 } from "lucide-react";
@@ -47,6 +45,8 @@ export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
+const EASE_CALM = [0.22, 1, 0.36, 1] as const;
+
 type HeroTemplateId = "home-bills" | "household-pots" | "group-trip" | "blank";
 
 interface PreviewActivity {
@@ -54,7 +54,7 @@ interface PreviewActivity {
   title: string;
   meta: string;
   pot: string;
-  amount: number; // positive = in, negative = out
+  amount: number;
 }
 
 interface HeroTemplate {
@@ -86,8 +86,8 @@ const HERO_TEMPLATES: HeroTemplate[] = [
       { name: "Weekend", amount: 220 },
     ],
     activity: [
-      { id: "1", title: "Paycheque", meta: "Today · Every 2 weeks", pot: "All", amount: 3100 },
-      { id: "2", title: "Maya · Whole Foods", meta: "Oct 4 · Groceries", pot: "Groceries", amount: -142.8 },
+      { id: "1", title: "Paycheque", meta: "Today · Every two weeks", pot: "All", amount: 3100 },
+      { id: "2", title: "Whole Foods", meta: "Oct 4 · Maya", pot: "Groceries", amount: -142.8 },
       { id: "3", title: "Hydro bill", meta: "Oct 6 · Mortgage", pot: "Mortgage", amount: -86.2 },
       { id: "4", title: "Friday dinner", meta: "Oct 7 · Weekend", pot: "Weekend", amount: -64.5 },
     ],
@@ -107,7 +107,7 @@ const HERO_TEMPLATES: HeroTemplate[] = [
       { name: "Car", amount: 260 },
       { name: "Bills", amount: 240 },
       { name: "Savings", amount: 320 },
-      { name: "Credit-card repayment", amount: 150 },
+      { name: "Credit card", amount: 150 },
     ],
     activity: [
       { id: "1", title: "Bi-weekly pay", meta: "Today · Pay plan", pot: "All", amount: 3400 },
@@ -124,14 +124,14 @@ const HERO_TEMPLATES: HeroTemplate[] = [
     balance: 640,
     putIn: 1400,
     spent: 760,
-    statusLine: "4 people · split evenly",
+    statusLine: "4 people · shared evenly",
     subJars: [
       { name: "Stay", amount: 320 },
       { name: "Transport", amount: 140 },
       { name: "Food & Drinks", amount: 180 },
     ],
     activity: [
-      { id: "1", title: "Sam · Pool contribution", meta: "Oct 2 · Stay", pot: "Stay", amount: 700 },
+      { id: "1", title: "Sam pitched in", meta: "Oct 2 · Stay", pot: "Stay", amount: 700 },
       { id: "2", title: "Cabin deposit", meta: "Oct 3 · Stay", pot: "Stay", amount: -480 },
       { id: "3", title: "Rental SUV", meta: "Oct 4 · Transport", pot: "Transport", amount: -190 },
       { id: "4", title: "Groceries & coffee", meta: "Oct 5 · Food & Drinks", pot: "Food & Drinks", amount: -90 },
@@ -144,7 +144,7 @@ const HERO_TEMPLATES: HeroTemplate[] = [
     balance: 0,
     putIn: 0,
     spent: 0,
-    statusLine: "Ready when you are. Add money or log your first expense.",
+    statusLine: "Ready when you are.",
     subJars: [],
     activity: [],
   },
@@ -166,11 +166,11 @@ const SCENARIOS: Record<
 > = {
   couples: {
     label: "Couples & Households",
-    title: "Pay-period rhythm without end-of-month math.",
+    title: "A calmer rhythm for every paycheque.",
     points: [
-      "Split rent, utilities, and groceries in one shared view both partners can trust.",
-      "See who put money in and what's left before the next bill hits.",
-      "Turn on Pay plans whenever you want structured bi-weekly allocations.",
+      "Keep rent, utilities, and groceries in one shared view both of you can trust.",
+      "See who put money in and what's left before the next bill lands.",
+      "Turn on pay plans whenever you want gentle structure.",
     ],
     jarName: "Home & Bills",
     balance: "1,840.00",
@@ -179,15 +179,15 @@ const SCENARIOS: Record<
       { name: "Groceries", amount: "320.00", pct: 68 },
       { name: "Utilities", amount: "220.00", pct: 80 },
     ],
-    note: "Pay period · Oct 1 – Oct 14",
+    note: "Oct 1 – Oct 14",
   },
   multipots: {
     label: "Multi-Pot Budgeting",
-    title: "Dedicated sub-jars for every recurring obligation.",
+    title: "A dedicated space for every goal and bill.",
     points: [
-      "Ring-fence Rent, Life insurance, Car, Bills, Savings, and Credit-card repayment.",
-      "Carry leftover balances forward automatically or refill up to a target.",
-      "Handle short paycheques calmly with built-in cuts, borrows, and restores.",
+      "Set aside money for Rent, Car, Life insurance, Savings, and Credit cards.",
+      "Carry leftover balances forward or refill up to your target each period.",
+      "Adjust calmly when a paycheque is lighter than usual.",
     ],
     jarName: "Home Bills",
     balance: "2,450.00",
@@ -196,15 +196,15 @@ const SCENARIOS: Record<
       { name: "Car & Insurance", amount: "440.00", pct: 76 },
       { name: "Savings", amount: "710.00", pct: 88 },
     ],
-    note: "6 active sub-jars · carry-forward on",
+    note: "6 sub-jars",
   },
   trips: {
     label: "Group Trips & Roommates",
     title: "One shared link, zero spreadsheet chasing.",
     points: [
-      "Share an edit or view link in the group chat—nobody needs to create an account first.",
-      "Clear 'who paid what' notes keep every contribution transparent.",
-      "Pick any currency (CAD, USD, EUR, GBP) so travel expenses stay clean.",
+      "Drop a link in the group chat—nobody has to sign up just to see the balance.",
+      "Simple notes keep who paid for what clear from day one.",
+      "Pick the currency that fits the trip.",
     ],
     jarName: "Banff Weekend",
     balance: "640.00",
@@ -213,13 +213,16 @@ const SCENARIOS: Record<
       { name: "Transport", amount: "140.00", pct: 54 },
       { name: "Food & Drinks", amount: "180.00", pct: 60 },
     ],
-    note: "4 people · shared via link",
+    note: "4 people",
   },
 };
 
 function fmtPreview(symbol: string, value: number) {
   const abs = Math.abs(value);
-  return `${symbol}${abs.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${symbol}${abs.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 function HomePage() {
@@ -227,12 +230,12 @@ function HomePage() {
   const notify = useNotify();
   const createPotFn = useServerFn(createPot);
   const { user, loading, email } = useAuthUser();
+  const reducedMotion = useReducedMotion();
 
   const [scrolled, setScrolled] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>("email");
 
-  // Hero configurator state
   const [jarNameInput, setJarNameInput] = useState("");
   const [currencyCode, setCurrencyCode] = useState("CAD");
   const [localeCurrency, setLocaleCurrency] = useState("CAD");
@@ -243,9 +246,7 @@ function HomePage() {
   const [browserTimezone, setBrowserTimezone] = useState<string | undefined>(undefined);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Interactive scenario state
   const [scenario, setScenario] = useState<ScenarioId>("couples");
-  // Bento interactive micro-demo state
   const [bentoPersonReq, setBentoPersonReq] = useState(true);
   const [bentoCopied, setBentoCopied] = useState(false);
 
@@ -322,6 +323,14 @@ function HomePage() {
   };
 
   const activeScenario = SCENARIOS[scenario];
+  const reveal = reducedMotion
+    ? {}
+    : {
+        initial: { opacity: 0, y: 14 },
+        whileInView: { opacity: 1, y: 0 },
+        viewport: { once: true, amount: 0.2 },
+        transition: { duration: 0.5, ease: EASE_CALM },
+      };
 
   return (
     <div
@@ -329,9 +338,9 @@ function HomePage() {
       id="app-main"
       tabIndex={-1}
     >
-      {/* 5.1 Sticky Floating Header */}
+      {/* Sticky Header */}
       <header
-        className={`sticky top-0 z-40 h-16 transition-all duration-200 ${
+        className={`sticky top-0 z-40 h-16 transition-all duration-300 ${
           scrolled
             ? "border-b border-border bg-background/85 backdrop-blur-md"
             : "border-b border-transparent bg-transparent"
@@ -346,24 +355,33 @@ function HomePage() {
             <span>Money Jar</span>
           </Link>
 
-          <nav className="hidden items-center gap-7 text-[13px] text-muted-foreground md:flex">
-            <a href="#how-it-works" className="text-inherit no-underline transition-colors hover:text-foreground">
+          <nav className="hidden items-center gap-8 text-[13.5px] text-muted-foreground md:flex">
+            <a
+              href="#how-it-works"
+              className="text-inherit no-underline transition-colors hover:text-foreground"
+            >
               How it works
             </a>
-            <a href="#sub-jars" className="text-inherit no-underline transition-colors hover:text-foreground">
-              Sub-jars & Pay plans
+            <a
+              href="#sub-jars"
+              className="text-inherit no-underline transition-colors hover:text-foreground"
+            >
+              Sub-jars & Plans
             </a>
-            <a href="#privacy" className="text-inherit no-underline transition-colors hover:text-foreground">
+            <a
+              href="#privacy"
+              className="text-inherit no-underline transition-colors hover:text-foreground"
+            >
               Privacy
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <ThemeToggle />
             {!loading && user ? (
               <Link
                 to="/jars"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium text-foreground no-underline transition-colors hover:bg-accent"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3.5 text-xs font-medium text-foreground no-underline transition-colors hover:bg-accent"
               >
                 <span>Your jars</span>
                 <ArrowRight size={13} />
@@ -371,8 +389,8 @@ function HomePage() {
             ) : (
               <button
                 type="button"
-                onClick={() => openAuth("link")}
-                className="hidden h-8 items-center rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground sm:inline-flex"
+                onClick={() => openAuth("email")}
+                className="hidden h-8 items-center rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
               >
                 Already have a jar?
               </button>
@@ -380,7 +398,7 @@ function HomePage() {
             <button
               type="button"
               onClick={focusBuilder}
-              className="inline-flex h-8 items-center rounded-full bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-sm transition-all hover:opacity-90"
+              className="inline-flex h-8 items-center rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground transition-all hover:opacity-90"
             >
               Start a jar
             </button>
@@ -389,18 +407,22 @@ function HomePage() {
       </header>
 
       <main className="flex-1">
-        {/* 5.2 Split-Screen Interactive Hero */}
-        <section className="mx-auto max-w-6xl px-4 pt-10 pb-16 sm:px-6 lg:pt-16 lg:pb-24">
-          <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-10">
-            {/* Left 5 Cols — Copy & Live Jar Configurator */}
-            <div className="space-y-6 lg:col-span-5">
+        {/* Split-Screen Interactive Hero */}
+        <section className="mx-auto max-w-6xl px-4 pt-12 pb-20 sm:px-6 lg:pt-20 lg:pb-28">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+            {/* Left 5 Cols — Calm Copy & Builder */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, ease: EASE_CALM }}
+              className="space-y-7 lg:col-span-5"
+            >
               <div className="space-y-4">
-                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/[0.08] px-3 py-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  <span>No bank logins · Shareable by link · Free to start</span>
-                </div>
+                <p className="m-0 text-xs font-medium text-muted-foreground">
+                  No bank logins · Shareable by link · Free to start
+                </p>
 
-                <h1 className="font-editorial m-0 text-[44px] leading-[1.06] text-foreground sm:text-[54px]">
+                <h1 className="font-editorial m-0 text-[46px] leading-[1.04] text-foreground sm:text-[56px]">
                   Shared money, <span className="italic">simply</span> organized.
                 </h1>
 
@@ -410,34 +432,34 @@ function HomePage() {
                 </p>
               </div>
 
-              {/* Interactive Builder Card */}
+              {/* Clean Builder Card */}
               <form
                 onSubmit={(e) => void handleCreateJar(e)}
-                className="machined-card space-y-4 rounded-2xl border border-border bg-card p-6"
+                className="machined-card space-y-5 rounded-2xl border border-border bg-card p-6"
               >
-                <div>
-                  <label
-                    htmlFor="jar-name"
-                    className="mb-1.5 block text-xs font-medium text-foreground"
-                  >
-                    What's this jar for?
-                  </label>
-                  <input
-                    ref={nameInputRef}
-                    id="jar-name"
-                    type="text"
-                    value={jarNameInput}
-                    onChange={(e) => setJarNameInput(e.target.value)}
-                    placeholder={template.defaultName}
-                    className="h-10 w-full rounded-lg border border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/60 transition-all focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  />
-                </div>
-
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <div className="sm:col-span-5">
+                  <div className="sm:col-span-8">
+                    <label
+                      htmlFor="jar-name"
+                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                    >
+                      What's this jar for?
+                    </label>
+                    <input
+                      ref={nameInputRef}
+                      id="jar-name"
+                      type="text"
+                      value={jarNameInput}
+                      onChange={(e) => setJarNameInput(e.target.value)}
+                      placeholder={template.defaultName}
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/55 transition-all focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
                     <label
                       htmlFor="jar-currency"
-                      className="mb-1.5 block text-xs font-medium text-foreground"
+                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
                     >
                       Currency
                     </label>
@@ -448,68 +470,69 @@ function HomePage() {
                         setCurrencyTouched(true);
                         setCurrencyCode(e.target.value);
                       }}
-                      className="h-10 w-full rounded-lg border border-border bg-background px-3 font-mono text-xs text-foreground transition-all focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground transition-all focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
                     >
                       {CURRENCIES.map((c) => (
                         <option key={c.code} value={c.code}>
-                          {c.code} ({c.symbol})
+                          {c.code}
                         </option>
                       ))}
                     </select>
                   </div>
+                </div>
 
-                  <div className="sm:col-span-7">
-                    <span className="mb-1.5 block text-xs font-medium text-foreground">
-                      Starter setup
-                    </span>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {HERO_TEMPLATES.map((t) => {
-                        const active = templateId === t.id;
-                        return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => {
-                              setTemplateId(t.id);
-                              setSelectedPreviewPot("All");
-                              if (!currencyTouched && t.presetId === "biweekly-pay-pots") {
-                                setCurrencyCode("CAD");
-                              } else if (!currencyTouched && t.id === "blank") {
-                                setCurrencyCode(localeCurrency);
-                              }
-                            }}
-                            className={`relative rounded-lg border px-2.5 py-1.5 text-left text-[11.5px] font-medium transition-colors ${
-                              active
-                                ? "border-foreground/20 text-foreground"
-                                : "border-border text-muted-foreground hover:text-foreground"
-                            }`}
-                          >
-                            {active && (
-                              <motion.span
-                                layoutId="heroPresetPill"
-                                transition={{ type: "spring", duration: 0.28, bounce: 0.14 }}
-                                className="absolute inset-0 rounded-lg bg-secondary"
-                              />
-                            )}
-                            <span className="relative z-10 block truncate">{t.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                {/* Starter Setup Pills */}
+                <div>
+                  <span className="mb-2 block text-xs font-medium text-muted-foreground">
+                    Starter setup
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {HERO_TEMPLATES.map((t) => {
+                      const active = templateId === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setTemplateId(t.id);
+                            setSelectedPreviewPot("All");
+                            if (!currencyTouched && t.presetId === "biweekly-pay-pots") {
+                              setCurrencyCode("CAD");
+                            } else if (!currencyTouched && t.id === "blank") {
+                              setCurrencyCode(localeCurrency);
+                            }
+                          }}
+                          className={`relative rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                            active
+                              ? "text-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="heroPresetPill"
+                              transition={{ type: "spring", duration: 0.34, bounce: 0.12 }}
+                              className="absolute inset-0 rounded-lg border border-border bg-secondary"
+                            />
+                          )}
+                          <span className="relative z-10 block truncate">{t.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 <button
                   type="submit"
                   disabled={creating}
-                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:opacity-92 disabled:opacity-50"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
                 >
-                  <span>{creating ? "Opening jar…" : "Start your jar"}</span>
+                  <span>{creating ? "Opening your jar…" : "Start your jar"}</span>
                   {!creating && <ArrowRight size={15} />}
                 </button>
 
-                <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
-                  <span>No account needed to start</span>
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>No signup required</span>
                   <button
                     type="button"
                     onClick={() => openAuth("email")}
@@ -519,85 +542,68 @@ function HomePage() {
                   </button>
                 </div>
               </form>
-            </div>
+            </motion.div>
 
-            {/* Right 7 Cols — Interactive Mini-Workspace Preview Card */}
-            <div className="lg:col-span-7">
-              <div className="machined-card overflow-hidden rounded-2xl border border-border bg-card shadow-xl">
-                {/* Preview Top Bar */}
-                <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">{liveJarName}</span>
-                    <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                      Owner
-                    </span>
+            {/* Right 7 Cols — Quiet, Living Preview Card */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.1, ease: EASE_CALM }}
+              className="lg:col-span-7"
+            >
+              <div className="machined-card overflow-hidden rounded-2xl border border-border bg-card">
+                {/* Serene Balance Header */}
+                <div className="hero-sheen border-b border-border p-6 sm:p-7">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{liveJarName}</span>
+                    <span>{currency.code}</span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-md border border-border bg-secondary/70 px-2.5 py-1 text-[11px] font-medium text-foreground">
-                      + Add money
-                    </span>
-                    <span className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
-                      − Log expense
-                    </span>
-                  </div>
-                </div>
 
-                {/* Preview Hero Balance Strip */}
-                <div className="hero-sheen border-b border-border p-5">
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                    <div>
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground/80">
-                        Available balance · {currency.code}
-                      </div>
-                      <div className="number-tabular mt-1.5 text-3xl font-semibold tracking-tight text-foreground">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={`${template.id}-${currency.code}`}
+                      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.24, ease: EASE_CALM }}
+                      className="mt-3"
+                    >
+                      <div className="number-tabular text-4xl font-semibold tracking-tight text-foreground">
                         {fmtPreview(prefix, template.balance)}
                       </div>
-                      <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            template.balance > 0 ? "bg-emerald-500" : "bg-muted-foreground/50"
-                          }`}
-                        />
-                        <span>{template.statusLine}</span>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-2">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              template.balance > 0 ? "bg-emerald-500" : "bg-muted-foreground/40"
+                            }`}
+                          />
+                          {template.statusLine}
+                        </span>
+                        {template.putIn > 0 && (
+                          <span className="number-tabular">
+                            <span style={{ color: "var(--color-money-in)" }}>
+                              +{fmtPreview(prefix, template.putIn)}
+                            </span>
+                            {" in · "}
+                            {fmtPreview(prefix, template.spent)} spent
+                          </span>
+                        )}
                       </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-5 border-t border-border pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
-                      <div>
-                        <div className="text-[11px] text-muted-foreground">Put in</div>
-                        <div
-                          className="number-tabular mt-0.5 text-sm font-medium"
-                          style={{ color: "var(--color-money-in)" }}
-                        >
-                          +{fmtPreview(prefix, template.putIn)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-muted-foreground">Spent</div>
-                        <div className="number-tabular mt-0.5 text-sm font-medium text-foreground">
-                          −{fmtPreview(prefix, template.spent)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-muted-foreground">Sub-jars</div>
-                        <div className="number-tabular mt-0.5 text-sm font-medium text-foreground">
-                          {template.subJars.length}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                    </motion.div>
+                  </AnimatePresence>
                 </div>
 
-                {/* Clickable Sub-jar Filter Pills */}
+                {/* Gentle Sub-jar Filter Strip */}
                 {template.subJars.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-secondary/25 px-5 py-3">
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-secondary/25 px-6 py-3">
                     <button
                       type="button"
                       onClick={() => setSelectedPreviewPot("All")}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                         selectedPreviewPot === "All"
-                          ? "border-foreground/20 bg-card text-foreground"
-                          : "border-transparent text-muted-foreground hover:text-foreground"
+                          ? "bg-foreground text-background"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       All
@@ -609,14 +615,14 @@ function HomePage() {
                           key={sub.name}
                           type="button"
                           onClick={() => setSelectedPreviewPot(active ? "All" : sub.name)}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors ${
                             active
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-foreground"
-                              : "border-border bg-card/70 text-muted-foreground hover:border-foreground/20 hover:text-foreground"
+                              ? "bg-foreground text-background"
+                              : "bg-card/80 text-muted-foreground hover:text-foreground"
                           }`}
                         >
-                          <span className="font-medium">{sub.name}</span>
-                          <span className="number-tabular font-mono text-[11px] opacity-80">
+                          <span>{sub.name}</span>
+                          <span className="number-tabular opacity-75">
                             {fmtPreview(prefix, sub.amount)}
                           </span>
                         </button>
@@ -625,128 +631,133 @@ function HomePage() {
                   </div>
                 )}
 
-                {/* Preview Activity Feed */}
+                {/* Flowing Activity Rows */}
                 <div className="divide-y divide-border">
-                  {visibleActivity.length === 0 ? (
-                    <div className="px-5 py-10 text-center">
-                      <p className="m-0 text-sm font-medium text-foreground">Clean slate</p>
-                      <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                        Ready for your first deposit, expense, or sub-jar.
-                      </p>
-                    </div>
-                  ) : (
-                    visibleActivity.map((row) => {
-                      const isIn = row.amount >= 0;
-                      return (
-                        <div
-                          key={row.id}
-                          className="flex items-center justify-between px-5 py-3 transition-colors hover:bg-accent/50"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary/70"
-                              style={isIn ? { color: "var(--color-money-in)" } : undefined}
-                            >
-                              {isIn ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
-                            </span>
-                            <div>
-                              <div className="text-[13px] font-medium text-foreground">
-                                {row.title}
-                              </div>
-                              <div className="font-mono text-[11px] text-muted-foreground">
-                                {row.meta}
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {visibleActivity.length === 0 ? (
+                      <motion.div
+                        key="empty"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="px-6 py-12 text-center"
+                      >
+                        <p className="m-0 text-sm font-medium text-foreground">A clean slate</p>
+                        <p className="mt-1 mb-0 text-xs text-muted-foreground">
+                          Add money, log an expense, or create sub-jars whenever you're ready.
+                        </p>
+                      </motion.div>
+                    ) : (
+                      visibleActivity.map((row) => {
+                        const isIn = row.amount >= 0;
+                        return (
+                          <motion.div
+                            key={`${template.id}-${row.id}`}
+                            layout
+                            initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
+                            transition={{ duration: 0.2, ease: EASE_CALM }}
+                            className="flex items-center justify-between px-6 py-3.5"
+                          >
+                            <div className="flex items-center gap-3">
+                              <span
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary/70"
+                                style={isIn ? { color: "var(--color-money-in)" } : undefined}
+                              >
+                                {isIn ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
+                              </span>
+                              <div>
+                                <div className="text-sm font-medium text-foreground">
+                                  {row.title}
+                                </div>
+                                <div className="text-xs text-muted-foreground">{row.meta}</div>
                               </div>
                             </div>
-                          </div>
-                          <span
-                            className="number-tabular text-[13px] font-semibold"
-                            style={{
-                              color: isIn ? "var(--color-money-in)" : "var(--color-foreground)",
-                            }}
-                          >
-                            {isIn ? "+" : "−"}
-                            {fmtPreview(prefix, row.amount)}
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
+                            <span
+                              className="number-tabular text-sm font-medium"
+                              style={{
+                                color: isIn ? "var(--color-money-in)" : "var(--color-foreground)",
+                              }}
+                            >
+                              {isIn ? "+" : "−"}
+                              {fmtPreview(prefix, row.amount)}
+                            </span>
+                          </motion.div>
+                        );
+                      })
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </section>
 
-        {/* 5.3 Interactive Feature Bento Grid */}
-        <section id="how-it-works" className="border-t border-border py-16 lg:py-24">
+        {/* Feature Bento — Uncluttered, Human, Flowing */}
+        <section id="how-it-works" className="border-t border-border py-20 lg:py-28">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-10 max-w-xl">
-              <div className="mb-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                Built for calm clarity
-              </div>
+            <motion.div {...reveal} className="mb-12 max-w-xl">
               <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
-                Every piece works like a real <span className="italic">financial home</span>.
+                Designed to feel <span className="italic">effortless</span> on payday and every day
+                after.
               </h2>
-            </div>
+            </motion.div>
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <motion.div {...reveal} className="grid grid-cols-1 gap-5 lg:grid-cols-3">
               {/* Card 1 (Span 2): Split every pay across Sub-jars */}
-              <div className="machined-card rounded-2xl border border-border bg-card p-6 lg:col-span-2">
-                <div className="mb-5 flex items-center justify-between">
-                  <div>
-                    <h3 className="m-0 text-base font-semibold text-foreground">
-                      Split every pay across Sub-jars
-                    </h3>
-                    <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                      Plan how each paycheque fans out into Rent, Bills, Groceries, and Savings.
-                    </p>
-                  </div>
-                  <span className="rounded-md border border-border bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
-                    PLAN
-                  </span>
-                </div>
+              <div className="machined-card rounded-2xl border border-border bg-card p-6 sm:p-7 lg:col-span-2">
+                <h3 className="m-0 text-base font-semibold text-foreground">
+                  Split every pay across sub-jars
+                </h3>
+                <p className="mt-1.5 mb-6 text-sm text-muted-foreground">
+                  See how each paycheque flows into Rent, Bills, Groceries, and Savings—with
+                  leftovers carrying forward automatically.
+                </p>
 
-                {/* Paycheque -> Sub-jars visual */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-4 py-3">
-                    <div className="flex items-center gap-2.5">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-500">
-                        <ArrowDownLeft size={14} />
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between rounded-xl bg-emerald-500/[0.07] px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
+                        <ArrowDownLeft size={15} />
                       </span>
                       <div>
-                        <div className="text-xs font-semibold text-foreground">Paycheque</div>
-                        <div className="font-mono text-[10px] text-muted-foreground">
-                          Every two weeks · America/Vancouver
-                        </div>
+                        <div className="text-sm font-medium text-foreground">Paycheque</div>
+                        <div className="text-xs text-muted-foreground">Every two weeks</div>
                       </div>
                     </div>
                     <span
-                      className="number-tabular text-sm font-semibold"
+                      className="number-tabular text-base font-semibold"
                       style={{ color: "var(--color-money-in)" }}
                     >
                       +{prefix}3,100.00
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {[
                       { name: "Rent", amt: "1,300", pct: 100 },
                       { name: "Bills", amt: "420", pct: 84 },
                       { name: "Groceries", amt: "520", pct: 72 },
                       { name: "Savings", amt: "860", pct: 90 },
-                    ].map((pot) => (
+                    ].map((pot, idx) => (
                       <div
                         key={pot.name}
-                        className="relative overflow-hidden rounded-xl border border-border bg-background p-3"
+                        className="relative overflow-hidden rounded-xl border border-border bg-background p-3.5"
                       >
-                        <div className="text-xs font-medium text-foreground">{pot.name}</div>
-                        <div className="number-tabular mt-1.5 text-base font-semibold text-foreground">
+                        <div className="text-xs text-muted-foreground">{pot.name}</div>
+                        <div className="number-tabular mt-1 text-base font-semibold text-foreground">
                           {prefix}
                           {pot.amt}
                         </div>
-                        <div className="font-mono text-[10px] text-muted-foreground">Available</div>
-                        <div className="absolute right-0 bottom-0 left-0 h-[2.5px] bg-foreground/[0.04]">
-                          <div className="h-full bg-emerald-500" style={{ width: `${pot.pct}%` }} />
+                        <div className="absolute right-0 bottom-0 left-0 h-[3px] bg-secondary">
+                          <motion.div
+                            initial={reducedMotion ? false : { width: 0 }}
+                            whileInView={{ width: `${pot.pct}%` }}
+                            viewport={{ once: true }}
+                            transition={{ duration: 0.7, delay: 0.1 + idx * 0.08, ease: EASE_CALM }}
+                            className="h-full bg-emerald-500"
+                          />
                         </div>
                       </div>
                     ))}
@@ -755,37 +766,37 @@ function HomePage() {
               </div>
 
               {/* Card 2 (Span 1): Built for real people */}
-              <div className="machined-card flex flex-col justify-between rounded-2xl border border-border bg-card p-6">
+              <div className="machined-card flex flex-col justify-between rounded-2xl border border-border bg-card p-6 sm:p-7">
                 <div>
-                  <div className="mb-4 flex items-center justify-between">
+                  <div className="mb-3 flex items-center justify-between">
                     <h3 className="m-0 text-base font-semibold text-foreground">
                       Built for real people
                     </h3>
-                    <Users size={15} className="text-muted-foreground" />
+                    <Users size={16} className="text-muted-foreground" />
                   </div>
-                  <p className="mt-0 mb-4 text-xs leading-relaxed text-muted-foreground">
-                    Attribute entries to real people when sharing costs, or toggle it off for solo
-                    pot planning.
+                  <p className="mt-0 mb-5 text-sm leading-relaxed text-muted-foreground">
+                    See who paid for what when sharing costs, or switch it off when it's just for
+                    you.
                   </p>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {[
                       { initials: "SA", name: "Sam", note: "Pays the cleaner", bg: "#10b981" },
                       { initials: "MA", name: "Maya", note: "Household bills", bg: "#3b82f6" },
                     ].map((p) => (
                       <div
                         key={p.name}
-                        className="flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2"
+                        className="flex items-center gap-3 rounded-xl bg-secondary/45 px-3.5 py-2.5"
                       >
                         <span
                           style={{ backgroundColor: p.bg }}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
                         >
                           {p.initials}
                         </span>
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-foreground">{p.name}</div>
-                          <div className="truncate text-[11px] text-muted-foreground">{p.note}</div>
+                          <div className="text-sm font-medium text-foreground">{p.name}</div>
+                          <div className="truncate text-xs text-muted-foreground">{p.note}</div>
                         </div>
                       </div>
                     ))}
@@ -795,7 +806,7 @@ function HomePage() {
                 <button
                   type="button"
                   onClick={() => setBentoPersonReq((v) => !v)}
-                  className="mt-4 flex items-center justify-between rounded-lg border border-border bg-secondary/50 px-3 py-2 text-left text-xs"
+                  className="mt-5 flex items-center justify-between rounded-xl border border-border px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-accent/50"
                 >
                   <span className="font-medium text-foreground">Entries need a person</span>
                   <span
@@ -803,9 +814,11 @@ function HomePage() {
                       bentoPersonReq ? "bg-emerald-500" : "bg-muted-foreground/30"
                     }`}
                   >
-                    <span
-                      className={`h-4 w-4 rounded-full bg-white transition-transform ${
-                        bentoPersonReq ? "translate-x-4" : "translate-x-0"
+                    <motion.span
+                      layout
+                      transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                      className={`h-4 w-4 rounded-full bg-white ${
+                        bentoPersonReq ? "ml-auto" : "mr-auto"
                       }`}
                     />
                   </span>
@@ -813,99 +826,87 @@ function HomePage() {
               </div>
 
               {/* Card 3 (Span 1): Instant link, optional email */}
-              <div className="machined-card flex flex-col justify-between rounded-2xl border border-border bg-card p-6">
+              <div className="machined-card flex flex-col justify-between rounded-2xl border border-border bg-card p-6 sm:p-7">
                 <div>
-                  <div className="mb-4 flex items-center justify-between">
+                  <div className="mb-3 flex items-center justify-between">
                     <h3 className="m-0 text-base font-semibold text-foreground">
-                      Instant link, optional email
+                      Start with a link
                     </h3>
-                    <Link2 size={15} className="text-muted-foreground" />
+                    <Link2 size={16} className="text-muted-foreground" />
                   </div>
-                  <p className="mt-0 mb-5 text-xs leading-relaxed text-muted-foreground">
-                    Start immediately with a private URL. Attach an email with a 6-digit code or
-                    magic link whenever you're ready.
+                  <p className="mt-0 mb-6 text-sm leading-relaxed text-muted-foreground">
+                    Open a jar right away and share it. Save it to your email with a quick code or
+                    link whenever you're ready.
                   </p>
                 </div>
 
-                <div className="space-y-2.5 rounded-xl border border-border bg-background p-3.5">
-                  <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                    <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    <span>Ephemeral until you save it</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBentoCopied(true);
-                        window.setTimeout(() => setBentoCopied(false), 1800);
-                      }}
-                      className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary/70 text-xs font-medium text-foreground"
-                    >
-                      {bentoCopied ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
-                      <span>{bentoCopied ? "Copied" : "Copy link"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openAuth("email")}
-                      className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-primary text-xs font-medium text-primary-foreground"
-                    >
-                      Save to email
-                    </button>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBentoCopied(true);
+                      window.setTimeout(() => setBentoCopied(false), 1800);
+                    }}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-secondary/60 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                  >
+                    {bentoCopied ? (
+                      <Check size={13} className="text-emerald-500" />
+                    ) : (
+                      <Copy size={13} />
+                    )}
+                    <span>{bentoCopied ? "Copied" : "Copy link"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openAuth("email")}
+                    className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                  >
+                    Save to email
+                  </button>
                 </div>
               </div>
 
-              {/* Card 4 (Span 2): Calm ledger + Review Queue (AI & MCP ready) */}
-              <div className="machined-card rounded-2xl border border-border bg-card p-6 lg:col-span-2">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="m-0 text-base font-semibold text-foreground">
-                      Calm ledger, ready for imports & AI
-                    </h3>
-                    <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                      Import CSVs, receipts, or connect tools via MCP—every external write waits for
-                      your approval in the review queue.
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-                    <Inbox size={11} />
-                    <span>Review queue (2 pending)</span>
-                  </span>
+              {/* Card 4 (Span 2): Calm review & confirmation */}
+              <div className="machined-card rounded-2xl border border-border bg-card p-6 sm:p-7 lg:col-span-2">
+                <div className="mb-5">
+                  <h3 className="m-0 text-base font-semibold text-foreground">
+                    Nothing changes without your say-so
+                  </h3>
+                  <p className="mt-1.5 mb-0 text-sm text-muted-foreground">
+                    Drop in receipts, bank statements, or let the built-in assistant help—every
+                    suggested entry waits quietly for you to confirm.
+                  </p>
                 </div>
 
-                <div className="overflow-hidden rounded-xl border border-border bg-background">
+                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
                   {[
                     {
-                      label: "Whole Foods Market · CSV import",
-                      meta: "Suggested: Groceries · Pending approval",
+                      label: "Whole Foods Market",
+                      meta: "Suggested for Groceries",
                       amount: `−${prefix}84.20`,
                     },
                     {
-                      label: "City Hydro · Receipt scan",
-                      meta: "Suggested: Bills · Pending approval",
+                      label: "City Hydro",
+                      meta: "Suggested for Bills",
                       amount: `−${prefix}92.15`,
                     },
-                  ].map((item, idx) => (
+                  ].map((item) => (
                     <div
                       key={item.label}
-                      className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
-                        idx > 0 ? "border-t border-border" : ""
-                      }`}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <Sparkles size={13} className="shrink-0 text-emerald-500" />
+                      <div className="flex items-center gap-3">
+                        <Sparkles size={14} className="shrink-0 text-emerald-500" />
                         <div>
-                          <div className="text-xs font-medium text-foreground">{item.label}</div>
-                          <div className="font-mono text-[10px] text-muted-foreground">
-                            {item.meta}
-                          </div>
+                          <div className="text-sm font-medium text-foreground">{item.label}</div>
+                          <div className="text-xs text-muted-foreground">{item.meta}</div>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="number-tabular text-xs font-semibold text-foreground">
+                        <span className="number-tabular text-sm font-medium text-foreground">
                           {item.amount}
                         </span>
-                        <span className="rounded-md border border-border bg-secondary px-2 py-0.5 text-[11px] font-medium text-foreground">
+                        <span className="rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-foreground">
                           Confirm
                         </span>
                       </div>
@@ -913,20 +914,19 @@ function HomePage() {
                   ))}
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </section>
 
-        {/* 5.4 Interactive Scenario Switcher */}
-        <section id="sub-jars" className="border-t border-border py-16 lg:py-24">
+        {/* Interactive Scenario Switcher */}
+        <section id="sub-jars" className="border-t border-border py-20 lg:py-28">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-8 text-center">
+            <motion.div {...reveal} className="mb-10 text-center">
               <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
                 One quiet tool, shaped around <span className="italic">your rhythm</span>.
               </h2>
 
-              {/* Centered Segmented Pill Bar */}
-              <div className="mt-6 inline-flex flex-wrap justify-center gap-1 rounded-xl border border-border bg-secondary/60 p-1">
+              <div className="mt-7 inline-flex flex-wrap justify-center gap-1 rounded-full border border-border bg-secondary/50 p-1">
                 {(Object.keys(SCENARIOS) as ScenarioId[]).map((key) => {
                   const active = scenario === key;
                   return (
@@ -934,15 +934,15 @@ function HomePage() {
                       key={key}
                       type="button"
                       onClick={() => setScenario(key)}
-                      className={`relative rounded-lg px-4 py-2 text-xs font-medium transition-colors ${
+                      className={`relative rounded-full px-4 py-2 text-xs font-medium transition-colors ${
                         active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="scenarioTab"
-                          transition={{ type: "spring", duration: 0.28, bounce: 0.14 }}
-                          className="absolute inset-0 rounded-lg border border-border bg-card shadow-xs"
+                          transition={{ type: "spring", duration: 0.34, bounce: 0.12 }}
+                          className="absolute inset-0 rounded-full border border-border bg-card shadow-xs"
                         />
                       )}
                       <span className="relative z-10">{SCENARIOS[key].label}</span>
@@ -950,47 +950,46 @@ function HomePage() {
                   );
                 })}
               </div>
-            </div>
+            </motion.div>
 
             <AnimatePresence mode="wait">
               <motion.div
                 key={scenario}
-                initial={{ opacity: 0, y: 6 }}
+                initial={reducedMotion ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
-                className="machined-card grid grid-cols-1 items-center gap-8 rounded-2xl border border-border bg-card p-6 sm:p-8 lg:grid-cols-12"
+                exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.25, ease: EASE_CALM }}
+                className="machined-card grid grid-cols-1 items-center gap-10 rounded-2xl border border-border bg-card p-6 sm:p-10 lg:grid-cols-12"
               >
-                <div className="space-y-4 lg:col-span-6">
+                <div className="space-y-5 lg:col-span-6">
                   <h3 className="m-0 text-xl font-semibold tracking-tight text-foreground">
                     {activeScenario.title}
                   </h3>
-                  <ul className="m-0 list-none space-y-3 p-0">
+                  <ul className="m-0 list-none space-y-3.5 p-0">
                     {activeScenario.points.map((pt) => (
-                      <li key={pt} className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                        <Check size={15} className="mt-0.5 shrink-0 text-emerald-500" />
+                      <li
+                        key={pt}
+                        className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground"
+                      >
+                        <Check size={15} className="mt-1 shrink-0 text-emerald-500" />
                         <span>{pt}</span>
                       </li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="rounded-xl border border-border bg-background p-5 lg:col-span-6">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-foreground">
-                      {activeScenario.jarName}
-                    </span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {activeScenario.note}
-                    </span>
+                <div className="rounded-2xl border border-border bg-background p-6 lg:col-span-6">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{activeScenario.jarName}</span>
+                    <span>{activeScenario.note}</span>
                   </div>
                   <div className="number-tabular mt-2 text-3xl font-semibold tracking-tight text-foreground">
                     {prefix}
                     {activeScenario.balance}
                   </div>
-                  <div className="mt-4 space-y-2.5">
-                    {activeScenario.subJars.map((sub) => (
-                      <div key={sub.name} className="space-y-1">
+                  <div className="mt-5 space-y-3">
+                    {activeScenario.subJars.map((sub, idx) => (
+                      <div key={sub.name} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-medium text-foreground">{sub.name}</span>
                           <span className="number-tabular text-muted-foreground">
@@ -999,9 +998,11 @@ function HomePage() {
                           </span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                          <div
+                          <motion.div
+                            initial={reducedMotion ? false : { width: 0 }}
+                            animate={{ width: `${sub.pct}%` }}
+                            transition={{ duration: 0.55, delay: idx * 0.07, ease: EASE_CALM }}
                             className="h-full rounded-full bg-emerald-500"
-                            style={{ width: `${sub.pct}%` }}
                           />
                         </div>
                       </div>
@@ -1013,58 +1014,64 @@ function HomePage() {
           </div>
         </section>
 
-        {/* 5.5 Zero-Anxiety Trust & Privacy Strip */}
-        <section id="privacy" className="border-t border-border py-14">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 sm:px-6 md:grid-cols-3">
+        {/* Quiet Trust Strip */}
+        <section id="privacy" className="border-t border-border py-16">
+          <motion.div
+            {...reveal}
+            className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:px-6 md:grid-cols-3"
+          >
             {[
               {
                 icon: KeyRound,
                 title: "No bank passwords",
-                desc: "Manual & import-friendly by design—never worry about broken bank syncs or handing over credentials.",
+                desc: "No broken bank syncs and no handing over login credentials.",
               },
               {
                 icon: Moon,
                 title: "Dark & Light native",
-                desc: "Designed for late-night bill checks and sunny coffee-table planning alike.",
+                desc: "Easy on the eyes for late-night bill checks and Sunday morning planning.",
               },
               {
                 icon: ShieldCheck,
                 title: "Your link, your rules",
-                desc: "Share view or edit access with a single link, save to email anytime, and approve every change.",
+                desc: "Share view or edit access with one link, save to email anytime.",
               },
             ].map((item) => {
               const Icon = item.icon;
               return (
                 <div key={item.title} className="flex items-start gap-3.5">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground">
                     <Icon size={16} strokeWidth={1.6} />
                   </span>
                   <div>
                     <h3 className="m-0 text-sm font-semibold text-foreground">{item.title}</h3>
-                    <p className="mt-1 mb-0 text-xs leading-relaxed text-muted-foreground">
+                    <p className="mt-1 mb-0 text-sm leading-relaxed text-muted-foreground">
                       {item.desc}
                     </p>
                   </div>
                 </div>
               );
             })}
-          </div>
+          </motion.div>
         </section>
 
-        {/* 5.6 Bottom Conversion Card */}
-        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 lg:pb-24">
-          <div className="hero-sheen rounded-3xl border border-border bg-card px-6 py-12 text-center sm:px-12">
+        {/* Bottom Conversion Card */}
+        <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:pb-28">
+          <motion.div
+            {...reveal}
+            className="hero-sheen rounded-3xl border border-border bg-card px-6 py-14 text-center sm:px-12"
+          >
             <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
               Ready to organize your <span className="italic">shared money</span>?
             </h2>
-            <p className="mx-auto mt-3 mb-7 max-w-md text-sm text-muted-foreground">
+            <p className="mx-auto mt-3 mb-8 max-w-md text-sm text-muted-foreground">
               Create a jar in seconds. Save it to your email only when you want to.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={focusBuilder}
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm transition-opacity hover:opacity-90"
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
               >
                 <span>Start your jar</span>
                 <ArrowRight size={15} />
@@ -1072,28 +1079,24 @@ function HomePage() {
               <button
                 type="button"
                 onClick={() => openAuth("link")}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-secondary/70 px-5 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-secondary/60 px-6 text-sm font-medium text-foreground transition-colors hover:bg-accent"
               >
-                <SlidersHorizontal size={14} />
                 <span>Open existing jar</span>
               </button>
             </div>
-          </div>
+          </motion.div>
         </section>
       </main>
 
-      {/* Minimal 2-Row Footer */}
+      {/* Minimal Footer */}
       <footer className="border-t border-border py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
           <div className="flex items-center gap-2.5 text-sm font-semibold text-foreground">
             <JarBrandMark />
             <span>Money Jar</span>
-            <span className="font-mono text-[11px] font-normal text-muted-foreground">
-              · CAD · USD · EUR · GBP
-            </span>
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-5 text-xs text-muted-foreground">
             <button
               type="button"
               onClick={() => openAuth("email")}
@@ -1106,7 +1109,7 @@ function HomePage() {
         </div>
       </footer>
 
-      {/* Slick Auth & Open Jar Modal */}
+      {/* Auth & Open Jar Modal */}
       <AuthJarModal
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}

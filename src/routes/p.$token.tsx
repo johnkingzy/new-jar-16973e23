@@ -568,11 +568,11 @@ function JarShell() {
                   </>
                 )}
                 <span className="truncate text-sm font-medium text-foreground">{pot.name}</span>
-                <span className="hidden rounded-full border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex">
+                <span className="hidden rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground sm:inline-flex">
                   {ROLE_LABEL[permission]}
                 </span>
                 {savedAddress && (
-                  <span className="hidden rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-400 xl:inline-flex">
+                  <span className="hidden rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-600 dark:text-emerald-400 xl:inline-flex">
                     Saved to {savedAddress}
                   </span>
                 )}
@@ -607,25 +607,19 @@ function JarShell() {
                   <button
                     type="button"
                     onClick={() => money.openIn()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
                   >
                     <Plus size={13} strokeWidth={2} />
                     <span className="hidden sm:inline">Add money</span>
-                    <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] text-muted-foreground md:inline">
-                      M
-                    </kbd>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => money.openOut()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-sm transition-all hover:-translate-y-px hover:opacity-92"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground shadow-sm transition-all hover:opacity-90"
                   >
                     <Minus size={13} strokeWidth={2} />
                     <span className="hidden sm:inline">Log expense</span>
-                    <kbd className="hidden rounded border border-current/25 px-1 font-mono text-[10px] opacity-70 md:inline">
-                      E
-                    </kbd>
                   </button>
                 </>
               )}
@@ -647,7 +641,7 @@ function JarShell() {
                 <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                   {/* Left Primary Balance Block */}
                   <div>
-                    <div className="font-mono text-xs uppercase tracking-wider text-muted-foreground/80">
+                    <div className="text-xs font-medium text-muted-foreground">
                       Available balance · {pot.currency}
                     </div>
                     <h1 className="number-tabular mt-2 mb-0 text-4xl leading-none font-semibold tracking-tight text-foreground sm:text-[42px]">
@@ -706,10 +700,15 @@ function JarShell() {
                 </Link>
               )}
 
-              {/* Active Tab Route */}
-              <div>
+              {/* Active Tab Route with gentle fade-in */}
+              <motion.div
+                key={activeSection || "activity"}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              >
                 <Outlet />
-              </div>
+              </motion.div>
 
               {/* Signed-in Claim Prompt */}
               {canClaim && user?.email && !keepOpen && !claimDeclined && (

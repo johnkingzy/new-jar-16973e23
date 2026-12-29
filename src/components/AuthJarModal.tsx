@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, Link2, Lock, Mail, Sparkles, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Link2, Lock, Mail, X } from "lucide-react";
 import {
   resendCooldownRemaining,
   sendEmailCode,
@@ -289,10 +289,6 @@ export function AuthJarModal({
 
             {/* Header */}
             <div className="mb-5 pr-8">
-              <div className="mb-2 inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-                <Sparkles size={12} />
-                <span>{activeJar ? "SAVE TO EMAIL" : "PASSWORDLESS ACCESS"}</span>
-              </div>
               <h2 className="m-0 text-lg font-semibold tracking-tight text-foreground">
                 {activeJar ? `Keep ${activeJar.name} safe` : "Access your jars"}
               </h2>
