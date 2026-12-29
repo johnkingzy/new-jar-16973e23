@@ -13,6 +13,9 @@ export type PlanningCadence =
 export type FundingPeriodStatus = "planned" | "received" | "closed";
 export type AdjustmentKind = "cut" | "borrow" | "restore";
 export type AdjustmentStatus = "open" | "restored" | "closed";
+export type EntryState = "pending" | "posted" | "void" | "matched";
+export type DueItemKind = "statement" | "bill" | "invoice" | "other";
+export type DueItemStatus = "open" | "paid" | "overdue";
 
 export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
@@ -184,6 +187,34 @@ export interface PotAdjustmentRow {
   status: AdjustmentStatus;
   reason: string | null;
   transfer_group: string | null;
+  created_at: string;
+}
+
+export interface EntryStateRow {
+  entry_id: string;
+  state: EntryState;
+  account_ref: string | null;
+  external_id: string | null;
+  posted_entry_id: string | null;
+  matched_at: string | null;
+  updated_at: string;
+}
+
+export interface DueItemRow {
+  id: string;
+  pot_id: string;
+  kind: DueItemKind;
+  label: string;
+  account_ref: string | null;
+  close_date: string | null;
+  due_date: string;
+  due_cents: number;
+  minimum_cents: number | null;
+  paid_cents: number;
+  status: DueItemStatus;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  delete_group?: string | null;
   created_at: string;
 }
 
