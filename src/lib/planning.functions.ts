@@ -15,6 +15,7 @@ import {
   upsertDueItem as upsertDueItemServer,
   upsertPotPlan as upsertPotPlanServer,
 } from "./planning.server";
+import { applyPresetToJar as applyPresetToJarServer } from "./presets.server";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const carryRuleSchema = z.enum(["add_on_top", "carry_none", "refill_up_to"]);
@@ -224,3 +225,19 @@ export const deleteDueItem = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => deleteDueItemServer(data.token, data.dueItemId));
+
+export const applyPresetToJar = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        presetId: z.string().min(1).max(60),
+        overrideTimezone: z.boolean().optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) =>
+    applyPresetToJarServer(data.token, data.presetId, {
+      overrideTimezone: data.overrideTimezone,
+    }),
+  );

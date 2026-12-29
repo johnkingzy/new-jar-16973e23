@@ -10,6 +10,7 @@ import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
 import { CURRENCIES, suggestCurrencyFromLocale } from "@/lib/currencies";
+import { JAR_PRESETS, getPresetById } from "@/lib/presets";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -91,12 +92,13 @@ function HeroSettle() {
 function HomePage() {
   const navigate = useNavigate();
   const notify = useNotify();
-  const [form] = Form.useForm<{ name: string; currency: string }>();
+  const [form] = Form.useForm<{ name: string; currency: string; presetId?: string }>();
   const createPotFn = useServerFn(createPot);
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
   const [signIn, setSignIn] = useState(false);
-  const [browserTimezone, setBrowserTimezone] = useState("UTC");
+  const [browserTimezone, setBrowserTimezone] = useState<string | undefined>(undefined);
+  const [localeCurrency, setLocaleCurrency] = useState("USD");
   const typed = Form.useWatch("name", form) ?? "";
   const liveName = typed.trim() || "The cleaner";
 
@@ -106,26 +108,29 @@ function HomePage() {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       if (tz) setBrowserTimezone(tz);
     } catch {
-      // keep UTC fallback
+      // keep undefined so server falls back to preset or UTC
     }
     const suggested = suggestCurrencyFromLocale(navigator.language);
+    setLocaleCurrency(suggested);
     if (suggested !== "USD" && !form.isFieldTouched("currency")) {
       form.setFieldValue("currency", suggested);
     }
   }, [form]);
 
-  const handleCreate = async (values: { name: string; currency: string }) => {
+  const handleCreate = async (values: { name: string; currency: string; presetId?: string }) => {
     const name = values.name.trim();
     if (!name) return;
     setCreating(true);
     try {
       const selected = CURRENCIES.find((c) => c.code === values.currency) ?? CURRENCIES[0]!;
+      const preset = getPresetById(values.presetId);
       const result = await createPotFn({
         data: {
           name,
           currency: selected.code,
           currencySymbol: selected.symbol,
-          timezone: browserTimezone,
+          ...(browserTimezone ? { timezone: browserTimezone } : {}),
+          ...(preset ? { presetId: preset.id } : {}),
         },
       });
       if (result.linkedToAccount) {
@@ -134,7 +139,10 @@ function HomePage() {
         notify.ok("Jar created");
         sessionStorage.setItem(JUST_CREATED_KEY, result.token);
       }
-      navigate({ to: "/p/$token/activity", params: { token: result.token } });
+      navigate({
+        to: preset?.planningEnabled ? "/p/$token/plan" : "/p/$token/activity",
+        params: { token: result.token },
+      });
     } catch (err) {
       notify.fail(err instanceof Error ? err.message : "Couldn't create that jar");
     } finally {
@@ -212,6 +220,23 @@ function HomePage() {
                 />
               </Form.Item>
             </div>
+            <Form.Item name="presetId" className="mt-2 mb-0">
+              <Select
+                allowClear
+                placeholder="Start blank (or pick a starter preset)"
+                aria-label="Starter preset"
+                onChange={(presetId: string | undefined) => {
+                  const preset = getPresetById(presetId);
+                  if (!form.isFieldTouched("currency")) {
+                    form.setFieldValue("currency", preset?.suggestedCurrency ?? localeCurrency);
+                  }
+                }}
+                options={JAR_PRESETS.map((p) => ({
+                  value: p.id,
+                  label: p.name,
+                }))}
+              />
+            </Form.Item>
           </Form>
           {!user && !signIn && (
             <button type="button" className="cover-return" onClick={() => setSignIn(true)}>

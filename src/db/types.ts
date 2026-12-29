@@ -22,6 +22,7 @@ export type ApiTokenScope =
   | "pots:import"
   | "pots:delete"
   | "pots:confirm";
+export type ChangeRequestStatus = "pending" | "confirmed" | "rejected" | "expired";
 
 export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
@@ -243,6 +244,23 @@ export interface MerchantPotRuleRow {
   merchant_pattern: string;
   target_pot_id: string;
   created_at: string;
+}
+
+export interface ChangeRequestRow {
+  id: string;
+  root_pot_id: string;
+  actor: string;
+  source: AuditSource;
+  tool: string;
+  kind: string;
+  payload: Json;
+  before_json: Json | null;
+  after_json: Json | null;
+  status: ChangeRequestStatus;
+  idempotency_key: string | null;
+  created_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
 }
 
 export interface JarBrainRow {

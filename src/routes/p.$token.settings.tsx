@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Select, Tag } from "antd";
-import { History, Inbox, KeyRound, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { History, Inbox, KeyRound, Layers, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { OwnerOnly } from "@/components/OwnerOnly";
 import { SectionTabs } from "@/components/SectionTabs";
 import { SettingsForm } from "@/components/SettingsForm";
@@ -15,11 +15,15 @@ import { listAuditLog, listDeletedItems } from "@/lib/pots.functions";
 import {
   confirmReviewFacts,
   createApiToken,
+  decideChangeRequest,
   dismissReviewFacts,
   listApiTokens,
+  listChangeRequests,
   listReviewQueue,
   revokeApiToken,
 } from "@/lib/imports.functions";
+import { applyPresetToJar } from "@/lib/planning.functions";
+import { JAR_PRESETS } from "@/lib/presets";
 import type { ApiTokenScope } from "@/db/types";
 
 export const Route = createFileRoute("/p/$token/settings")({
@@ -54,6 +58,9 @@ function SettingsPage() {
   const listReviewFn = useServerFn(listReviewQueue);
   const confirmReviewFn = useServerFn(confirmReviewFacts);
   const dismissReviewFn = useServerFn(dismissReviewFacts);
+  const listChangesFn = useServerFn(listChangeRequests);
+  const decideChangeFn = useServerFn(decideChangeRequest);
+  const applyPresetFn = useServerFn(applyPresetToJar);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,
@@ -88,6 +95,40 @@ function SettingsPage() {
     queryKey: ["pot-review-queue", token],
     queryFn: () => listReviewFn({ data: { token } }),
     enabled: Boolean(data && reviewOpen),
+  });
+
+  const changesQuery = useQuery({
+    queryKey: ["pot-change-requests", token],
+    queryFn: () => listChangesFn({ data: { token, status: "pending" } }),
+    enabled: Boolean(data && data.permission === "owner" && reviewOpen),
+  });
+
+  const decideChangeMutation = useMutation({
+    mutationFn: (input: { changeRequestId: string; decision: "confirmed" | "rejected" }) =>
+      decideChangeFn({ data: { token, ...input } }),
+    onSuccess: (_res, vars) => {
+      void queryClient.invalidateQueries({ queryKey: ["pot-change-requests", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
+      notify.ok(vars.decision === "confirmed" ? "Change request applied" : "Change request rejected");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const applyPresetMutation = useMutation({
+    mutationFn: (presetId: string) => applyPresetFn({ data: { token, presetId } }),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ["pot", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
+      notify.ok(
+        res.createdSubJars.length > 0
+          ? `Preset applied (${res.createdSubJars.length} sub-jars added)`
+          : "Preset settings applied",
+      );
+    },
+    onError: (err: Error) => notify.fail(err.message),
   });
 
   const createTokenMutation = useMutation({
@@ -184,16 +225,70 @@ function SettingsPage() {
               label: (
                 <span className="inline-flex items-center gap-2 font-semibold">
                   <Inbox size={15} />
-                  Review queue (staged imports)
+                  Review queue (imports & MCP changes)
                 </span>
               ),
-              children: reviewQuery.isLoading ? (
-                <p className="jar-empty">Loading staged imports…</p>
-              ) : !reviewQuery.data || reviewQuery.data.length === 0 ? (
-                <p className="jar-empty">No staged imports waiting for review.</p>
+              children: reviewQuery.isLoading || changesQuery.isLoading ? (
+                <p className="jar-empty">Loading review queue…</p>
+              ) : (!reviewQuery.data || reviewQuery.data.length === 0) &&
+                (!changesQuery.data || changesQuery.data.length === 0) ? (
+                <p className="jar-empty">Nothing waiting for review.</p>
               ) : (
-                <div className="space-y-2">
-                  {reviewQuery.data.map((item) => {
+                <div className="space-y-3">
+                  {changesQuery.data && changesQuery.data.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold uppercase text-muted-foreground">
+                        MCP change requests
+                      </div>
+                      {changesQuery.data.map((req) => (
+                        <div
+                          key={req.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                          style={{ background: "var(--color-secondary)" }}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Tag color={req.kind === "delete" ? "red" : "purple"}>{req.tool}</Tag>
+                              <span className="text-xs text-muted-foreground">
+                                {formatTimestamp(req.created_at)}
+                              </span>
+                            </div>
+                            <code className="mt-1 block break-all text-xs text-muted-foreground">
+                              {JSON.stringify(req.payload)}
+                            </code>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              size="small"
+                              type="primary"
+                              loading={decideChangeMutation.isPending}
+                              onClick={() =>
+                                decideChangeMutation.mutate({
+                                  changeRequestId: req.id,
+                                  decision: "confirmed",
+                                })
+                              }
+                            >
+                              Confirm
+                            </Button>
+                            <Button
+                              size="small"
+                              loading={decideChangeMutation.isPending}
+                              onClick={() =>
+                                decideChangeMutation.mutate({
+                                  changeRequestId: req.id,
+                                  decision: "rejected",
+                                })
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {(reviewQuery.data ?? []).map((item) => {
                     const pickedPersonId = reviewPersonByFact[item.id] ?? item.personId ?? null;
                     const needsPerson = data.settings.person_required && !pickedPersonId;
                     return (
@@ -319,6 +414,45 @@ function SettingsPage() {
                       ))}
                     </div>
                   )}
+                </div>
+              ),
+            },
+            {
+              key: "presets",
+              label: (
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <Layers size={15} />
+                  Starter presets
+                </span>
+              ),
+              children: (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Presets configure planning settings and add any missing sub-jars. Existing entries
+                    are never deleted.
+                  </p>
+                  {JAR_PRESETS.map((preset) => (
+                    <div
+                      key={preset.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                      style={{ background: "var(--color-secondary)" }}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold">
+                          {preset.name}{" "}
+                          {data.settings.preset_id === preset.id && <Tag color="green">active</Tag>}
+                        </div>
+                        <div className="text-xs text-muted-foreground">{preset.description}</div>
+                      </div>
+                      <Button
+                        size="small"
+                        loading={applyPresetMutation.isPending}
+                        onClick={() => applyPresetMutation.mutate(preset.id)}
+                      >
+                        Apply
+                      </Button>
+                    </div>
+                  ))}
                 </div>
               ),
             },

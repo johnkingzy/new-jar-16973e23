@@ -4,6 +4,8 @@ import { fromBool, mapPerson, mapPot, placeholders, type RawRow } from "@/db/map
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
 import { isValidTimeZone } from "./jar-format";
 import { getJarSettings } from "./jar-settings.server";
+import { buildPresetSubJarStatements } from "./presets.server";
+import { getPresetById } from "./presets";
 import { toPotConfig, type Person, type PotConfig, type SavedJar } from "./pot-types";
 import { ROLE_RANK, type ShareRole } from "./roles";
 import { getOptionalUserId, requireUserId } from "./session.server";
@@ -21,18 +23,36 @@ export async function createPot(input: {
   currencySymbol: string;
   timezone?: string | undefined;
   personRequired?: boolean | undefined;
+  presetId?: string | undefined;
 }): Promise<{ pot: PotConfig; token: string; linkedToAccount: boolean }> {
+  const preset = input.presetId ? getPresetById(input.presetId) : undefined;
+  if (input.presetId && !preset) {
+    throw new Error(`Unknown preset: ${input.presetId}`);
+  }
   const db = await getDb();
   const userId = await getOptionalUserId();
   const potId = crypto.randomUUID();
-  const tz = input.timezone && isValidTimeZone(input.timezone) ? input.timezone : "UTC";
-  const personRequired = input.personRequired ?? true;
+  const hasValidTz = Boolean(input.timezone && isValidTimeZone(input.timezone));
+  const tz = hasValidTz ? input.timezone! : (preset?.suggestedTimezone ?? "UTC");
+  const personRequired = input.personRequired ?? preset?.personRequired ?? true;
+  const planningEnabled = preset?.planningEnabled ?? false;
+  const periodLabel = preset?.periodLabel ?? "Period";
 
   const ownerToken = generateToken();
   const linkId = crypto.randomUUID();
   const actor = userId ? `user:${userId}` : `link:${linkId}`;
 
-  await db.batch([
+  const presetSubJars = preset
+    ? buildPresetSubJarStatements(db, {
+        rootPotId: potId,
+        currency: input.currency,
+        currencySymbol: input.currencySymbol,
+        ownerUserId: userId,
+        preset,
+      })
+    : { stmts: [], createdSubJars: [] };
+
+  const stmts: D1PreparedStatement[] = [
     db
       .prepare(
         `INSERT INTO pots (id, name, currency, currency_symbol, owner_user_id)
@@ -47,10 +67,29 @@ export async function createPot(input: {
       .bind(linkId, potId, hashToken(ownerToken)),
     db
       .prepare(
-        `INSERT INTO jar_settings (root_pot_id, planning_enabled, person_required, timezone, period_label)
-         VALUES (?, 0, ?, ?, 'Period')`,
+        `INSERT INTO jar_settings (root_pot_id, planning_enabled, person_required, timezone, period_label, preset_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
-      .bind(potId, fromBool(personRequired), tz),
+      .bind(
+        potId,
+        fromBool(planningEnabled),
+        fromBool(personRequired),
+        tz,
+        periodLabel,
+        preset?.id ?? null,
+      ),
+    ...presetSubJars.stmts,
+    ...(userId
+      ? [
+          db
+            .prepare(
+              `INSERT INTO saved_jars (user_id, pot_id, token, role)
+               VALUES (?, ?, ?, 'owner')
+               ON CONFLICT(user_id, pot_id) DO UPDATE SET token = excluded.token, role = excluded.role`,
+            )
+            .bind(userId, potId, ownerToken),
+        ]
+      : []),
     buildAuditStatement(db, {
       rootPotId: potId,
       actor,
@@ -63,17 +102,18 @@ export async function createPot(input: {
         currency: input.currency,
         timezone: tz,
         person_required: personRequired,
+        planning_enabled: planningEnabled,
+        preset_id: preset?.id ?? null,
+        created_sub_jars: presetSubJars.createdSubJars,
       },
     }),
-  ]);
+  ];
+
+  await db.batch(stmts);
 
   const potRaw = await db.prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`).bind(potId).first<RawRow>();
   if (!potRaw) throw new Error("Failed to create pot");
   const pot = mapPot(potRaw);
-
-  if (userId) {
-    await upsertSavedJar(userId, pot.id, ownerToken, "owner");
-  }
 
   return {
     pot: toPotConfig(pot),
