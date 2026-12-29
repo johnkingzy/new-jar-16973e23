@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Input, Typography } from "antd";
-import { MailCheck } from "lucide-react";
-import { resendCooldownRemaining, sendEmailCode, watchForSession } from "@/hooks/use-auth";
+import { ArrowRight, MailCheck } from "lucide-react";
+import { SixDigitOtpInput } from "@/components/AuthJarModal";
+import {
+  resendCooldownRemaining,
+  sendEmailCode,
+  verifyEmailCode,
+  watchForSession,
+} from "@/hooks/use-auth";
 
 type EmailLinkGateProps = {
   onVerified: (email: string) => void | Promise<void>;
@@ -12,17 +17,17 @@ type EmailLinkGateProps = {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Link-only sign-in. The email carries a tappable link (no code to type), and
- * this component watches for the session that link creates — often in another
- * tab — so the waiting screen carries on by itself.
+ * Passwordless email sign-in supporting BOTH the 6-digit OTP code AND the
+ * one-tap magic link in the same email.
  */
 export function EmailCodeGate({
   onVerified,
   initialEmail = "",
-  sendLabel = "Email me a sign-in link",
+  sendLabel = "Send magic code",
 }: EmailLinkGateProps) {
   const [email, setEmail] = useState(initialEmail);
   const [step, setStep] = useState<"email" | "sent">("email");
+  const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -38,9 +43,6 @@ export function EmailCodeGate({
     return () => window.clearInterval(id);
   }, [step]);
 
-  // Tapping the emailed link signs in on /auth/callback, often in a different
-  // tab. When that happens, carry on here rather than leaving this screen
-  // waiting forever.
   useEffect(() => {
     if (step !== "sent") return;
     return watchForSession(email, () => {
@@ -72,6 +74,7 @@ export function EmailCodeGate({
     try {
       const sentTo = await sendEmailCode(trimmed);
       setEmail(sentTo);
+      setOtp("");
       setStep("sent");
       setCooldown(resendCooldownRemaining());
     } catch (err) {
@@ -82,48 +85,76 @@ export function EmailCodeGate({
     }
   };
 
+  const verifyOtp = async (code: string) => {
+    if (code.length !== 6 || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyEmailCode(email, code);
+      await Promise.resolve(onVerified(email));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That code didn't match. Try again.");
+      setOtp("");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
   if (step === "sent") {
     return (
       <div className="space-y-4">
-        <div
-          className="flex items-start gap-3 rounded-2xl px-3 py-2.5"
-          style={{ background: "var(--color-secondary)" }}
-        >
-          <MailCheck size={16} className="mt-0.5 shrink-0" />
-          <div className="min-w-0 space-y-1">
-            <Typography.Paragraph type="secondary" className="mb-0 text-sm">
-              Check <Typography.Text strong>{email}</Typography.Text> and tap the sign-in link in
-              that email. This screen will carry on by itself once you do.
-            </Typography.Paragraph>
-            <Button
-              type="link"
-              size="small"
-              className="h-auto p-0"
+        <div className="flex items-start gap-2.5 rounded-xl border border-border bg-secondary/50 px-3.5 py-3">
+          <MailCheck size={16} className="mt-0.5 shrink-0 text-emerald-500" />
+          <div className="min-w-0 space-y-1 text-xs leading-relaxed text-muted-foreground">
+            <p className="m-0">
+              Check <strong className="font-medium text-foreground">{email}</strong>. Enter the
+              6-digit code below, or tap the sign-in link in that email.
+            </p>
+            <button
+              type="button"
               onClick={() => {
                 setStep("email");
+                setOtp("");
                 setError(null);
               }}
+              className="font-medium text-foreground underline-offset-4 hover:underline"
             >
               Wrong email
-            </Button>
+            </button>
           </div>
         </div>
 
-        {busy && (
-          <Typography.Text type="secondary" className="block text-center text-sm">
-            Signing you in…
-          </Typography.Text>
-        )}
+        <SixDigitOtpInput
+          value={otp}
+          disabled={busy}
+          onChange={(next) => {
+            setOtp(next);
+            if (error) setError(null);
+          }}
+          onComplete={(code) => void verifyOtp(code)}
+        />
 
-        {error && (
-          <Typography.Text type="danger" className="block text-center text-sm">
-            {error}
-          </Typography.Text>
-        )}
+        {error && <p className="m-0 text-center text-xs text-destructive">{error}</p>}
 
-        <Button type="link" block disabled={busy || cooldown > 0} onClick={() => void send(email)}>
-          {cooldown > 0 ? `Send a new link in ${cooldown}s` : "Send a new link"}
-        </Button>
+        <button
+          type="button"
+          disabled={busy || otp.length !== 6}
+          onClick={() => void verifyOtp(otp)}
+          className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-45"
+        >
+          {busy ? "Verifying…" : "Verify code"}
+        </button>
+
+        <button
+          type="button"
+          disabled={busy || cooldown > 0}
+          onClick={() => void send(email)}
+          className="block w-full text-center text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-45"
+        >
+          {cooldown > 0 ? `Resend email in ${cooldown}s` : "Resend code & link"}
+        </button>
       </div>
     );
   }
@@ -137,39 +168,33 @@ export function EmailCodeGate({
       className="space-y-3"
     >
       <div>
-        <label htmlFor={emailFieldId} className="mb-2 block font-semibold">
+        <label htmlFor={emailFieldId} className="mb-1.5 block text-xs font-medium text-foreground">
           Email
         </label>
-        <Input
+        <input
           id={emailFieldId}
           type="email"
           inputMode="email"
           autoComplete="email"
-          size="large"
           placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
+          className="h-10 w-full rounded-lg border border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/60 transition-all focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
         />
       </div>
-      {error && (
-        <Typography.Text type="danger" className="block text-sm">
-          {error}
-        </Typography.Text>
-      )}
-      <Button
-        type="primary"
-        htmlType="submit"
-        size="large"
-        block
-        loading={busy}
-        disabled={!email.trim()}
+      {error && <p className="m-0 text-xs text-destructive">{error}</p>}
+      <button
+        type="submit"
+        disabled={busy || !email.trim()}
+        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
       >
-        {sendLabel}
-      </Button>
-      <Typography.Paragraph type="secondary" className="mb-0 text-center text-xs">
-        No password, no code. We email you a link — tap it and you're in.
-      </Typography.Paragraph>
+        <span>{busy ? "Sending…" : sendLabel}</span>
+        {!busy && <ArrowRight size={15} />}
+      </button>
+      <p className="m-0 text-center text-xs text-muted-foreground">
+        No password needed. We email both a 6-digit code and a one-tap link.
+      </p>
     </form>
   );
 }

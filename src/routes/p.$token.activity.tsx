@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
 import { DatePicker, Input, Select } from "antd";
-import { Search } from "lucide-react";
+import { Minus, Plus, Search } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
 import { JarUpcomingTile } from "@/components/JarUpcomingTile";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
+import { useMoneyActions } from "@/lib/jar-actions";
 import {
   formatCurrency,
   formatHeadingDay,
@@ -17,7 +18,6 @@ import {
   type EntryRecord,
 } from "@/lib/jar-format";
 
-/** How many dated-ahead rows History shows before View all. */
 const UPCOMING_PREVIEW = 4;
 
 export const Route = createFileRoute("/p/$token/activity")({
@@ -41,42 +41,47 @@ function signedAmount(symbol: string, value: number) {
 
 function FlowSummary({ inn, out, symbol }: { inn: number; out: number; symbol: string }) {
   const left = inn - out;
-  const total = inn + out;
-  const inPct = total > 0 ? (inn / total) * 100 : 0;
   return (
-    <div className="flow-summary">
-      <div className="flow-summary-stats">
-        <div className="is-in">
-          <span>In</span>
-          <strong>{formatCurrency(symbol, inn)}</strong>
-        </div>
-        <div className="is-out">
-          <span>Out</span>
-          <strong>{formatCurrency(symbol, out)}</strong>
+    <div className="moni-lime-surface rounded-2xl px-5 py-4">
+      <div className="grid grid-cols-3 gap-4">
+        <div>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[#0c0d0b]/70">
+            ↓ Put in
+          </span>
+          <strong className="number-tabular mt-1 block text-lg font-extrabold text-[#0c0d0b]">
+            +{formatCurrency(symbol, inn)}
+          </strong>
         </div>
         <div>
-          <span>Left</span>
-          <strong>{signedAmount(symbol, left)}</strong>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[#0c0d0b]/70">
+            ↑ Spent
+          </span>
+          <strong className="number-tabular mt-1 block text-lg font-extrabold text-[#0c0d0b]">
+            −{formatCurrency(symbol, out)}
+          </strong>
+        </div>
+        <div>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[#0c0d0b]/70">
+            Net
+          </span>
+          <strong className="number-tabular mt-1 block text-lg font-extrabold text-[#0c0d0b]">
+            {signedAmount(symbol, left)}
+          </strong>
         </div>
       </div>
-      {total > 0 && (
-        <div className="flow-track" aria-hidden>
-          <span className="is-in" style={{ width: `${inPct}%` }} />
-          <span className="is-out" style={{ width: `${100 - inPct}%` }} />
-        </div>
-      )}
     </div>
   );
 }
 
 const DIRECTIONS = [
   { label: "All", value: "all" },
-  { label: "Added", value: "in" },
-  { label: "Taken", value: "out" },
+  { label: "Money in", value: "in" },
+  { label: "Expenses", value: "out" },
 ] as const;
 
 function ActivityPage() {
   const { data, token, scopeId, canEdit } = useJarSection();
+  const money = useMoneyActions();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
   const [personId, setPersonId] = useState<string>("all");
@@ -123,50 +128,68 @@ function ActivityPage() {
   const preview = upcoming.slice(0, UPCOMING_PREVIEW);
   const showPerson = data.people.length >= 2;
   const commitments = summariseUpcoming(data.totals.balance, data.upcoming);
+  const hasFilters =
+    personId !== "all" ||
+    direction !== "all" ||
+    Boolean(range?.[0] || range?.[1]) ||
+    Boolean(query.trim());
 
   return (
-    <div>
+    <div className="space-y-6">
       {preview.length > 0 && (
-        <section className="history-upcoming" aria-label="Upcoming">
-          <div className="tape-label">
-            <h2>Upcoming</h2>
+        <section
+          aria-label="Coming up"
+          className="machined-card overflow-hidden rounded-2xl border border-border bg-card"
+        >
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+            <h2 className="m-0 text-sm font-medium text-foreground">Coming up</h2>
             {upcoming.length > UPCOMING_PREVIEW && (
-              <Link to="/p/$token/upcoming" params={{ token }} search={(s) => s}>
-                View all
+              <Link
+                to="/p/$token/upcoming"
+                params={{ token }}
+                search={(s) => s}
+                className="text-xs font-medium text-muted-foreground no-underline hover:text-foreground"
+              >
+                See all {upcoming.length}
               </Link>
             )}
           </div>
-          <JarUpcomingTile
-            items={preview}
-            commitments={commitments}
-            people={data.people}
-            currencySymbol={data.pot.currency_symbol}
-            canEdit={canEdit}
-            personRequired={data.settings.person_required || data.permission === "scoped_editor"}
-            today={data.today}
-            showVerdict={upcoming.length <= UPCOMING_PREVIEW}
-            showNote={false}
-            onEdit={(id) => setEditing(data.entries.find((e) => e.id === id) ?? null)}
-            onDelete={(id) => setDeleting(data.entries.find((e) => e.id === id) ?? null)}
-            onTogglePause={(ruleId, paused) =>
-              mutations.setRecurringPaused.mutate({ ruleId, paused })
-            }
-            onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
-            onSaveRepeat={(values) => mutations.updateRecurring.mutate(values)}
-          />
+          <div className="p-2">
+            <JarUpcomingTile
+              items={preview}
+              commitments={commitments}
+              people={data.people}
+              currencySymbol={data.pot.currency_symbol}
+              canEdit={canEdit}
+              personRequired={data.settings.person_required || data.permission === "scoped_editor"}
+              today={data.today}
+              showVerdict={upcoming.length <= UPCOMING_PREVIEW}
+              showNote={false}
+              onEdit={(id) => setEditing(data.entries.find((e) => e.id === id) ?? null)}
+              onDelete={(id) => setDeleting(data.entries.find((e) => e.id === id) ?? null)}
+              onTogglePause={(ruleId, paused) =>
+                mutations.setRecurringPaused.mutate({ ruleId, paused })
+              }
+              onStopRecurring={(ruleId) => mutations.cancelRecurring.mutate(ruleId)}
+              onSaveRepeat={(values) => mutations.updateRecurring.mutate(values)}
+            />
+          </div>
         </section>
       )}
 
       {settled.length > 0 && (
-        <>
-          <FlowSummary inn={flow.inn} out={flow.out} symbol={data.pot.currency_symbol} />
+        <div className="space-y-3">
+          {hasFilters && (
+            <FlowSummary inn={flow.inn} out={flow.out} symbol={data.pot.currency_symbol} />
+          )}
+
           <div className="history-find">
             <div className="history-search">
               <Input
                 allowClear
                 aria-label="Search notes"
-                placeholder="Search notes"
-                prefix={<Search size={16} aria-hidden />}
+                placeholder="Search notes…"
+                prefix={<Search size={14} className="text-muted-foreground" aria-hidden />}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -208,40 +231,90 @@ function ActivityPage() {
               />
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {filtered.length === 0 ? (
-        settled.length === 0 ? (
-          <p className="jar-empty">No entries yet. Drop something in, or take something out.</p>
-        ) : (
-          <p className="jar-empty">Nothing matches those filters.</p>
-        )
+        <div className="machined-card rounded-2xl border border-border bg-card px-6 py-10 text-center">
+          {/* Tactile fading skeleton ledger preview */}
+          <div className="mx-auto mb-6 max-w-sm space-y-2.5" aria-hidden>
+            {[0.55, 0.32, 0.16].map((opacity, idx) => (
+              <div
+                key={idx}
+                style={{ opacity }}
+                className="flex items-center justify-between rounded-lg border border-border bg-secondary/40 px-3.5 py-2.5"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="h-6 w-6 rounded-md bg-foreground/10" />
+                  <div className="space-y-1.5 text-left">
+                    <div className="h-2.5 w-24 rounded bg-foreground/15" />
+                    <div className="h-2 w-14 rounded bg-foreground/10" />
+                  </div>
+                </div>
+                <div className="h-2.5 w-14 rounded bg-foreground/15" />
+              </div>
+            ))}
+          </div>
+
+          <p className="m-0 text-sm font-semibold text-foreground">
+            {settled.length === 0 ? "No activity yet" : "Nothing matches your filters"}
+          </p>
+          <p className="mt-1 mb-5 text-xs text-muted-foreground">
+            {settled.length === 0
+              ? "Add money or log an expense to get started."
+              : "Try clearing one of your filters to see more entries."}
+          </p>
+
+          {settled.length === 0 && canEdit && (
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => money.openIn()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                <Plus size={13} />
+                <span>Add money</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => money.openOut()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                <Minus size={13} />
+                <span>Log expense</span>
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
-        <div className="activity-list">
+        <div className="machined-card overflow-hidden rounded-2xl border border-border bg-card">
           {groups.map((group) => (
             <section key={group.date}>
-              <h2 className="activity-day">{formatHeadingDay(group.date)}</h2>
-              {group.items.map((entry) => (
-                <EntryRow
-                  key={entry.id}
-                  entry={entry}
-                  people={data.people}
-                  currencySymbol={data.pot.currency_symbol}
-                  canEdit={canEdit}
-                  onEdit={() => setEditing(entry)}
-                  onDelete={() => setDeleting(entry)}
-                />
-              ))}
+              <h2 className="m-0 border-b border-border bg-secondary/35 px-5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                {formatHeadingDay(group.date)}
+              </h2>
+              <div>
+                {group.items.map((entry) => (
+                  <EntryRow
+                    key={entry.id}
+                    entry={entry}
+                    people={data.people}
+                    currencySymbol={data.pot.currency_symbol}
+                    canEdit={canEdit}
+                    onEdit={() => setEditing(entry)}
+                    onDelete={() => setDeleting(entry)}
+                  />
+                ))}
+              </div>
             </section>
           ))}
         </div>
       )}
 
       {data.children.length > 0 && filtered.length > 0 && (
-        <p className="jar-empty mt-4">
-          This jar's own entries. Anything in a sub-jar shows up inside that jar. It still counts
-          towards the totals.
+        <p className="m-0 text-xs text-muted-foreground">
+          Showing entries for {data.pot.name}. Sub-jar activity lives inside each sub-jar and is
+          included in your available balance.
         </p>
       )}
 
@@ -258,8 +331,8 @@ function ActivityPage() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Remove this entry?"
-        description="It comes out of the jar's history. Owners can restore it from Settings for 30 days."
-        confirmLabel="Remove it"
+        description="It comes out of this jar's activity. Owners can restore it from Settings for 30 days."
+        confirmLabel="Remove"
         destructive
         pending={mutations.deleteEntry.isPending}
         onConfirm={() => {

@@ -554,7 +554,7 @@ export function BrainPanel({
             onStop={() => void stop()}
           />
           <FileUploadContent>
-            <div className="border-glass-border bg-card rounded-2xl border px-6 py-5 text-center shadow-lg">
+            <div className="rounded-lg border border-border bg-card px-6 py-5 text-center shadow-sm">
               <p className="font-display text-base font-semibold">Drop it on the jar</p>
               <p className="text-muted-foreground mt-1 text-sm">
                 Statements, receipts, CSV, or a photo of a bill.

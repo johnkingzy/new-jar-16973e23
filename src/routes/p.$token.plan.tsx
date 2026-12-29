@@ -304,7 +304,7 @@ function PlanPage() {
 
   if (!data.settings.planning_enabled) {
     return (
-      <div className="space-y-4 rounded-2xl p-5" style={{ background: "var(--color-secondary)" }}>
+      <div className="space-y-4 rounded-lg border border-border bg-card p-5">
         <h2 className="text-lg font-semibold">Planning is off for this jar</h2>
         <p className="text-sm text-muted-foreground">
           Turn planning on to split incoming money across pots by period, track planned vs. actual
@@ -358,7 +358,7 @@ function PlanPage() {
 
       {summary && activePeriod && (
         <div
-          className="grid grid-cols-2 gap-3 rounded-2xl p-4 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-card p-4 sm:grid-cols-4"
           style={{ background: "var(--color-secondary)" }}
         >
           <div>
@@ -476,7 +476,7 @@ function PlanPage() {
       )}
 
       {planData && planData.openBorrows.length > 0 && (
-        <div className="space-y-2 rounded-2xl p-4" style={{ background: "var(--color-secondary)" }}>
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4">
           <div className="text-sm font-semibold">Open borrows</div>
           {planData.openBorrows.map((borrow) => {
             const fromName =
@@ -531,7 +531,7 @@ function PlanPage() {
           {planData?.rows.map((row) => (
             <div
               key={row.potId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3"
               style={{ background: "var(--color-secondary)" }}
             >
               <div className="min-w-0">
@@ -599,7 +599,7 @@ function PlanPage() {
       )}
 
       {planData && planData.dueItems.length > 0 && (
-        <div className="space-y-2 rounded-2xl p-4" style={{ background: "var(--color-secondary)" }}>
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4">
           <div className="text-sm font-semibold">Due items & spending room</div>
           {planData.dueItems.map((item) => (
             <div

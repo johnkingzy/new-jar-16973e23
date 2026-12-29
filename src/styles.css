@@ -68,143 +68,160 @@
   --color-state-foreground: var(--state-foreground);
   --color-jar-on-liquid: var(--jar-on-liquid);
 
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-hand: "Caveat", cursive;
 }
 
-/* Light. Crisp porcelain counterpart to the Obsidian Dark kit. */
+/* Light — Moni Crisp Off-White + Acid Lime + Electric Lavender */
 :root {
-  --radius: 0.875rem;
+  --radius: 0.75rem;
 
-  --background: #f4f5f9;
-  --foreground: #0d0f14;
+  --background: #f5f6f2;
+  --foreground: #0d0e0c;
   --card: #ffffff;
-  --card-foreground: #0d0f14;
+  --card-foreground: #0d0e0c;
   --popover: #ffffff;
-  --popover-foreground: #0d0f14;
+  --popover-foreground: #0d0e0c;
 
-  --primary: #e8562a;
-  --primary-foreground: #ffffff;
-  --secondary: #e8ebf2;
-  --secondary-foreground: #0d0f14;
-  --muted: #e8ebf2;
-  --muted-foreground: #616878;
-  --accent: #e8ebf2;
-  --accent-foreground: #0d0f14;
+  --primary: #d5ff40;
+  --primary-foreground: #0c0d0b;
+  --secondary: #eceee7;
+  --secondary-foreground: #0d0e0c;
+  --muted: #eceee7;
+  --muted-foreground: #52554e;
+  --accent: #e5e8df;
+  --accent-foreground: #0d0e0c;
 
-  --destructive: #dc3c4d;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: rgb(13 15 20 / 10%);
-  --input: rgb(13 15 20 / 13%);
-  --ring: rgb(232 86 42 / 45%);
+  --border: #e4e6df;
+  --input: #dcdfd6;
+  --ring: rgb(213 255 64 / 55%);
 
-  --chart-1: #e8562a;
-  --chart-2: #0f8a67;
-  --chart-3: #5b74f2;
-  --chart-4: #616878;
-  --chart-5: #34d399;
+  --moni-lime: #d5ff40;
+  --moni-lime-ink: #0c0d0b;
+  --moni-lavender: #c595ff;
+  --moni-lavender-ink: #0c0d0b;
+  --moni-mint: #9cf5c8;
+  --moni-card-gradient: linear-gradient(135deg, #d8ff48 0%, #9cf5c8 100%);
 
-  --sidebar: #f4f5f9;
-  --sidebar-foreground: #0d0f14;
-  --sidebar-primary: #0d0f14;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e8ebf2;
-  --sidebar-accent-foreground: #0d0f14;
-  --sidebar-border: rgb(13 15 20 / 10%);
-  --sidebar-ring: rgb(232 86 42 / 45%);
+  --chart-1: #d5ff40;
+  --chart-2: #15803d;
+  --chart-3: #c595ff;
+  --chart-4: #52554e;
+  --chart-5: #9cf5c8;
 
-  --kit-gradient: linear-gradient(95deg, #f25c2a 0%, #c85c7e 48%, #5f7bf5 100%);
-  --kit-gradient-hover: linear-gradient(95deg, #ff6c3a 0%, #d4698c 48%, #7089ff 100%);
-  --kit-glow-top: radial-gradient(62% 38% at 50% -4%, rgb(118 82 224 / 12%), transparent 72%);
-  --kit-glow-bottom: radial-gradient(70% 42% at 50% 104%, rgb(242 92 42 / 9%), transparent 72%);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0d0e0c;
+  --sidebar-primary: #d5ff40;
+  --sidebar-primary-foreground: #0c0d0b;
+  --sidebar-accent: #eef0e9;
+  --sidebar-accent-foreground: #0d0e0c;
+  --sidebar-border: #e4e6df;
+  --sidebar-ring: rgb(213 255 64 / 55%);
 
-  --jar-fill: #34d399;
-  --jar-fill-2: #0f8a67;
-  --jar-stroke: rgb(13 15 20 / 24%);
-  --coin: #e5a95c;
-  --coin-shadow: #b46c24;
-  --money-in: #0f8a67;
+  --kit-gradient: #d5ff40;
+  --kit-gradient-hover: #c8f52e;
+  --kit-glow-top: none;
+  --kit-glow-bottom: none;
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);
+
+  --jar-fill: #15803d;
+  --jar-fill-2: #166534;
+  --jar-stroke: rgb(13 14 12 / 18%);
+  --coin: #0d0e0c;
+  --coin-shadow: #52554e;
+  --money-in: #15803d;
   --money-in-foreground: #ffffff;
-  --money-out: #0d0f14;
+  --money-out: #0d0e0c;
   --money-out-foreground: #ffffff;
-  --glass: rgb(255 255 255 / 78%);
-  --glass-border: rgb(13 15 20 / 10%);
-  --glass-highlight: rgb(255 255 255 / 88%);
-  --glass-strong-bg: rgb(255 255 255 / 92%);
-  --glass-strong-border: rgb(13 15 20 / 12%);
-  --glass-shadow: rgb(13 15 20 / 12%);
-  --state-funded: #0f8a67;
+  --glass: rgb(255 255 255 / 90%);
+  --glass-border: #e4e6df;
+  --glass-highlight: #ffffff;
+  --glass-strong-bg: rgb(255 255 255 / 96%);
+  --glass-strong-border: #e4e6df;
+  --glass-shadow: rgb(13 14 12 / 8%);
+  --state-funded: #15803d;
   --state-low: #d97706;
-  --state-owe: #dc3c4d;
+  --state-owe: #dc2626;
   --state-foreground: #ffffff;
-  --jar-on-liquid: #0d0f14;
+  --jar-on-liquid: #0d0e0c;
 }
 
-/* Obsidian Dark (Default). Deep obsidian canvas, ambient violet/amber glows, coral-to-cobalt accent. */
+/* Dark (Default) — Moni Matte Charcoal (#0D0E0C / #181A16) + Acid Lime + Electric Lavender */
 .dark {
-  --background: #08080b;
-  --foreground: #f4f5f7;
-  --card: #121318;
-  --card-foreground: #f4f5f7;
-  --popover: #1a1c24;
-  --popover-foreground: #f4f5f7;
+  --background: #0d0e0c;
+  --foreground: #ffffff;
+  --card: #181a16;
+  --card-foreground: #ffffff;
+  --popover: #222520;
+  --popover-foreground: #ffffff;
 
-  --primary: #f25c2a;
-  --primary-foreground: #ffffff;
-  --secondary: #1b1d25;
-  --secondary-foreground: #f4f5f7;
-  --muted: #1b1d25;
-  --muted-foreground: #8f95a3;
-  --accent: #222530;
-  --accent-foreground: #f4f5f7;
+  --primary: #d5ff40;
+  --primary-foreground: #0c0d0b;
+  --secondary: #222520;
+  --secondary-foreground: #ffffff;
+  --muted: #222520;
+  --muted-foreground: #b5b9b0;
+  --accent: #272b24;
+  --accent-foreground: #ffffff;
 
-  --destructive: #fb7185;
-  --destructive-foreground: #23090d;
+  --destructive: #f87171;
+  --destructive-foreground: #0c0d0b;
   --border: rgb(255 255 255 / 9%);
-  --input: rgb(255 255 255 / 12%);
-  --ring: rgb(242 92 42 / 50%);
+  --input: rgb(255 255 255 / 13%);
+  --ring: rgb(213 255 64 / 45%);
 
-  --chart-1: #f25c2a;
-  --chart-2: #34d399;
-  --chart-3: #6382ff;
-  --chart-4: #8f95a3;
-  --chart-5: #fb923c;
+  --moni-lime: #d5ff40;
+  --moni-lime-ink: #0c0d0b;
+  --moni-lavender: #c595ff;
+  --moni-lavender-ink: #0c0d0b;
+  --moni-mint: #9cf5c8;
+  --moni-card-gradient: linear-gradient(135deg, #d8ff48 0%, #9cf5c8 100%);
 
-  --sidebar: #08080b;
-  --sidebar-foreground: #f4f5f7;
-  --sidebar-primary: #f25c2a;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #1b1d25;
-  --sidebar-accent-foreground: #f4f5f7;
-  --sidebar-border: rgb(255 255 255 / 9%);
-  --sidebar-ring: rgb(242 92 42 / 50%);
+  --chart-1: #d5ff40;
+  --chart-2: #86efac;
+  --chart-3: #c595ff;
+  --chart-4: #b5b9b0;
+  --chart-5: #fbbf24;
 
-  --kit-gradient: linear-gradient(95deg, #f25c2a 0%, #c85c7e 48%, #5f7bf5 100%);
-  --kit-gradient-hover: linear-gradient(95deg, #ff6d3b 0%, #d66b8e 48%, #728bff 100%);
-  --kit-glow-top: radial-gradient(64% 38% at 50% -6%, rgb(124 77 214 / 28%), rgb(79 98 188 / 12%) 42%, transparent 74%);
-  --kit-glow-bottom: radial-gradient(74% 42% at 50% 106%, rgb(206 96 28 / 26%), rgb(138 56 18 / 10%) 45%, transparent 74%);
+  --sidebar: #111310;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #d5ff40;
+  --sidebar-primary-foreground: #0c0d0b;
+  --sidebar-accent: rgb(255 255 255 / 7%);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 8%);
+  --sidebar-ring: rgb(213 255 64 / 45%);
 
-  --jar-fill: #34d399;
-  --jar-fill-2: #2563eb;
-  --jar-stroke: rgb(255 255 255 / 26%);
-  --coin: #f59e0b;
-  --coin-shadow: #9a3412;
-  --money-in: #34d399;
-  --money-in-foreground: #052016;
-  --money-out: #f4f5f7;
-  --money-out-foreground: #08080b;
-  --glass: rgb(22 23 30 / 74%);
-  --glass-border: rgb(255 255 255 / 12%);
-  --glass-highlight: rgb(255 255 255 / 22%);
-  --glass-strong-bg: rgb(20 21 28 / 86%);
-  --glass-strong-border: rgb(255 255 255 / 14%);
-  --glass-shadow: rgb(0 0 0 / 55%);
-  --state-funded: #34d399;
-  --state-low: #fb923c;
-  --state-owe: #fb7185;
-  --state-foreground: #08080b;
-  --jar-on-liquid: #08080b;
+  --kit-gradient: #d5ff40;
+  --kit-gradient-hover: #c8f52e;
+  --kit-glow-top: none;
+  --kit-glow-bottom: none;
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 5%);
+
+  --jar-fill: #d5ff40;
+  --jar-fill-2: #9cf5c8;
+  --jar-stroke: rgb(255 255 255 / 16%);
+  --coin: #d5ff40;
+  --coin-shadow: #71717a;
+  --money-in: #86efac;
+  --money-in-foreground: #052e16;
+  --money-out: #ffffff;
+  --money-out-foreground: #0c0d0b;
+  --glass: rgb(24 26 22 / 88%);
+  --glass-border: rgb(255 255 255 / 10%);
+  --glass-highlight: rgb(255 255 255 / 6%);
+  --glass-strong-bg: rgb(24 26 22 / 95%);
+  --glass-strong-border: rgb(255 255 255 / 12%);
+  --glass-shadow: rgb(0 0 0 / 50%);
+  --state-funded: #86efac;
+  --state-low: #fbbf24;
+  --state-owe: #f87171;
+  --state-foreground: #0c0d0b;
+  --jar-on-liquid: #0c0d0b;
 }
 
 @layer base {
@@ -222,7 +239,11 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    letter-spacing: -0.006em;
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   h1,
@@ -230,13 +251,15 @@
   h3 {
     font-family: var(--font-display);
     font-optical-sizing: auto;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
   }
 
   button:focus-visible,
   a:focus-visible,
-  [role="button"]:focus-visible {
-    outline: 2px solid var(--color-foreground);
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid #10b981;
     outline-offset: 2px;
   }
 }
@@ -3681,15 +3704,15 @@ button.jar-next {
 .float-money-out:hover {
   filter: brightness(0.94);
 }
-/* Primary antd buttons inherit the Obsidian UI Kit coral-to-cobalt gradient */
+/* Primary antd buttons: flat high-contrast monochrome (Midday style) */
 .ant-btn-primary:not(:disabled) {
-  background: var(--kit-gradient) !important;
-  border: 0 !important;
-  color: #ffffff !important;
-  box-shadow: 0 8px 22px rgb(242 92 42 / 24%) !important;
+  background: var(--color-primary) !important;
+  border: 1px solid var(--color-primary) !important;
+  color: var(--color-primary-foreground) !important;
+  box-shadow: none !important;
 }
 .ant-btn-primary:not(:disabled):hover {
-  background: var(--kit-gradient-hover) !important;
+  opacity: 0.88;
 }
 body:has(.ant-drawer-open) .float-nav,
 body:has(.ant-drawer-open) .float-money {
@@ -3856,36 +3879,34 @@ body:has(.ant-drawer-open) .float-money {
 }
 .flow-summary {
   display: grid;
-  gap: 0.8rem;
+  gap: 0.75rem;
   margin-bottom: 1.25rem;
-  padding: 1.1rem 1.2rem;
+  padding: 1rem 1.25rem;
   border: 1px solid var(--color-border);
-  border-radius: 20px;
+  border-radius: 8px;
   background: var(--color-card);
 }
 .dark .flow-summary {
-  background: linear-gradient(
-    140deg,
-    rgb(124 77 214 / 12%) 0%,
-    rgb(18 19 25 / 92%) 50%,
-    rgb(196 86 30 / 12%) 100%
-  );
+  background: var(--color-card);
 }
 .flow-summary-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 .flow-summary-stats span {
   display: block;
   color: var(--color-muted-foreground);
-  font-size: 0.82rem;
+  font-size: 0.75rem;
   font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 .flow-summary-stats strong {
   display: block;
-  margin-top: 0.15rem;
-  font-size: 1.15rem;
+  margin-top: 0.2rem;
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -3897,26 +3918,243 @@ body:has(.ant-drawer-open) .float-money {
 }
 .flow-track {
   display: flex;
-  height: 0.42rem;
+  height: 4px;
   overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-foreground) 10%, transparent);
+  border-radius: 2px;
+  background: var(--color-secondary);
 }
 .flow-track span.is-in {
-  background: var(--kit-gradient);
+  background: var(--color-money-in);
 }
 .flow-track span.is-out {
-  background: color-mix(in srgb, var(--color-foreground) 22%, transparent);
-}
-
-.text-xs {
-  font-size: 0.875rem;
-  line-height: 1.4;
+  background: var(--color-border);
 }
 
 .ant-btn.ant-btn-icon-only {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+}
+
+/* ============================================================================
+ * Midday Fintech Design Layer — Crisp Monochrome, 1px Hairlines, Zero Glows
+ * ============================================================================ */
+
+.number-tabular {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-editorial {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.moni-hero-card {
+  background: var(--moni-card-gradient);
+  color: var(--moni-lime-ink);
+}
+
+.moni-lime-surface {
+  background: var(--moni-lime);
+  color: var(--moni-lime-ink);
+}
+
+.moni-lavender-surface {
+  background: var(--moni-lavender);
+  color: var(--moni-lavender-ink);
+}
+
+.machined-card {
+  box-shadow: var(--card-highlight);
+}
+
+.hero-sheen {
+  box-shadow: var(--card-highlight);
+  background-image: radial-gradient(ellipse at top, rgb(255 255 255 / 4%), transparent 70%);
+}
+:root:not(.dark) .hero-sheen {
+  background-image: radial-gradient(ellipse at top, rgb(17 75 50 / 3%), transparent 68%);
+}
+
+/* Clean flat ledger rows — neutralize legacy obsidian diagonal gradients */
+.jar-row {
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--color-border) !important;
+  background: transparent !important;
+  padding: 0.75rem 0.75rem !important;
+  transition: background-color 120ms ease;
+}
+.jar-row:last-child {
+  border-bottom: 0 !important;
+}
+.jar-row:hover {
+  background: var(--color-accent) !important;
+}
+.jar-row-avatar {
+  width: 2rem !important;
+  height: 2rem !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--color-border) !important;
+  background: var(--color-secondary) !important;
+  color: var(--color-muted-foreground) !important;
+}
+.jar-row-avatar[data-tone="in"] {
+  color: var(--color-money-in) !important;
+  border-color: color-mix(in srgb, var(--color-money-in) 28%, var(--color-border)) !important;
+  background: color-mix(in srgb, var(--color-money-in) 8%, transparent) !important;
+}
+.jar-row-avatar[data-tone="out"] {
+  color: var(--color-foreground) !important;
+}
+.jar-row-pill {
+  border-radius: 4px !important;
+  font-size: 0.7rem !important;
+  font-weight: 500 !important;
+  padding: 0.1rem 0.4rem !important;
+  border: 1px solid var(--color-border) !important;
+  background: var(--color-secondary) !important;
+  color: var(--color-muted-foreground) !important;
+}
+
+/* Clean flat filter toolbar */
+.history-find {
+  border: 1px solid var(--color-border) !important;
+  border-radius: 8px !important;
+  background: var(--color-card) !important;
+  box-shadow: none !important;
+  padding: 0.625rem !important;
+}
+.find-pill {
+  min-height: 2.25rem !important;
+  border-radius: 6px !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  border: 1px solid var(--color-border) !important;
+  background: transparent !important;
+  color: var(--color-muted-foreground) !important;
+}
+.find-pill:hover {
+  color: var(--color-foreground) !important;
+  background: var(--color-accent) !important;
+}
+.find-pill[data-on="true"] {
+  background: var(--color-primary) !important;
+  color: var(--color-primary-foreground) !important;
+  border-color: var(--color-primary) !important;
+}
+
+/* Clean segmented section tabs */
+.section-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-secondary);
+  margin-bottom: 1.25rem;
+}
+.section-tab {
+  min-height: 2rem !important;
+  padding: 0 0.75rem !important;
+  border-radius: 6px !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+}
+.section-tab[data-active="true"] {
+  background: var(--color-card) !important;
+  color: var(--color-foreground) !important;
+  border: 1px solid var(--color-border);
+}
+
+/* Clean row actions */
+.row-action {
+  min-height: 2rem !important;
+  padding: 0 0.625rem !important;
+  border-radius: 6px !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+}
+
+/* Clean AntD overrides inside workspace */
+.jar-app .ant-input,
+.jar-app .ant-input-affix-wrapper,
+.jar-app .ant-input-number,
+.jar-app .ant-select-selector,
+.jar-app .ant-picker {
+  border-radius: 8px !important;
+  border-color: var(--color-border) !important;
+  background: var(--color-background) !important;
+}
+.jar-app .ant-input-affix-wrapper > .ant-input,
+.jar-app .ant-input-affix-wrapper > .ant-input:focus,
+.jar-app .ant-input-affix-wrapper > .ant-input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.jar-app .ant-modal-content,
+.jar-app .ant-drawer-content {
+  border: 1px solid var(--color-border) !important;
+  background: var(--color-card) !important;
+}
+
+/* Clean monochrome AI assistant trigger (replaces cartoon pet coin) */
+.brain-pet {
+  position: fixed !important;
+  right: 1.25rem !important;
+  bottom: 1.25rem !important;
+  z-index: 45 !important;
+  width: auto !important;
+  height: 2.5rem !important;
+  padding: 0 0.9rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.5rem !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--color-border) !important;
+  background: var(--color-card) !important;
+  color: var(--color-foreground) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%) !important;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.brain-pet:hover {
+  background: var(--color-accent) !important;
+  border-color: color-mix(in srgb, var(--color-foreground) 24%, var(--color-border)) !important;
+}
+.brain-pet-badge {
+  position: static !important;
+  min-width: 1.25rem !important;
+  height: 1.25rem !important;
+  padding: 0 0.35rem !important;
+  border-radius: 999px !important;
+  background: var(--color-primary) !important;
+  color: var(--color-primary-foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.7rem !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+}
+
+/* Remove all ambient radial glows on legacy containers */
+.jar-app,
+.jar-picture,
+.poster {
+  background-image: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

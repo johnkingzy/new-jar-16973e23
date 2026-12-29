@@ -243,7 +243,7 @@ function SettingsPage() {
                       {changesQuery.data.map((req) => (
                         <div
                           key={req.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
                           style={{ background: "var(--color-secondary)" }}
                         >
                           <div className="min-w-0">
@@ -294,7 +294,7 @@ function SettingsPage() {
                     return (
                       <div
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
                         style={{ background: "var(--color-secondary)" }}
                       >
                         <div className="min-w-0">
@@ -386,7 +386,7 @@ function SettingsPage() {
                       {tokensQuery.data.map((t) => (
                         <div
                           key={t.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
                           style={{ background: "var(--color-secondary)" }}
                         >
                           <div className="min-w-0">
@@ -434,7 +434,7 @@ function SettingsPage() {
                   {JAR_PRESETS.map((preset) => (
                     <div
                       key={preset.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 text-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
                       style={{ background: "var(--color-secondary)" }}
                     >
                       <div className="min-w-0">
@@ -473,7 +473,7 @@ function SettingsPage() {
                   {deletedQuery.data.map((item) => (
                     <div
                       key={item.deleteGroup}
-                      className="flex items-center justify-between gap-3 rounded-xl p-3"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-3"
                       style={{ background: "var(--color-secondary)" }}
                     >
                       <div className="min-w-0">
@@ -513,7 +513,7 @@ function SettingsPage() {
                   {auditQuery.data.map((entry) => (
                     <div
                       key={entry.id}
-                      className="flex items-center justify-between gap-3 rounded-xl p-2.5 text-sm"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background p-2.5 text-sm"
                       style={{ background: "var(--color-secondary)" }}
                     >
                       <div className="min-w-0">
