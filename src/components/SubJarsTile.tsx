@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "antd";
-import { Trash2, Unlink } from "lucide-react";
+import { ChevronRight, Plus, Trash2, Unlink } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SubJarDialog, type SubJarCreateValues } from "@/components/SubJarDialog";
 import { formatCurrency } from "@/lib/jar-format";
@@ -56,55 +56,87 @@ export function SubJarsTile({
   };
 
   return (
-    <div>
-      {isOwner && (
-        <button type="button" className="picture-text" onClick={() => setDialogOpen(true)}>
-          Start a jar
-        </button>
-      )}
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="m-0 text-sm font-semibold text-foreground">Sub-jars</h2>
+          <p className="mt-0.5 mb-0 text-xs text-muted-foreground">
+            Dedicated sub-accounts nested under {parentName}.
+          </p>
+        </div>
+        {isOwner && (
+          <Button
+            type="primary"
+            size="small"
+            icon={<Plus size={14} />}
+            onClick={() => setDialogOpen(true)}
+          >
+            New sub-jar
+          </Button>
+        )}
+      </div>
 
       {children.length === 0 ? (
-        <p className="jar-empty">
-          Nothing in here yet. Rent, a trip, anything that should have its own glass.
-        </p>
+        <div className="rounded-lg border border-border bg-card px-6 py-10 text-center">
+          <p className="m-0 text-sm font-medium text-foreground">No sub-jars yet</p>
+          <p className="mt-1 mb-0 text-xs text-muted-foreground">
+            Create sub-jars for rent, groceries, travel, or any ring-fenced category.
+          </p>
+        </div>
       ) : (
-        <ul className="inside-field">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {children.map((child) => (
-            <li key={child.id} className="inside-card">
-              <button type="button" className="inside-card-open" onClick={() => onOpen(child.id)}>
-                <span className="inside-card-name">{child.name}</span>
-                <strong className="inside-card-amt number-tabular">
+            <div
+              key={child.id}
+              className="group flex flex-col justify-between rounded-lg border border-border bg-card p-4 transition-colors hover:border-foreground/25"
+            >
+              <button
+                type="button"
+                onClick={() => onOpen(child.id)}
+                className="w-full text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-medium text-foreground">{child.name}</span>
+                  <ChevronRight
+                    size={14}
+                    className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                  />
+                </div>
+                <div className="number-tabular mt-2 text-xl font-semibold text-foreground">
                   {child.rollup < 0 ? "−" : ""}
                   {formatCurrency(currencySymbol, child.rollup)}
-                </strong>
-                <em>
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
                   {child.childCount > 0
-                    ? `${child.childCount} inside`
-                    : "Its own in and out"}
-                </em>
+                    ? `${child.childCount} nested sub-jar${child.childCount === 1 ? "" : "s"}`
+                    : "Standalone sub-account"}
+                </div>
               </button>
+
               {isOwner && (
-                <span className="inside-actions">
+                <div className="mt-3 flex items-center justify-end gap-1 border-t border-border pt-2.5">
                   <Button
                     type="text"
-                    aria-label={`Take ${child.name} out of ${parentName}`}
-                    title="Take it out. The jar keeps working on its own."
+                    size="small"
+                    aria-label={`Unlink ${child.name} from ${parentName}`}
+                    title="Unlink from parent (keeps the jar standalone)"
                     onClick={() => setPending({ kind: "unlink", jar: child })}
-                    icon={<Unlink size={16} />}
+                    icon={<Unlink size={14} />}
                   />
                   <Button
                     type="text"
+                    size="small"
                     danger
                     aria-label={`Delete ${child.name}`}
-                    title="Delete this jar and its entries"
+                    title="Delete this sub-jar (recoverable for 30 days)"
                     onClick={() => setPending({ kind: "delete", jar: child })}
-                    icon={<Trash2 size={16} />}
+                    icon={<Trash2 size={14} />}
                   />
-                </span>
+                </div>
               )}
-            </li>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
 
       {isOwner && (
@@ -135,23 +167,23 @@ export function SubJarsTile({
         title={
           pending?.kind === "delete"
             ? `Delete "${pending.jar.name}"?`
-            : `Take "${pending?.jar.name}" out of ${parentName}?`
+            : `Unlink "${pending?.jar.name}" from ${parentName}?`
         }
         description={
           pending?.kind === "delete" ? (
             <>
-              This deletes the jar, everything in it, and the{" "}
-              {formatCurrency(currencySymbol, pending.jar.rollup)} it holds. Money that was moved
-              into it from {parentName} goes back to {parentName}. There's no undo.
+              This soft-deletes the sub-jar, its entries, and the{" "}
+              {formatCurrency(currencySymbol, pending.jar.rollup)} it holds. Transfers from{" "}
+              {parentName} are returned. Owners can restore it from Settings for 30 days.
             </>
           ) : (
             <>
-              {pending?.jar.name} carries on as its own jar, keeping its entries, people and links.
-              It just stops counting towards {parentName}. You can move it back in later.
+              {pending?.jar.name} will continue as an independent jar with its own entries, people,
+              and links, and stop rolling up into {parentName}.
             </>
           )
         }
-        confirmLabel={pending?.kind === "delete" ? "Delete it" : "Take it out"}
+        confirmLabel={pending?.kind === "delete" ? "Delete sub-jar" : "Unlink"}
         destructive={pending?.kind === "delete"}
         onConfirm={confirm}
       />

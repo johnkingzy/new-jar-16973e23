@@ -1,9 +1,5 @@
 /**
- * The sections a jar is split into.
- *
- * Opening a jar lands on History. The floating bar is History, Inside, and
- * Settings. Upcoming is a short list on History, with its own page for the
- * rest. People is a tab on Settings. Share is a button beside the balance.
+ * The workspace sections a jar is split into.
  */
 export type JarSection = {
   /** Route path suffix. Empty string is the index route. */
@@ -11,7 +7,7 @@ export type JarSection = {
   label: string;
   /** Shown under the section title on inner pages. */
   blurb: string;
-  /** In the floating bar. */
+  /** Shown in the primary sidebar navigation. */
   nav?: boolean;
   /** Owners only. */
   ownerOnly?: boolean;
@@ -22,44 +18,46 @@ export type JarSection = {
 export const JAR_SECTIONS: JarSection[] = [
   {
     path: "activity",
-    label: "History",
-    blurb: "Every entry, newest first.",
-    nav: true,
-  },
-  {
-    path: "upcoming",
-    label: "Upcoming",
-    blurb: "Repeats and anything dated ahead.",
-  },
-  {
-    path: "jars",
-    label: "Inside",
-    blurb: "Jars living in this one.",
+    label: "Activity",
+    blurb: "Every transaction, newest first.",
     nav: true,
   },
   {
     path: "plan",
     label: "Plan",
-    blurb: "Funding periods, planned amounts, carry-forward, and what's left.",
+    blurb: "Funding periods, planned amounts, carry-forward, and spending room.",
     nav: true,
     planningOnly: true,
   },
   {
+    path: "jars",
+    label: "Sub-jars",
+    blurb: "Dedicated sub-accounts nested inside this jar.",
+    nav: true,
+  },
+  {
+    path: "upcoming",
+    label: "Upcoming",
+    blurb: "Scheduled repeats and future-dated entries.",
+    nav: true,
+  },
+  {
     path: "people",
     label: "People",
-    blurb: "Who money is for, and who it comes from.",
+    blurb: "Members contributing to or spending from this jar.",
+    nav: true,
     ownerOnly: true,
   },
   {
     path: "share",
     label: "Share",
-    blurb: "Links you've handed out, and what each one can do.",
+    blurb: "Access links and permissions.",
     ownerOnly: true,
   },
   {
     path: "settings",
     label: "Settings",
-    blurb: "Rename the jar.",
+    blurb: "Jar preferences, presets, API tokens, review queue, and audit log.",
     nav: true,
     ownerOnly: true,
   },
@@ -69,10 +67,10 @@ export function sectionFor(path: string): JarSection | undefined {
   return JAR_SECTIONS.find((s) => s.path === path);
 }
 
-/** Which floating-bar item is current. Upcoming counts as History. People counts as Settings. */
+/** Which sidebar item is active. */
 export function navSection(path: string): JarSection["path"] | null {
-  if (path === "" || path === "upcoming") return "activity";
-  if (path === "people") return "settings";
+  if (path === "") return "activity";
+  if (path === "share") return "settings";
   const section = JAR_SECTIONS.find((s) => s.nav && s.path === path);
   return section ? section.path : null;
 }
