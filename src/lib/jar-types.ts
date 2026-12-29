@@ -33,6 +33,8 @@ export type PotSettings = {
   name: string;
   timezone?: string | undefined;
   personRequired?: boolean | undefined;
+  planningEnabled?: boolean | undefined;
+  periodLabel?: string | undefined;
 };
 
 export type PotSettingsDraft = {

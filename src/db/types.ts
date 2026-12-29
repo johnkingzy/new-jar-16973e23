@@ -2,6 +2,15 @@ export type ShareRole = "viewer" | "editor" | "scoped_editor" | "owner";
 export type EntryDirection = "in" | "out";
 export type RecurrenceFrequency = "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
 export type AuditSource = "app" | "share_link" | "jar_brain" | "mcp" | "import" | "system";
+export type CarryRule = "add_on_top" | "carry_none" | "refill_up_to";
+export type PlanningCadence =
+  | "weekly"
+  | "fortnightly"
+  | "twice_monthly"
+  | "monthly"
+  | "custom"
+  | "irregular";
+export type FundingPeriodStatus = "planned" | "received" | "closed";
 
 export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
@@ -118,6 +127,44 @@ export interface AuditLogRow {
   after: Json | null;
   request_id: string | null;
   at: string;
+}
+
+export interface PotPlanRow {
+  pot_id: string;
+  planned_cents: number;
+  carry_rule: CarryRule;
+  carry_cap_cents: number | null;
+  fill_priority: number;
+  count_pending: boolean;
+  due_items_enabled: boolean;
+  updated_at: string;
+}
+
+export interface FundingPeriodRow {
+  id: string;
+  root_pot_id: string;
+  period_date: string;
+  expected_cents: number;
+  actual_cents: number | null;
+  cadence: PlanningCadence;
+  label: string | null;
+  status: FundingPeriodStatus;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  delete_group?: string | null;
+  created_at: string;
+}
+
+export interface AllocationRow {
+  id: string;
+  period_id: string;
+  pot_id: string;
+  planned_cents: number;
+  allocated_cents: number;
+  carried_in_cents: number;
+  reason: string | null;
+  transfer_group: string | null;
+  created_at: string;
 }
 
 export interface JarBrainRow {

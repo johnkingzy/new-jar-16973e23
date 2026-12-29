@@ -20,6 +20,7 @@ import { Route as PTokenIndexRouteImport } from './routes/p.$token.index'
 import { Route as PTokenActivityRouteImport } from './routes/p.$token.activity'
 import { Route as PTokenJarsRouteImport } from './routes/p.$token.jars'
 import { Route as PTokenPeopleRouteImport } from './routes/p.$token.people'
+import { Route as PTokenPlanRouteImport } from './routes/p.$token.plan'
 import { Route as PTokenSettingsRouteImport } from './routes/p.$token.settings'
 import { Route as PTokenShareRouteImport } from './routes/p.$token.share'
 import { Route as PTokenUpcomingRouteImport } from './routes/p.$token.upcoming'
@@ -79,6 +80,11 @@ const PTokenPeopleRoute = PTokenPeopleRouteImport.update({
   path: '/people',
   getParentRoute: () => PTokenRoute,
 } as any)
+const PTokenPlanRoute = PTokenPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => PTokenRoute,
+} as any)
 const PTokenSettingsRoute = PTokenSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/p/$token/activity': typeof PTokenActivityRoute
   '/p/$token/jars': typeof PTokenJarsRoute
   '/p/$token/people': typeof PTokenPeopleRoute
+  '/p/$token/plan': typeof PTokenPlanRoute
   '/p/$token/settings': typeof PTokenSettingsRoute
   '/p/$token/share': typeof PTokenShareRoute
   '/p/$token/upcoming': typeof PTokenUpcomingRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/p/$token/activity': typeof PTokenActivityRoute
   '/p/$token/jars': typeof PTokenJarsRoute
   '/p/$token/people': typeof PTokenPeopleRoute
+  '/p/$token/plan': typeof PTokenPlanRoute
   '/p/$token/settings': typeof PTokenSettingsRoute
   '/p/$token/share': typeof PTokenShareRoute
   '/p/$token/upcoming': typeof PTokenUpcomingRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/p/$token/activity': typeof PTokenActivityRoute
   '/p/$token/jars': typeof PTokenJarsRoute
   '/p/$token/people': typeof PTokenPeopleRoute
+  '/p/$token/plan': typeof PTokenPlanRoute
   '/p/$token/settings': typeof PTokenSettingsRoute
   '/p/$token/share': typeof PTokenShareRoute
   '/p/$token/upcoming': typeof PTokenUpcomingRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/p/$token/activity'
     | '/p/$token/jars'
     | '/p/$token/people'
+    | '/p/$token/plan'
     | '/p/$token/settings'
     | '/p/$token/share'
     | '/p/$token/upcoming'
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/p/$token/activity'
     | '/p/$token/jars'
     | '/p/$token/people'
+    | '/p/$token/plan'
     | '/p/$token/settings'
     | '/p/$token/share'
     | '/p/$token/upcoming'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/p/$token/activity'
     | '/p/$token/jars'
     | '/p/$token/people'
+    | '/p/$token/plan'
     | '/p/$token/settings'
     | '/p/$token/share'
     | '/p/$token/upcoming'
@@ -282,6 +294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PTokenPeopleRouteImport
       parentRoute: typeof PTokenRoute
     }
+    '/p/$token/plan': {
+      id: '/p/$token/plan'
+      path: '/plan'
+      fullPath: '/p/$token/plan'
+      preLoaderRoute: typeof PTokenPlanRouteImport
+      parentRoute: typeof PTokenRoute
+    }
     '/p/$token/settings': {
       id: '/p/$token/settings'
       path: '/settings'
@@ -310,6 +329,7 @@ interface PTokenRouteChildren {
   PTokenActivityRoute: typeof PTokenActivityRoute
   PTokenJarsRoute: typeof PTokenJarsRoute
   PTokenPeopleRoute: typeof PTokenPeopleRoute
+  PTokenPlanRoute: typeof PTokenPlanRoute
   PTokenSettingsRoute: typeof PTokenSettingsRoute
   PTokenShareRoute: typeof PTokenShareRoute
   PTokenUpcomingRoute: typeof PTokenUpcomingRoute
@@ -320,6 +340,7 @@ const PTokenRouteChildren: PTokenRouteChildren = {
   PTokenActivityRoute: PTokenActivityRoute,
   PTokenJarsRoute: PTokenJarsRoute,
   PTokenPeopleRoute: PTokenPeopleRoute,
+  PTokenPlanRoute: PTokenPlanRoute,
   PTokenSettingsRoute: PTokenSettingsRoute,
   PTokenShareRoute: PTokenShareRoute,
   PTokenUpcomingRoute: PTokenUpcomingRoute,
