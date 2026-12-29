@@ -11,6 +11,8 @@ export type PlanningCadence =
   | "custom"
   | "irregular";
 export type FundingPeriodStatus = "planned" | "received" | "closed";
+export type AdjustmentKind = "cut" | "borrow" | "restore";
+export type AdjustmentStatus = "open" | "restored" | "closed";
 
 export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
@@ -162,6 +164,24 @@ export interface AllocationRow {
   planned_cents: number;
   allocated_cents: number;
   carried_in_cents: number;
+  reason: string | null;
+  transfer_group: string | null;
+  created_at: string;
+}
+
+export interface PotAdjustmentRow {
+  id: string;
+  root_pot_id: string;
+  period_id: string | null;
+  pot_id: string;
+  kind: AdjustmentKind;
+  from_pot_id: string | null;
+  to_pot_id: string | null;
+  amount_cents: number;
+  original_cents: number | null;
+  restore_by: string | null;
+  restored_adjustment_id: string | null;
+  status: AdjustmentStatus;
   reason: string | null;
   transfer_group: string | null;
   created_at: string;

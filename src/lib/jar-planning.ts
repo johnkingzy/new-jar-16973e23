@@ -206,3 +206,70 @@ export function advancePeriodDate(dateISO: string, cadence: PlanningCadence): st
 
   return dt.toISOString().slice(0, 10);
 }
+
+export interface ShortfallCutSuggestion {
+  potId: string;
+  potName: string;
+  currentCents: number;
+  suggestedCutCents: number;
+  afterCutCents: number;
+}
+
+/**
+ * Suggests which pots could absorb a shortfall, starting from lowest fill priority
+ * (highest `fillPriority` number) first. Never applied automatically.
+ */
+export function suggestShortfallCuts(
+  candidates: Array<{
+    potId: string;
+    potName: string;
+    currentCents: number;
+    fillPriority: number;
+  }>,
+  shortfallCents: number,
+): ShortfallCutSuggestion[] {
+  if (shortfallCents <= 0) return [];
+  const lowestFirst = [...candidates].sort((a, b) => b.fillPriority - a.fillPriority);
+  let remaining = shortfallCents;
+  const suggestions: ShortfallCutSuggestion[] = [];
+
+  for (const pot of lowestFirst) {
+    if (remaining <= 0) break;
+    if (pot.currentCents <= 0) continue;
+    const cut = Math.min(pot.currentCents, remaining);
+    remaining -= cut;
+    suggestions.push({
+      potId: pot.potId,
+      potName: pot.potName,
+      currentCents: pot.currentCents,
+      suggestedCutCents: cut,
+      afterCutCents: pot.currentCents - cut,
+    });
+  }
+  return suggestions;
+}
+
+/**
+ * Aggregates sibling borrow/restore adjustments into per-pot movedIn / movedOut totals.
+ */
+export function aggregateAdjustmentMoves(
+  adjustments: Array<{
+    kind: "cut" | "borrow" | "restore";
+    from_pot_id: string | null;
+    to_pot_id: string | null;
+    amount_cents: number;
+  }>,
+): { movedIn: Map<string, number>; movedOut: Map<string, number> } {
+  const movedIn = new Map<string, number>();
+  const movedOut = new Map<string, number>();
+  for (const adj of adjustments) {
+    if (adj.kind !== "borrow" && adj.kind !== "restore") continue;
+    if (adj.from_pot_id) {
+      movedOut.set(adj.from_pot_id, (movedOut.get(adj.from_pot_id) ?? 0) + adj.amount_cents);
+    }
+    if (adj.to_pot_id) {
+      movedIn.set(adj.to_pot_id, (movedIn.get(adj.to_pot_id) ?? 0) + adj.amount_cents);
+    }
+  }
+  return { movedIn, movedOut };
+}
