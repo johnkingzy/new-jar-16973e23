@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDownLeft,
@@ -10,7 +9,9 @@ import {
   Copy,
   KeyRound,
   Link2,
+  Minus,
   Moon,
+  Plus,
   ShieldCheck,
   Sparkles,
   Users,
@@ -19,9 +20,7 @@ import { AuthJarModal, type AuthModalTab } from "@/components/AuthJarModal";
 import { CreateJarModal } from "@/components/CreateJarModal";
 import { JarBrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { useNotify } from "@/hooks/use-notify";
-import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
-import { createPot } from "@/lib/pots.functions";
+import { useAuthUser } from "@/hooks/use-auth";
 import { CURRENCIES, suggestCurrencyFromLocale } from "@/lib/currencies";
 
 export const Route = createFileRoute("/")({
@@ -31,13 +30,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Household bills, group trips, and shared expenses in one ledger. No bank logins, no spreadsheets.",
+          "Household bills, group trips, and shared expenses in one place. No bank logins, no spreadsheets.",
       },
       { property: "og:title", content: "Money Jar" },
       {
         property: "og:description",
         content:
-          "Household bills, group trips, and shared expenses in one ledger. No bank logins, no spreadsheets.",
+          "Household bills, group trips, and shared expenses in one place. No bank logins, no spreadsheets.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -46,11 +45,9 @@ export const Route = createFileRoute("/")({
   component: HomePage,
 });
 
-const EASE_CALM = [0.22, 1, 0.36, 1] as const;
+const EASE_SPRING = [0.22, 1, 0.36, 1] as const;
 
-type HeroTemplateId = "home-bills" | "household-pots" | "group-trip" | "blank";
-
-interface PreviewActivity {
+interface DemoEntry {
   id: string;
   title: string;
   meta: string;
@@ -58,103 +55,11 @@ interface PreviewActivity {
   amount: number;
 }
 
-interface HeroTemplate {
-  id: HeroTemplateId;
-  label: string;
-  defaultName: string;
-  presetId?: string;
-  balance: number;
-  putIn: number;
-  spent: number;
-  statusLine: string;
-  subJars: Array<{ name: string; amount: number }>;
-  activity: PreviewActivity[];
-}
-
-const HERO_TEMPLATES: HeroTemplate[] = [
-  {
-    id: "home-bills",
-    label: "Home & Bills",
-    defaultName: "Home & Bills",
-    presetId: "biweekly-pay-pots",
-    balance: 1840,
-    putIn: 3100,
-    spent: 1260,
-    statusLine: "All caught up across 3 sub-jars",
-    subJars: [
-      { name: "Mortgage", amount: 1300 },
-      { name: "Groceries", amount: 320 },
-      { name: "Weekend", amount: 220 },
-    ],
-    activity: [
-      { id: "1", title: "Paycheque", meta: "Today · Every two weeks", pot: "All", amount: 3100 },
-      { id: "2", title: "Whole Foods", meta: "Oct 4 · Claire", pot: "Groceries", amount: -142.8 },
-      { id: "3", title: "Hydro bill", meta: "Oct 6 · Mortgage", pot: "Mortgage", amount: -86.2 },
-      { id: "4", title: "Friday dinner", meta: "Oct 7 · Weekend", pot: "Weekend", amount: -64.5 },
-    ],
-  },
-  {
-    id: "household-pots",
-    label: "Household Pots",
-    defaultName: "Home Bills",
-    presetId: "biweekly-pay-pots",
-    balance: 2450,
-    putIn: 3400,
-    spent: 950,
-    statusLine: "All caught up across 6 sub-jars",
-    subJars: [
-      { name: "Rent", amount: 1300 },
-      { name: "Life insurance", amount: 180 },
-      { name: "Car", amount: 260 },
-      { name: "Bills", amount: 240 },
-      { name: "Savings", amount: 320 },
-      { name: "Credit card", amount: 150 },
-    ],
-    activity: [
-      { id: "1", title: "Bi-weekly pay", meta: "Today · Pay plan", pot: "All", amount: 3400 },
-      { id: "2", title: "Apartment rent", meta: "Oct 1 · Rent", pot: "Rent", amount: -650 },
-      { id: "3", title: "Auto insurance", meta: "Oct 3 · Car", pot: "Car", amount: -145 },
-      { id: "4", title: "Internet & hydro", meta: "Oct 5 · Bills", pot: "Bills", amount: -155 },
-    ],
-  },
-  {
-    id: "group-trip",
-    label: "Group Trip",
-    defaultName: "Banff Weekend",
-    presetId: "group-trip",
-    balance: 640,
-    putIn: 1400,
-    spent: 760,
-    statusLine: "4 people · shared evenly",
-    subJars: [
-      { name: "Stay", amount: 320 },
-      { name: "Transport", amount: 140 },
-      { name: "Food & Drinks", amount: 180 },
-    ],
-    activity: [
-      { id: "1", title: "Sam pitched in", meta: "Oct 2 · Stay", pot: "Stay", amount: 700 },
-      { id: "2", title: "Cabin deposit", meta: "Oct 3 · Stay", pot: "Stay", amount: -480 },
-      { id: "3", title: "Rental SUV", meta: "Oct 4 · Transport", pot: "Transport", amount: -190 },
-      {
-        id: "4",
-        title: "Groceries & coffee",
-        meta: "Oct 5 · Food & Drinks",
-        pot: "Food & Drinks",
-        amount: -90,
-      },
-    ],
-  },
-  {
-    id: "blank",
-    label: "Start blank",
-    defaultName: "My Jar",
-    balance: 0,
-    putIn: 0,
-    spent: 0,
-    statusLine: "Ready when you are.",
-    subJars: [],
-    activity: [],
-  },
+const INITIAL_DEMO_ENTRIES: DemoEntry[] = [
+  { id: "1", title: "Paycheque", meta: "Today · Every two weeks", pot: "All", amount: 3100 },
+  { id: "2", title: "Whole Foods", meta: "Oct 4 · Claire", pot: "Groceries", amount: -142.8 },
+  { id: "3", title: "Hydro bill", meta: "Oct 6 · Mortgage", pot: "Mortgage", amount: -86.2 },
+  { id: "4", title: "Friday dinner", meta: "Oct 7 · Weekend", pot: "Weekend", amount: -64.5 },
 ];
 
 type ScenarioId = "couples" | "multipots" | "trips";
@@ -167,7 +72,7 @@ const SCENARIOS: Record<
     points: string[];
     jarName: string;
     balance: string;
-    subJars: Array<{ name: string; amount: string; pct: number }>;
+    subJars: Array<{ name: string; amount: string; pct: number; color: string }>;
     note: string;
   }
 > = {
@@ -182,9 +87,9 @@ const SCENARIOS: Record<
     jarName: "Home & Bills",
     balance: "1,840.00",
     subJars: [
-      { name: "Mortgage", amount: "1,300.00", pct: 100 },
-      { name: "Groceries", amount: "320.00", pct: 68 },
-      { name: "Utilities", amount: "220.00", pct: 80 },
+      { name: "Mortgage", amount: "1,300.00", pct: 100, color: "#d5ff40" },
+      { name: "Groceries", amount: "320.00", pct: 68, color: "#c595ff" },
+      { name: "Utilities", amount: "220.00", pct: 80, color: "#9cf5c8" },
     ],
     note: "Oct 1 – Oct 14",
   },
@@ -199,9 +104,9 @@ const SCENARIOS: Record<
     jarName: "Home Bills",
     balance: "2,450.00",
     subJars: [
-      { name: "Rent", amount: "1,300.00", pct: 100 },
-      { name: "Car & Insurance", amount: "440.00", pct: 76 },
-      { name: "Savings", amount: "710.00", pct: 88 },
+      { name: "Rent", amount: "1,300.00", pct: 100, color: "#d5ff40" },
+      { name: "Car & Insurance", amount: "440.00", pct: 76, color: "#c595ff" },
+      { name: "Savings", amount: "710.00", pct: 88, color: "#9cf5c8" },
     ],
     note: "6 sub-jars",
   },
@@ -216,9 +121,9 @@ const SCENARIOS: Record<
     jarName: "Banff Weekend",
     balance: "640.00",
     subJars: [
-      { name: "Stay", amount: "320.00", pct: 72 },
-      { name: "Transport", amount: "140.00", pct: 54 },
-      { name: "Food & Drinks", amount: "180.00", pct: 60 },
+      { name: "Stay", amount: "320.00", pct: 72, color: "#d5ff40" },
+      { name: "Transport", amount: "140.00", pct: 54, color: "#c595ff" },
+      { name: "Food & Drinks", amount: "180.00", pct: 60, color: "#9cf5c8" },
     ],
     note: "4 people",
   },
@@ -234,32 +139,29 @@ function fmtPreview(symbol: string, value: number) {
 
 function HomePage() {
   const navigate = useNavigate();
-  const notify = useNotify();
-  const createPotFn = useServerFn(createPot);
-  const { user, loading, email } = useAuthUser();
+  const { user, loading } = useAuthUser();
   const reducedMotion = useReducedMotion();
 
   const [scrolled, setScrolled] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>("email");
   const [createJarOpen, setCreateJarOpen] = useState(false);
-
-  const [jarNameInput, setJarNameInput] = useState("");
   const [currencyCode, setCurrencyCode] = useState("CAD");
-  const [localeCurrency, setLocaleCurrency] = useState("CAD");
-  const [currencyTouched, setCurrencyTouched] = useState(false);
-  const [templateId, setTemplateId] = useState<HeroTemplateId>("home-bills");
-  const [selectedPreviewPot, setSelectedPreviewPot] = useState<string>("All");
-  const [creating, setCreating] = useState(false);
-  const [browserTimezone, setBrowserTimezone] = useState<string | undefined>(undefined);
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Playable interactive hero demo state
+  const [demoBalance, setDemoBalance] = useState(1840);
+  const [demoIn, setDemoIn] = useState(3100);
+  const [demoOut, setDemoOut] = useState(1260);
+  const [demoPot, setDemoPot] = useState<string>("All");
+  const [demoEntries, setDemoEntries] = useState<DemoEntry[]>(INITIAL_DEMO_ENTRIES);
+  const [pulseCount, setPulseCount] = useState(0);
 
   const [scenario, setScenario] = useState<ScenarioId>("couples");
   const [bentoPersonReq, setBentoPersonReq] = useState(true);
   const [bentoCopied, setBentoCopied] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
+    const onScroll = () => setScrolled(window.scrollY > 16);
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener("scroll", onScroll);
@@ -267,67 +169,43 @@ function HomePage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (tz) setBrowserTimezone(tz);
-    } catch {
-      // ignore
-    }
-    const suggested = suggestCurrencyFromLocale(navigator.language);
-    setLocaleCurrency(suggested);
-    if (!currencyTouched) setCurrencyCode(suggested);
-  }, [currencyTouched]);
+    setCurrencyCode(suggestCurrencyFromLocale(navigator.language));
+  }, []);
 
-  const template = HERO_TEMPLATES.find((t) => t.id === templateId) ?? HERO_TEMPLATES[0]!;
   const currency = CURRENCIES.find((c) => c.code === currencyCode) ?? CURRENCIES[0]!;
   const prefix = currency.code === "CAD" ? "C$" : currency.symbol;
-  const liveJarName = jarNameInput.trim() || template.defaultName;
-
-  const visibleActivity =
-    selectedPreviewPot === "All"
-      ? template.activity
-      : template.activity.filter((a) => a.pot === selectedPreviewPot || a.pot === "All");
 
   const openAuth = (tab: AuthModalTab) => {
     setAuthModalTab(tab);
     setAuthModalOpen(true);
   };
 
-  const focusBuilder = () => {
-    setCreateJarOpen(true);
+  const triggerDemoIn = () => {
+    const nextId = `demo-in-${Date.now()}`;
+    setDemoBalance((b) => b + 250);
+    setDemoIn((v) => v + 250);
+    setPulseCount((c) => c + 1);
+    setDemoEntries((prev) => [
+      { id: nextId, title: "Sam pitched in", meta: "Just now · Home & Bills", pot: "All", amount: 250 },
+      ...prev.slice(0, 3),
+    ]);
   };
 
-  const handleCreateJar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const finalName = liveJarName;
-    if (!finalName || creating) return;
-    setCreating(true);
-    try {
-      const result = await createPotFn({
-        data: {
-          name: finalName,
-          currency: currency.code,
-          currencySymbol: prefix,
-          ...(browserTimezone ? { timezone: browserTimezone } : {}),
-          ...(template.presetId ? { presetId: template.presetId } : {}),
-        },
-      });
-      if (result.linkedToAccount) {
-        notify.ok(email ? `Saved to ${email}` : "Jar created");
-      } else {
-        notify.ok("Jar created");
-        sessionStorage.setItem(JUST_CREATED_KEY, result.token);
-      }
-      navigate({
-        to: template.presetId === "biweekly-pay-pots" ? "/p/$token/plan" : "/p/$token/activity",
-        params: { token: result.token },
-      });
-    } catch (err) {
-      notify.fail(err instanceof Error ? err.message : "Couldn't create that jar");
-    } finally {
-      setCreating(false);
-    }
+  const triggerDemoOut = () => {
+    const nextId = `demo-out-${Date.now()}`;
+    setDemoBalance((b) => b - 45);
+    setDemoOut((v) => v + 45);
+    setPulseCount((c) => c + 1);
+    setDemoEntries((prev) => [
+      { id: nextId, title: "Coffee & pastries", meta: "Just now · Weekend", pot: "Weekend", amount: -45 },
+      ...prev.slice(0, 3),
+    ]);
   };
+
+  const visibleEntries =
+    demoPot === "All"
+      ? demoEntries
+      : demoEntries.filter((e) => e.pot === demoPot || e.pot === "All");
 
   const activeScenario = SCENARIOS[scenario];
 
@@ -348,13 +226,16 @@ function HomePage() {
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link
             to="/"
-            className="inline-flex min-h-[44px] items-center gap-2.5 text-sm font-semibold tracking-tight text-foreground no-underline"
+            className="inline-flex min-h-[44px] items-center gap-2.5 text-[15px] font-bold tracking-tight text-foreground no-underline"
           >
             <JarBrandMark />
             <span>Money Jar</span>
           </Link>
 
-          <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex" aria-label="Main">
+          <nav
+            className="hidden items-center gap-8 text-[14.5px] font-medium text-muted-foreground md:flex"
+            aria-label="Main"
+          >
             <a
               href="#how-it-works"
               className="inline-flex min-h-[44px] items-center text-inherit no-underline transition-colors hover:text-foreground"
@@ -375,328 +256,270 @@ function HomePage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <ThemeToggle />
             {!loading && user ? (
               <Link
                 to="/jars"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-border bg-secondary px-4 text-xs font-medium text-foreground no-underline transition-colors hover:bg-accent sm:min-h-[36px]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-secondary px-4 text-sm font-semibold text-foreground no-underline transition-colors hover:bg-accent sm:min-h-[38px]"
               >
                 <span>Your jars</span>
-                <ArrowRight size={13} />
+                <ArrowRight size={14} />
               </Link>
             ) : (
               <button
                 type="button"
                 onClick={() => openAuth("email")}
-                className="hidden min-h-[36px] items-center rounded-full px-3 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
+                className="hidden min-h-[38px] items-center rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground sm:inline-flex"
               >
-                Already have a jar?
+                Sign in
               </button>
             )}
-            <button
+            <motion.button
               type="button"
-              onClick={focusBuilder}
-              className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:min-h-[36px]"
+              whileTap={reducedMotion ? { scale: 1 } : { scale: 0.97 }}
+              onClick={() => setCreateJarOpen(true)}
+              className="inline-flex min-h-[44px] items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 sm:min-h-[38px]"
             >
               Start a jar
-            </button>
+            </motion.button>
           </div>
         </div>
       </header>
 
       <main className="flex-1">
-        {/* Split-Screen Interactive Hero */}
+        {/* Re-imagined Zero-Friction Hero ("Don't Make Me Think" + Moni Lively Stage) */}
         <section
           data-enter
-          className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-6xl items-center px-4 pt-6 pb-16 sm:px-6 lg:py-16"
+          className="relative overflow-hidden px-4 pt-10 pb-20 sm:px-6 lg:pt-16 lg:pb-28"
         >
-          <div className="grid w-full grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
-            {/* Left 5 Cols — Copy & Builder */}
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: EASE_CALM }}
-              className="flex min-h-[calc(100svh-5.5rem)] flex-col justify-center space-y-6 lg:col-span-5 lg:min-h-0"
-            >
-              <div className="space-y-4">
-                <p className="font-hand m-0 text-2xl text-[#0d0e0c] dark:text-[#d5ff40]">
-                  your money, your rules
-                </p>
-
-                <h1 className="font-editorial m-0 text-[44px] leading-[1.06] text-foreground sm:text-[56px]">
-                  Shared money, clearly organized.
-                </h1>
-
-                <p className="m-0 text-base leading-relaxed text-muted-foreground">
-                  Household bills, group trips, and shared expenses in one place. No bank logins,
-                  no spreadsheets, and no awkward math.
-                </p>
-              </div>
-
-              {/* Builder Card */}
-              <form
-                onSubmit={(e) => void handleCreateJar(e)}
-                className="machined-card space-y-4 rounded-2xl border border-border bg-card p-5 sm:p-6"
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                  <div className="sm:col-span-8">
-                    <label
-                      htmlFor="jar-name"
-                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                    >
-                      What's this jar for?
-                    </label>
-                    <input
-                      ref={nameInputRef}
-                      id="jar-name"
-                      type="text"
-                      value={jarNameInput}
-                      onChange={(e) => setJarNameInput(e.target.value)}
-                      placeholder={template.defaultName}
-                      className="h-11 w-full rounded-lg border border-border bg-background px-3.5 text-sm text-foreground placeholder:text-muted-foreground/60 transition-all focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-4">
-                    <label
-                      htmlFor="jar-currency"
-                      className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                    >
-                      Currency
-                    </label>
-                    <select
-                      id="jar-currency"
-                      value={currencyCode}
-                      onChange={(e) => {
-                        setCurrencyTouched(true);
-                        setCurrencyCode(e.target.value);
-                      }}
-                      className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground transition-all focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
-                    >
-                      {CURRENCIES.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.code}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Starter Setup Tabs */}
-                <div>
-                  <span className="mb-2 block text-xs font-medium text-muted-foreground">
-                    Starter setup
-                  </span>
-                  <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Starter setup">
-                    {HERO_TEMPLATES.map((t) => {
-                      const active = templateId === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => {
-                            setTemplateId(t.id);
-                            setSelectedPreviewPot("All");
-                            if (!currencyTouched && t.presetId === "biweekly-pay-pots") {
-                              setCurrencyCode("CAD");
-                            } else if (!currencyTouched && t.id === "blank") {
-                              setCurrencyCode(localeCurrency);
-                            }
-                          }}
-                          className={`relative min-h-[44px] rounded-full px-3.5 text-left text-xs font-medium transition-colors sm:min-h-[36px] ${
-                            active
-                              ? "text-foreground"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="heroPresetPill"
-                              transition={{ type: "spring", duration: 0.34, bounce: 0.12 }}
-                              className="absolute inset-0 rounded-full border border-border bg-secondary"
-                            />
-                          )}
-                          <span className="relative z-10 block truncate">{t.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
-                >
-                  <span>{creating ? "Opening your jar…" : "Start your jar"}</span>
-                  {!creating && <ArrowRight size={15} />}
-                </button>
-
-                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>No signup required</span>
-                  <button
-                    type="button"
-                    onClick={() => openAuth("email")}
-                    className="inline-flex min-h-[44px] items-center font-medium text-foreground underline-offset-4 hover:underline sm:min-h-[32px]"
-                  >
-                    Already have a jar?
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-
-            {/* Right 7 Cols — Interactive Live Preview */}
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-12">
+            {/* Left 5 Cols — Clear, Uncluttered Value Prop + Single Primary CTA */}
             <motion.div
               initial={reducedMotion ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.08, ease: EASE_CALM }}
-              className="lg:col-span-7"
+              transition={{ duration: 0.5, ease: EASE_SPRING }}
+              className="space-y-7 lg:col-span-5"
             >
+              <div className="space-y-4">
+                <p className="font-hand m-0 text-3xl text-[#0d0e0c] dark:text-[#d5ff40]">
+                  your money, your rules
+                </p>
+
+                <h1 className="font-editorial m-0 text-[46px] leading-[1.04] text-foreground sm:text-[60px]">
+                  Shared money, clearly organized.
+                </h1>
+
+                <p className="m-0 max-w-md text-lg leading-relaxed text-muted-foreground">
+                  One shared place for household bills, group trips, and monthly pots. No bank
+                  logins, no spreadsheets.
+                </p>
+              </div>
+
+              {/* Unmistakable Primary & Secondary CTAs (Zero upfront form friction!) */}
+              <div className="flex flex-wrap items-center gap-3">
+                <motion.button
+                  type="button"
+                  whileHover={reducedMotion ? { y: 0 } : { y: -1 }}
+                  whileTap={reducedMotion ? { scale: 1 } : { scale: 0.97 }}
+                  onClick={() => setCreateJarOpen(true)}
+                  className="inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-primary px-7 text-base font-bold text-primary-foreground shadow-lg transition-opacity hover:opacity-95"
+                >
+                  <span>Start a jar</span>
+                  <ArrowRight size={17} strokeWidth={2.4} />
+                </motion.button>
+
+                <motion.button
+                  type="button"
+                  whileTap={reducedMotion ? { scale: 1 } : { scale: 0.97 }}
+                  onClick={() => openAuth("link")}
+                  className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-secondary px-6 text-[15px] font-semibold text-foreground transition-colors hover:bg-accent"
+                >
+                  <span>Open existing jar</span>
+                </motion.button>
+              </div>
+
+              {/* Scannable 3-point reassurance */}
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 text-sm text-muted-foreground">
+                {["No signup to start", "Share with one link", "Free"].map((item) => (
+                  <span key={item} className="inline-flex items-center gap-2">
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[#0c0d0b]">
+                      <Check size={11} strokeWidth={3} />
+                    </span>
+                    <span>{item}</span>
+                  </span>
+                ))}
+              </div>
+            </motion.div>
+
+            {/* Right 7 Cols — Lively, Playable Moni Stage */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.08, ease: EASE_SPRING }}
+              className="relative lg:col-span-7"
+            >
+              {/* Subtle ambient lime-mint backlight behind the stage */}
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -inset-6 rounded-[40px] opacity-25 blur-3xl dark:opacity-20"
+                style={{
+                  background:
+                    "radial-gradient(circle at 30% 25%, #d5ff40 0%, #9cf5c8 35%, transparent 72%)",
+                }}
+              />
+
+              {/* Floating Lavender Accent Chip (Desktop) */}
+              <motion.div
+                initial={reducedMotion ? false : { opacity: 0, y: 12, rotate: -2 }}
+                animate={
+                  reducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 1, y: [0, -5, 0], rotate: -2 }
+                }
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : {
+                        opacity: { duration: 0.45, delay: 0.25 },
+                        y: { duration: 5, repeat: Infinity, ease: "easeInOut" },
+                      }
+                }
+                className="moni-lavender-surface pointer-events-none absolute -top-5 -right-2 z-20 hidden rounded-2xl px-4 py-2.5 shadow-xl sm:block"
+              >
+                <div className="font-hand text-lg leading-none text-[#0c0d0b]">small steps!</div>
+                <div className="mt-0.5 text-xs font-bold text-[#0c0d0b]">
+                  3 sub-jars on track
+                </div>
+              </motion.div>
+
               <div
                 data-visual="app-frame"
-                className="app-frame machined-card overflow-hidden rounded-2xl border border-border bg-card"
+                className="app-frame relative z-10 overflow-hidden rounded-3xl bg-card shadow-2xl"
               >
-                {/* Moni Mint-to-Lime Balance Header */}
+                {/* Mint-to-Lime Live Hero Card */}
                 <div className="moni-hero-card p-6 sm:p-7">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#0c0d0b]/75">
-                    <span>{liveJarName}</span>
-                    <span className="rounded-full bg-[#0c0d0b]/10 px-2.5 py-0.5 font-mono">
+                  <div className="flex items-center justify-between text-sm font-semibold text-[#0c0d0b]/75">
+                    <span>Home & Bills</span>
+                    <span className="rounded-full bg-[#0c0d0b]/10 px-3 py-0.5 font-mono text-xs">
                       {currency.code}
                     </span>
                   </div>
 
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={`${template.id}-${currency.code}`}
-                      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -4 }}
-                      transition={{ duration: 0.24, ease: EASE_CALM }}
-                      className="mt-3"
-                    >
-                      <div className="number-tabular text-4xl font-extrabold tracking-tight text-[#0c0d0b] sm:text-[44px]">
-                        {fmtPreview(prefix, template.balance)}
-                      </div>
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#0c0d0b]/80">
-                        <span className="flex items-center gap-2">
-                          <span className="h-2 w-2 rounded-full bg-[#0c0d0b]" />
-                          {template.statusLine}
-                        </span>
-                        {template.putIn > 0 && (
-                          <span className="number-tabular">
-                            +{fmtPreview(prefix, template.putIn)} in ·{" "}
-                            {fmtPreview(prefix, template.spent)} spent
-                          </span>
-                        )}
-                      </div>
-                    </motion.div>
-                  </AnimatePresence>
+                  <motion.div
+                    key={pulseCount}
+                    initial={reducedMotion ? false : { scale: 0.98 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                    className="number-tabular mt-3 text-4xl font-extrabold tracking-tight text-[#0c0d0b] sm:text-5xl"
+                  >
+                    {fmtPreview(prefix, demoBalance)}
+                  </motion.div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-sm font-semibold text-[#0c0d0b]/80">
+                      +{fmtPreview(prefix, demoIn)} in · {fmtPreview(prefix, demoOut)} spent
+                    </span>
+
+                    {/* Live interactive try-it buttons right on the card! */}
+                    <div className="flex items-center gap-2">
+                      <motion.button
+                        type="button"
+                        whileTap={reducedMotion ? { scale: 1 } : { scale: 0.94 }}
+                        onClick={triggerDemoIn}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#0c0d0b]/12 px-3.5 text-xs font-bold text-[#0c0d0b] transition-colors hover:bg-[#0c0d0b]/20 sm:min-h-[34px]"
+                      >
+                        <Plus size={13} strokeWidth={2.5} />
+                        <span>{prefix}250</span>
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileTap={reducedMotion ? { scale: 1 } : { scale: 0.94 }}
+                        onClick={triggerDemoOut}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#0c0d0b] px-3.5 text-xs font-bold text-white transition-opacity hover:opacity-90 sm:min-h-[34px]"
+                      >
+                        <Minus size={13} strokeWidth={2.5} />
+                        <span>{prefix}45</span>
+                      </motion.button>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Sub-jar Filter Tabs (44px tap targets on mobile) */}
-                {template.subJars.length > 0 && (
-                  <div
-                    role="tablist"
-                    aria-label="Filter preview by sub-jar"
-                    className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/25 px-5 py-3"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={selectedPreviewPot === "All"}
-                      onClick={() => setSelectedPreviewPot("All")}
-                      className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 text-xs font-medium transition-colors sm:min-h-[32px] ${
-                        selectedPreviewPot === "All"
-                          ? "bg-foreground text-background"
-                          : "border border-border bg-card text-foreground hover:bg-accent"
-                      }`}
-                    >
-                      All
-                    </button>
-                    {template.subJars.map((sub) => {
-                      const active = selectedPreviewPot === sub.name;
-                      return (
-                        <button
-                          key={sub.name}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          onClick={() => setSelectedPreviewPot(active ? "All" : sub.name)}
-                          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors sm:min-h-[32px] ${
-                            active
-                              ? "bg-foreground text-background"
-                              : "border border-border bg-card text-foreground hover:bg-accent"
-                          }`}
-                        >
-                          <span>{sub.name}</span>
-                          <span className="number-tabular">{fmtPreview(prefix, sub.amount)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Activity Rows */}
-                <div className="divide-y divide-border">
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    {visibleActivity.length === 0 ? (
-                      <motion.div
-                        key="empty"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="px-6 py-12 text-center"
+                {/* Clickable Sub-jar Pills */}
+                <div
+                  role="tablist"
+                  aria-label="Filter demo by sub-jar"
+                  className="flex flex-wrap items-center gap-2 bg-secondary/45 px-6 py-3.5"
+                >
+                  {["All", "Mortgage", "Groceries", "Weekend"].map((pot) => {
+                    const active = demoPot === pot;
+                    return (
+                      <button
+                        key={pot}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setDemoPot(pot)}
+                        className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-xs font-semibold transition-colors sm:min-h-[34px] ${
+                          active
+                            ? "moni-lime-surface"
+                            : "bg-card text-foreground hover:bg-accent"
+                        }`}
                       >
-                        <p className="m-0 text-sm font-medium text-foreground">A clean slate</p>
-                        <p className="mt-1 mb-0 text-xs text-muted-foreground">
-                          Add money, log an expense, or create sub-jars whenever you're ready.
-                        </p>
-                      </motion.div>
-                    ) : (
-                      visibleActivity.map((row) => {
-                        const isIn = row.amount >= 0;
-                        return (
-                          <motion.div
-                            key={`${template.id}-${row.id}`}
-                            layout
-                            initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
-                            transition={{ duration: 0.2, ease: EASE_CALM }}
-                            className="flex items-center justify-between gap-3 px-6 py-3.5"
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <span
-                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary/70"
-                                style={isIn ? { color: "var(--color-money-in)" } : undefined}
-                              >
-                                {isIn ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
-                              </span>
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-medium text-foreground">
-                                  {row.title}
-                                </div>
-                                <div className="truncate text-xs text-muted-foreground">
-                                  {row.meta}
-                                </div>
-                              </div>
-                            </div>
+                        {pot}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Animated Live Activity Feed */}
+                <div className="divide-y divide-border/70">
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {visibleEntries.map((row) => {
+                      const isIn = row.amount >= 0;
+                      return (
+                        <motion.div
+                          key={row.id}
+                          layout
+                          initial={reducedMotion ? false : { opacity: 0, y: -8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
+                          transition={{ duration: 0.24, ease: EASE_SPRING }}
+                          className="flex items-center justify-between gap-3 px-6 py-4"
+                        >
+                          <div className="flex min-w-0 items-center gap-3.5">
                             <span
-                              className="number-tabular shrink-0 text-sm font-medium"
+                              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                               style={{
+                                background: isIn
+                                  ? "rgb(134 239 172 / 14%)"
+                                  : "var(--color-secondary)",
                                 color: isIn ? "var(--color-money-in)" : "var(--color-foreground)",
                               }}
                             >
-                              {isIn ? "+" : "−"}
-                              {fmtPreview(prefix, row.amount)}
+                              {isIn ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
                             </span>
-                          </motion.div>
-                        );
-                      })
-                    )}
+                            <div className="min-w-0">
+                              <div className="truncate text-[15px] font-semibold text-foreground">
+                                {row.title}
+                              </div>
+                              <div className="truncate text-sm text-muted-foreground">
+                                {row.meta}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className="number-tabular shrink-0 text-[15px] font-bold"
+                            style={{
+                              color: isIn ? "var(--color-money-in)" : "var(--color-foreground)",
+                            }}
+                          >
+                            {isIn ? "+" : "−"}
+                            {fmtPreview(prefix, row.amount)}
+                          </span>
+                        </motion.div>
+                      );
+                    })}
                   </AnimatePresence>
                 </div>
               </div>
@@ -704,28 +527,28 @@ function HomePage() {
           </div>
         </section>
 
-        {/* Feature Bento (1+ screen, at rest, zero scroll-reveal fade) */}
+        {/* Feature Bento (1 screen, Refactoring UI elevation over borders) */}
         <section
           id="how-it-works"
-          className="flex min-h-[100svh] items-center border-t border-border py-20 lg:py-24"
+          className="flex min-h-[100svh] items-center border-t border-border/60 py-20 lg:py-24"
         >
           <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
             <div className="mb-12 max-w-xl">
               <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
-                Sub-jars and pay plans for <span className="italic">every payday</span>.
+                Sub-jars and pay plans for every payday.
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               {/* Card 1 (Span 2): Split every pay across Sub-jars */}
               <div
                 data-visual="app-frame"
-                className="machined-card rounded-2xl border border-border bg-card p-6 sm:p-7 lg:col-span-2"
+                className="rounded-3xl bg-card p-7 shadow-sm lg:col-span-2"
               >
-                <h3 className="m-0 text-base font-semibold text-foreground">
+                <h3 className="m-0 text-base font-bold text-foreground">
                   Split every pay across sub-jars
                 </h3>
-                <p className="mt-1.5 mb-6 text-sm text-muted-foreground">
+                <p className="mt-2 mb-6 text-[15px] leading-relaxed text-muted-foreground">
                   See how each paycheque flows into Rent, Bills, Groceries, and Savings. Leftovers
                   carry forward automatically.
                 </p>
@@ -733,39 +556,39 @@ function HomePage() {
                 <div className="space-y-4">
                   <div className="moni-lime-surface flex items-center justify-between rounded-2xl px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0c0d0b]/12 text-[#0c0d0b]">
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#0c0d0b]/12 text-[#0c0d0b]">
                         <ArrowDownLeft size={16} />
                       </span>
                       <div>
-                        <div className="text-sm font-bold text-[#0c0d0b]">Paycheque</div>
-                        <div className="text-xs font-medium text-[#0c0d0b]/75">Every two weeks</div>
+                        <div className="text-[15px] font-bold text-[#0c0d0b]">Paycheque</div>
+                        <div className="text-sm font-medium text-[#0c0d0b]/75">Every two weeks</div>
                       </div>
                     </div>
-                    <span className="number-tabular text-lg font-extrabold text-[#0c0d0b]">
+                    <span className="number-tabular text-xl font-extrabold text-[#0c0d0b]">
                       +{prefix}3,100.00
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {[
-                      { name: "Rent", amt: "1,300", pct: 100 },
-                      { name: "Bills", amt: "420", pct: 84 },
-                      { name: "Groceries", amt: "520", pct: 72 },
-                      { name: "Savings", amt: "860", pct: 90 },
+                      { name: "Rent", amt: "1,300", pct: 100, color: "#d5ff40" },
+                      { name: "Bills", amt: "420", pct: 84, color: "#c595ff" },
+                      { name: "Groceries", amt: "520", pct: 72, color: "#9cf5c8" },
+                      { name: "Savings", amt: "860", pct: 90, color: "#d5ff40" },
                     ].map((pot) => (
                       <div
                         key={pot.name}
-                        className="relative overflow-hidden rounded-xl border border-border bg-background p-3.5"
+                        className="relative overflow-hidden rounded-2xl bg-secondary/70 p-4"
                       >
-                        <div className="text-xs text-muted-foreground">{pot.name}</div>
-                        <div className="number-tabular mt-1 text-base font-semibold text-foreground">
+                        <div className="text-sm text-muted-foreground">{pot.name}</div>
+                        <div className="number-tabular mt-1 text-lg font-bold text-foreground">
                           {prefix}
                           {pot.amt}
                         </div>
-                        <div className="absolute right-0 bottom-0 left-0 h-[3px] bg-secondary">
+                        <div className="absolute right-0 bottom-0 left-0 h-1 bg-background/40">
                           <div
-                            className="h-full bg-emerald-500"
-                            style={{ width: `${pot.pct}%` }}
+                            className="h-full"
+                            style={{ width: `${pot.pct}%`, backgroundColor: pot.color }}
                           />
                         </div>
                       </div>
@@ -775,37 +598,37 @@ function HomePage() {
               </div>
 
               {/* Card 2 (Span 1): Built for real people */}
-              <div className="machined-card flex flex-col justify-between rounded-2xl border border-border bg-card p-6 sm:p-7">
+              <div className="flex flex-col justify-between rounded-3xl bg-card p-7 shadow-sm">
                 <div>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="m-0 text-base font-semibold text-foreground">
+                    <h3 className="m-0 text-base font-bold text-foreground">
                       Built for real people
                     </h3>
-                    <Users size={16} className="text-muted-foreground" />
+                    <Users size={18} className="text-muted-foreground" />
                   </div>
-                  <p className="mt-0 mb-5 text-sm leading-relaxed text-muted-foreground">
+                  <p className="mt-0 mb-5 text-[15px] leading-relaxed text-muted-foreground">
                     See who paid for what when sharing costs, or switch it off when it is just for
                     you.
                   </p>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     {[
                       { initials: "SA", name: "Sam", note: "Pays the cleaner", bg: "#047857" },
                       { initials: "CL", name: "Claire", note: "Household bills", bg: "#1d4ed8" },
                     ].map((p) => (
                       <div
                         key={p.name}
-                        className="flex items-center gap-3 rounded-xl bg-secondary/45 px-3.5 py-2.5"
+                        className="flex items-center gap-3 rounded-2xl bg-secondary/60 px-4 py-3"
                       >
                         <span
                           style={{ backgroundColor: p.bg }}
-                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
                         >
                           {p.initials}
                         </span>
                         <div className="min-w-0">
-                          <div className="text-sm font-medium text-foreground">{p.name}</div>
-                          <div className="truncate text-xs text-muted-foreground">{p.note}</div>
+                          <div className="text-[15px] font-semibold text-foreground">{p.name}</div>
+                          <div className="truncate text-sm text-muted-foreground">{p.note}</div>
                         </div>
                       </div>
                     ))}
@@ -817,18 +640,18 @@ function HomePage() {
                   role="switch"
                   aria-checked={bentoPersonReq}
                   onClick={() => setBentoPersonReq((v) => !v)}
-                  className="mt-5 flex min-h-[44px] items-center justify-between rounded-full border border-border bg-secondary/50 px-4 text-left text-xs transition-colors hover:bg-accent"
+                  className="mt-6 flex min-h-[46px] items-center justify-between rounded-full bg-secondary px-4 text-left text-sm transition-colors hover:bg-accent"
                 >
                   <span className="font-medium text-foreground">Entries need a person</span>
                   <span
-                    className={`inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
-                      bentoPersonReq ? "bg-emerald-600" : "bg-muted-foreground/30"
+                    className={`inline-flex h-6 w-10 items-center rounded-full p-0.5 transition-colors ${
+                      bentoPersonReq ? "bg-[#047857]" : "bg-muted-foreground/30"
                     }`}
                   >
                     <motion.span
                       layout
                       transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                      className={`h-4 w-4 rounded-full bg-white ${
+                      className={`h-5 w-5 rounded-full bg-white ${
                         bentoPersonReq ? "ml-auto" : "mr-auto"
                       }`}
                     />
@@ -837,36 +660,34 @@ function HomePage() {
               </div>
 
               {/* Card 3 (Span 1): Moni Electric Lavender highlight card */}
-              <div className="moni-lavender-surface flex flex-col justify-between rounded-2xl p-6 sm:p-7">
+              <div className="moni-lavender-surface flex flex-col justify-between rounded-3xl p-7 shadow-sm">
                 <div>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="m-0 text-base font-bold text-[#0c0d0b]">
-                      Start with a link
-                    </h3>
-                    <Link2 size={16} className="text-[#0c0d0b]/75" />
+                    <h3 className="m-0 text-base font-bold text-[#0c0d0b]">Start with a link</h3>
+                    <Link2 size={18} className="text-[#0c0d0b]/75" />
                   </div>
-                  <p className="mt-0 mb-6 text-sm leading-relaxed font-medium text-[#0c0d0b]/80">
+                  <p className="mt-0 mb-6 text-[15px] leading-relaxed font-medium text-[#0c0d0b]/80">
                     Open a jar right away and share it. Save it to your email with a 6-digit code or
                     link whenever you're ready.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
                       setBentoCopied(true);
                       window.setTimeout(() => setBentoCopied(false), 1800);
                     }}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0c0d0b]/12 text-xs font-semibold text-[#0c0d0b] transition-colors hover:bg-[#0c0d0b]/20"
+                    className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0c0d0b]/12 text-sm font-semibold text-[#0c0d0b] transition-colors hover:bg-[#0c0d0b]/20"
                   >
-                    {bentoCopied ? <Check size={13} /> : <Copy size={13} />}
+                    {bentoCopied ? <Check size={14} /> : <Copy size={14} />}
                     <span>{bentoCopied ? "Copied" : "Copy link"}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => openAuth("email")}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-[#0c0d0b] text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                    className="inline-flex min-h-[46px] flex-1 items-center justify-center rounded-full bg-[#0c0d0b] text-sm font-semibold text-white transition-opacity hover:opacity-90"
                   >
                     Save to email
                   </button>
@@ -876,19 +697,19 @@ function HomePage() {
               {/* Card 4 (Span 2): Human-confirmed review */}
               <div
                 data-visual="app-frame"
-                className="machined-card rounded-2xl border border-border bg-card p-6 sm:p-7 lg:col-span-2"
+                className="rounded-3xl bg-card p-7 shadow-sm lg:col-span-2"
               >
                 <div className="mb-5">
-                  <h3 className="m-0 text-base font-semibold text-foreground">
+                  <h3 className="m-0 text-base font-bold text-foreground">
                     Nothing changes without your say-so
                   </h3>
-                  <p className="mt-1.5 mb-0 text-sm text-muted-foreground">
+                  <p className="mt-2 mb-0 text-[15px] leading-relaxed text-muted-foreground">
                     Drop in receipts, bank statements, or let the built-in assistant help. Every
                     suggested entry waits for you to confirm.
                   </p>
                 </div>
 
-                <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-background">
+                <div className="divide-y divide-border/70 overflow-hidden rounded-2xl bg-secondary/50">
                   {[
                     {
                       label: "Whole Foods Market",
@@ -903,22 +724,22 @@ function HomePage() {
                   ].map((item) => (
                     <div
                       key={item.label}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5"
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
-                        <Sparkles size={14} className="shrink-0 text-emerald-500" />
+                        <Sparkles size={16} className="shrink-0 text-[#047857] dark:text-[#d5ff40]" />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-medium text-foreground">
+                          <div className="truncate text-[15px] font-semibold text-foreground">
                             {item.label}
                           </div>
-                          <div className="truncate text-xs text-muted-foreground">{item.meta}</div>
+                          <div className="truncate text-sm text-muted-foreground">{item.meta}</div>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-2.5">
-                        <span className="number-tabular text-sm font-medium text-foreground">
+                      <div className="flex shrink-0 items-center gap-3">
+                        <span className="number-tabular text-[15px] font-bold text-foreground">
                           {item.amount}
                         </span>
-                        <span className="hidden rounded-full border border-border bg-secondary px-3 py-1 text-xs font-medium text-foreground sm:inline-flex">
+                        <span className="hidden rounded-full bg-card px-3.5 py-1.5 text-xs font-semibold text-foreground sm:inline-flex">
                           Confirm
                         </span>
                       </div>
@@ -933,18 +754,18 @@ function HomePage() {
         {/* Interactive Scenario Switcher (1 screen) */}
         <section
           id="sub-jars"
-          className="flex min-h-[100svh] items-center border-t border-border py-20 lg:py-24"
+          className="flex min-h-[100svh] items-center border-t border-border/60 py-20 lg:py-24"
         >
           <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
             <div className="mb-10 text-center">
               <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
-                Money Jar adapts to <span className="italic">your household</span>.
+                Money Jar adapts to your household.
               </h2>
 
               <div
                 role="tablist"
                 aria-label="Use cases"
-                className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-secondary/50 p-1"
+                className="mt-7 inline-flex items-center gap-1 rounded-full bg-secondary p-1.5"
               >
                 {(Object.keys(SCENARIOS) as ScenarioId[]).map((key) => {
                   const active = scenario === key;
@@ -955,15 +776,15 @@ function HomePage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setScenario(key)}
-                      className={`relative min-h-[44px] rounded-full px-4 text-xs font-medium transition-colors sm:min-h-[36px] ${
-                        active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                      className={`relative min-h-[44px] rounded-full px-5 text-sm font-semibold transition-colors sm:min-h-[38px] ${
+                        active ? "text-[#0c0d0b]" : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {active && (
                         <motion.span
                           layoutId="scenarioTab"
-                          transition={{ type: "spring", duration: 0.34, bounce: 0.12 }}
-                          className="absolute inset-0 rounded-full border border-border bg-card shadow-xs"
+                          transition={{ type: "spring", duration: 0.34, bounce: 0.14 }}
+                          className="moni-lime-surface absolute inset-0 rounded-full"
                         />
                       )}
                       <span className="relative z-10">{SCENARIOS[key].label}</span>
@@ -979,20 +800,22 @@ function HomePage() {
                 initial={reducedMotion ? false : { opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
-                transition={{ duration: 0.24, ease: EASE_CALM }}
-                className="machined-card grid grid-cols-1 items-center gap-10 rounded-2xl border border-border bg-card p-6 sm:p-10 lg:grid-cols-12"
+                transition={{ duration: 0.24, ease: EASE_SPRING }}
+                className="grid grid-cols-1 items-center gap-10 rounded-3xl bg-card p-7 shadow-sm sm:p-10 lg:grid-cols-12"
               >
                 <div className="space-y-5 lg:col-span-6">
-                  <h3 className="m-0 text-base font-semibold text-foreground">
+                  <h3 className="m-0 text-base font-bold text-foreground">
                     {activeScenario.title}
                   </h3>
-                  <ul className="m-0 list-none space-y-3.5 p-0">
+                  <ul className="m-0 list-none space-y-4 p-0">
                     {activeScenario.points.map((pt) => (
                       <li
                         key={pt}
-                        className="flex items-start gap-2.5 text-sm leading-relaxed text-muted-foreground"
+                        className="flex items-start gap-3 text-[15px] leading-relaxed text-muted-foreground"
                       >
-                        <Check size={15} className="mt-1 shrink-0 text-emerald-500" />
+                        <span className="mt-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[#0c0d0b]">
+                          <Check size={12} strokeWidth={3} />
+                        </span>
                         <span>{pt}</span>
                       </li>
                     ))}
@@ -1001,32 +824,33 @@ function HomePage() {
 
                 <div
                   data-visual="app-frame"
-                  className="rounded-2xl border border-border bg-background p-6 lg:col-span-6"
+                  className="rounded-2xl bg-secondary/60 p-6 lg:col-span-6"
                 >
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">{activeScenario.jarName}</span>
+                  <div className="flex items-center justify-between text-sm text-muted-foreground">
+                    <span className="font-semibold text-foreground">{activeScenario.jarName}</span>
                     <span>{activeScenario.note}</span>
                   </div>
-                  <div className="number-tabular mt-2 text-3xl font-semibold tracking-tight text-foreground">
+                  <div className="number-tabular mt-2 text-4xl font-extrabold tracking-tight text-foreground">
                     {prefix}
                     {activeScenario.balance}
                   </div>
-                  <div className="mt-5 space-y-3">
+                  <div className="mt-6 space-y-4">
                     {activeScenario.subJars.map((sub, idx) => (
                       <div key={sub.name} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-foreground">{sub.name}</span>
-                          <span className="number-tabular text-muted-foreground">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="font-semibold text-foreground">{sub.name}</span>
+                          <span className="number-tabular font-medium text-muted-foreground">
                             {prefix}
                             {sub.amount}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-background/60">
                           <motion.div
                             initial={reducedMotion ? false : { width: 0 }}
                             animate={{ width: `${sub.pct}%` }}
-                            transition={{ duration: 0.5, delay: idx * 0.06, ease: EASE_CALM }}
-                            className="h-full rounded-full bg-emerald-500"
+                            transition={{ duration: 0.5, delay: idx * 0.06, ease: EASE_SPRING }}
+                            className="h-full rounded-full"
+                            style={{ backgroundColor: sub.color }}
                           />
                         </div>
                       </div>
@@ -1038,10 +862,10 @@ function HomePage() {
           </div>
         </section>
 
-        {/* Closing Section: Trust & Conversion combined (1 full screen, no split tiles) */}
+        {/* Closing Section: Trust & Conversion combined (1 screen) */}
         <section
           id="privacy"
-          className="flex min-h-[100svh] items-center border-t border-border py-20 lg:py-24"
+          className="flex min-h-[100svh] items-center border-t border-border/60 py-20 lg:py-24"
         >
           <div className="mx-auto w-full max-w-6xl space-y-14 px-4 sm:px-6">
             <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
@@ -1064,13 +888,13 @@ function HomePage() {
               ].map((item) => {
                 const Icon = item.icon;
                 return (
-                  <div key={item.title} className="flex items-start gap-3.5">
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card text-foreground">
-                      <Icon size={16} strokeWidth={1.6} />
+                  <div key={item.title} className="flex items-start gap-4">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-foreground shadow-xs">
+                      <Icon size={18} strokeWidth={1.7} />
                     </span>
                     <div>
-                      <h3 className="m-0 text-base font-semibold text-foreground">{item.title}</h3>
-                      <p className="mt-1 mb-0 text-sm leading-relaxed text-muted-foreground">
+                      <h3 className="m-0 text-base font-bold text-foreground">{item.title}</h3>
+                      <p className="mt-1.5 mb-0 text-[15px] leading-relaxed text-muted-foreground">
                         {item.desc}
                       </p>
                     </div>
@@ -1079,26 +903,27 @@ function HomePage() {
               })}
             </div>
 
-            <div className="hero-sheen rounded-3xl border border-border bg-card px-6 py-14 text-center sm:px-12">
-              <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
-                Ready to organize your <span className="italic">shared money</span>?
+            <div className="moni-hero-card rounded-3xl px-6 py-14 text-center sm:px-12">
+              <h2 className="font-editorial m-0 text-3xl text-[#0c0d0b] sm:text-4xl">
+                Ready to organize your shared money?
               </h2>
-              <p className="mx-auto mt-3.5 mb-8 max-w-md text-base leading-relaxed text-muted-foreground">
+              <p className="mx-auto mt-3.5 mb-8 max-w-md text-base leading-relaxed font-medium text-[#0c0d0b]/80">
                 Create a jar in seconds. Save it to your email only when you want to.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={reducedMotion ? { scale: 1 } : { scale: 0.97 }}
                   onClick={() => setCreateJarOpen(true)}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-primary px-6 text-[15px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                  className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#0c0d0b] px-7 text-[15px] font-bold text-white transition-opacity hover:opacity-90"
                 >
-                  <span>Start your jar</span>
-                  <ArrowRight size={15} />
-                </button>
+                  <span>Start a jar</span>
+                  <ArrowRight size={16} />
+                </motion.button>
                 <button
                   type="button"
                   onClick={() => openAuth("link")}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-border bg-secondary px-6 text-[15px] font-medium text-foreground transition-colors hover:bg-accent"
+                  className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#0c0d0b]/12 px-7 text-[15px] font-bold text-[#0c0d0b] transition-colors hover:bg-[#0c0d0b]/20"
                 >
                   <span>Open existing jar</span>
                 </button>
@@ -1109,14 +934,14 @@ function HomePage() {
       </main>
 
       {/* Minimal Footer */}
-      <footer className="border-t border-border py-8">
+      <footer className="border-t border-border/60 py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2.5 text-sm font-semibold text-foreground">
+          <div className="flex items-center gap-2.5 text-[15px] font-bold text-foreground">
             <JarBrandMark />
             <span>Money Jar</span>
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-5 text-sm text-muted-foreground">
             <button
               type="button"
               onClick={() => openAuth("email")}

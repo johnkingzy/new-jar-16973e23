@@ -649,7 +649,7 @@ function JarShell() {
                 <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                   {/* Left Primary Balance Block */}
                   <div>
-                    <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0c0d0b]/75">
+                    <div className="flex flex-wrap items-center gap-2.5 text-sm font-semibold text-[#0c0d0b]/75">
                       <span>Available balance · {pot.currency}</span>
                       <span className="font-hand rounded-full bg-[#0c0d0b]/10 px-2.5 py-0.5 text-base leading-none text-[#0c0d0b]">
                         your money, your rules
@@ -662,6 +662,28 @@ function JarShell() {
                       <span className="inline-block h-2 w-2 rounded-full bg-[#0c0d0b]" />
                       <span>{summarySentence}</span>
                     </div>
+                    {canEdit && (
+                      <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => money.openIn()}
+                          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0c0d0b]/12 px-4 text-sm font-bold text-[#0c0d0b] transition-colors hover:bg-[#0c0d0b]/20"
+                        >
+                          <Plus size={15} strokeWidth={2.5} />
+                          <span>Add money</span>
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.96 }}
+                          onClick={() => money.openOut()}
+                          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0c0d0b] px-4 text-sm font-bold text-white transition-opacity hover:opacity-90"
+                        >
+                          <Minus size={15} strokeWidth={2.5} />
+                          <span>Log expense</span>
+                        </motion.button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Right KPI Ledger Strip */}
