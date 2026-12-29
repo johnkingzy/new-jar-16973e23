@@ -21,4 +21,17 @@ describe("uploadDedupKey", () => {
       uploadDedupKey({ ...base, occurrence: 1 }),
     );
   });
+
+  it("deduplicates the same transaction across different upload sources", () => {
+    const base = {
+      entryDate: "2026-03-12",
+      amountMinor: 1240,
+      direction: "out" as const,
+      merchant: "Uber",
+      sameRowIndex: 0,
+    };
+    expect(uploadDedupKey({ ...base, sourceId: "upload-1" })).toBe(
+      uploadDedupKey({ ...base, sourceId: "upload-2" }),
+    );
+  });
 });

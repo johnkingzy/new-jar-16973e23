@@ -26,9 +26,15 @@ interface SettingsFormProps {
   pot: PotSettings;
   currency?: string | undefined;
   onSave: (settings: PotSettingsDraft) => void;
+  onRequestEnablePlanning?: (() => void) | undefined;
 }
 
-export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
+export function SettingsForm({
+  pot,
+  currency,
+  onSave,
+  onRequestEnablePlanning,
+}: SettingsFormProps) {
   const initialTz = pot.timezone ?? "UTC";
   const initialPersonReq = pot.personRequired ?? true;
   const initialPlanning = pot.planningEnabled ?? false;
@@ -152,7 +158,13 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
           </div>
           <Switch
             checked={planningEnabled}
-            onChange={(checked) => form.setFieldValue("planningEnabled", checked)}
+            onChange={(checked) => {
+              if (checked && !initialPlanning && onRequestEnablePlanning) {
+                onRequestEnablePlanning();
+                return;
+              }
+              form.setFieldValue("planningEnabled", checked);
+            }}
           />
         </div>
       </Form.Item>

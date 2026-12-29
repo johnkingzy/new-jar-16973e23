@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Layers, Sparkles, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Layers, Sparkles, X } from "lucide-react";
 import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
@@ -174,21 +174,28 @@ export function CreateJarModal({
                   >
                     Currency
                   </label>
-                  <select
-                    id={currencyId}
-                    value={currencyCode}
-                    onChange={(e) => {
-                      setCurrencyTouched(true);
-                      setCurrencyCode(e.target.value);
-                    }}
-                    className="h-11 w-full rounded-xl border border-border bg-background px-3.5 text-[15px] text-foreground transition-all focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  >
-                    {CURRENCIES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.code} ({c.symbol})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select
+                      id={currencyId}
+                      value={currencyCode}
+                      onChange={(e) => {
+                        setCurrencyTouched(true);
+                        setCurrencyCode(e.target.value);
+                      }}
+                      className="h-11 w-full appearance-none rounded-xl border border-border bg-background pr-9 pl-3.5 text-[15px] text-foreground transition-all focus:border-emerald-500/60 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    >
+                      {CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} ({c.symbol})
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={15}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-muted-foreground"
+                    />
+                  </div>
                 </div>
               </div>
 
