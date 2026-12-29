@@ -89,7 +89,7 @@
   --secondary: #f3f2ed;
   --secondary-foreground: #141413;
   --muted: #f3f2ed;
-  --muted-foreground: #66645e;
+  --muted-foreground: #52504a;
   --accent: #efede6;
   --accent-foreground: #141413;
 
@@ -156,7 +156,7 @@
   --secondary: #19191e;
   --secondary-foreground: #fafafa;
   --muted: #19191e;
-  --muted-foreground: #8e8e98;
+  --muted-foreground: #a6a6b2;
   --accent: #1d1d22;
   --accent-foreground: #fafafa;
 
@@ -237,8 +237,9 @@
 
   button:focus-visible,
   a:focus-visible,
-  [role="button"]:focus-visible {
-    outline: 2px solid var(--color-foreground);
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid #10b981;
     outline-offset: 2px;
   }
 }

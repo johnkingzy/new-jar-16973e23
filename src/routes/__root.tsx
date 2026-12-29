@@ -76,6 +76,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Money Jar" },
       { name: "description", content: "A shared money pot for tracking money in and money out." },
+      { name: "page-type", content: "software" },
+      { name: "site-kind", content: "software" },
       { name: "author", content: "Money Jar" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -111,7 +113,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark jarDark" style={{ colorScheme: "dark" }}>
+    <html lang="en" data-type="software" className="dark jarDark" style={{ colorScheme: "dark" }}>
       <head>
         <HeadContent />
         {/* Before first paint, so a stored dark preference doesn't flash light. */}
