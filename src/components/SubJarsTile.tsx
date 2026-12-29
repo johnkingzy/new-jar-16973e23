@@ -80,14 +80,18 @@ export function SubJarsTile({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {children.map((child) => {
+          {children.map((child, idx) => {
             const fillPct =
-              child.rollup > 0 ? Math.max(6, Math.min(100, Math.round((child.rollup / maxPositive) * 100))) : 0;
+              child.rollup > 0
+                ? Math.max(8, Math.min(100, Math.round((child.rollup / maxPositive) * 100)))
+                : 0;
+            const barColor =
+              idx % 3 === 0 ? "#d5ff40" : idx % 3 === 1 ? "#c595ff" : "#9cf5c8";
 
             return (
               <div
                 key={child.id}
-                className="machined-card group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 transition-all duration-200 hover:border-foreground/20"
+                className="machined-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25"
               >
                 <button
                   type="button"
@@ -142,12 +146,12 @@ export function SubJarsTile({
                   )}
                 </div>
 
-                {/* Full-bleed 3px bottom micro-progress track */}
-                <div className="absolute right-0 bottom-0 left-0 h-[3px] bg-foreground/[0.04]">
+                {/* Full-bleed 5px Moni accent progress track */}
+                <div className="absolute right-0 bottom-0 left-0 h-[5px] bg-foreground/[0.06]">
                   {fillPct > 0 && (
                     <div
-                      className="h-full bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${fillPct}%` }}
+                      className="h-full transition-all duration-300"
+                      style={{ width: `${fillPct}%`, backgroundColor: barColor }}
                     />
                   )}
                 </div>

@@ -420,17 +420,17 @@ function HomePage() {
               className="flex min-h-[calc(100svh-5.5rem)] flex-col justify-center space-y-6 lg:col-span-5 lg:min-h-0"
             >
               <div className="space-y-4">
-                <p className="m-0 text-sm font-medium text-muted-foreground">
-                  No bank logins · Shareable by link · Free to start
+                <p className="font-hand m-0 text-2xl text-[#0d0e0c] dark:text-[#d5ff40]">
+                  your money, your rules
                 </p>
 
-                <h1 className="font-editorial m-0 text-[46px] leading-[1.08] text-foreground sm:text-[58px]">
-                  Shared money, <span className="italic">clearly</span> organized.
+                <h1 className="font-editorial m-0 text-[44px] leading-[1.06] text-foreground sm:text-[56px]">
+                  Shared money, clearly organized.
                 </h1>
 
                 <p className="m-0 text-base leading-relaxed text-muted-foreground">
-                  Household bills, group trips, and shared expenses in one place. No spreadsheets
-                  and no awkward math.
+                  Household bills, group trips, and shared expenses in one place. No bank logins,
+                  no spreadsheets, and no awkward math.
                 </p>
               </div>
 
@@ -559,11 +559,13 @@ function HomePage() {
                 data-visual="app-frame"
                 className="app-frame machined-card overflow-hidden rounded-2xl border border-border bg-card"
               >
-                {/* Balance Header */}
-                <div className="hero-sheen border-b border-border p-6 sm:p-7">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">{liveJarName}</span>
-                    <span>{currency.code}</span>
+                {/* Moni Mint-to-Lime Balance Header */}
+                <div className="moni-hero-card p-6 sm:p-7">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#0c0d0b]/75">
+                    <span>{liveJarName}</span>
+                    <span className="rounded-full bg-[#0c0d0b]/10 px-2.5 py-0.5 font-mono">
+                      {currency.code}
+                    </span>
                   </div>
 
                   <AnimatePresence mode="wait">
@@ -575,24 +577,17 @@ function HomePage() {
                       transition={{ duration: 0.24, ease: EASE_CALM }}
                       className="mt-3"
                     >
-                      <div className="number-tabular text-4xl font-semibold tracking-tight text-foreground">
+                      <div className="number-tabular text-4xl font-extrabold tracking-tight text-[#0c0d0b] sm:text-[44px]">
                         {fmtPreview(prefix, template.balance)}
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#0c0d0b]/80">
                         <span className="flex items-center gap-2">
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              template.balance > 0 ? "bg-emerald-500" : "bg-muted-foreground/40"
-                            }`}
-                          />
+                          <span className="h-2 w-2 rounded-full bg-[#0c0d0b]" />
                           {template.statusLine}
                         </span>
                         {template.putIn > 0 && (
                           <span className="number-tabular">
-                            <span style={{ color: "var(--color-money-in)" }}>
-                              +{fmtPreview(prefix, template.putIn)}
-                            </span>
-                            {" in · "}
+                            +{fmtPreview(prefix, template.putIn)} in ·{" "}
                             {fmtPreview(prefix, template.spent)} spent
                           </span>
                         )}
@@ -736,20 +731,17 @@ function HomePage() {
                 </p>
 
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between rounded-xl bg-emerald-500/[0.08] px-4 py-3.5">
+                  <div className="moni-lime-surface flex items-center justify-between rounded-2xl px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
-                        <ArrowDownLeft size={15} />
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0c0d0b]/12 text-[#0c0d0b]">
+                        <ArrowDownLeft size={16} />
                       </span>
                       <div>
-                        <div className="text-sm font-medium text-foreground">Paycheque</div>
-                        <div className="text-xs text-muted-foreground">Every two weeks</div>
+                        <div className="text-sm font-bold text-[#0c0d0b]">Paycheque</div>
+                        <div className="text-xs font-medium text-[#0c0d0b]/75">Every two weeks</div>
                       </div>
                     </div>
-                    <span
-                      className="number-tabular text-base font-semibold"
-                      style={{ color: "var(--color-money-in)" }}
-                    >
+                    <span className="number-tabular text-lg font-extrabold text-[#0c0d0b]">
                       +{prefix}3,100.00
                     </span>
                   </div>
@@ -844,16 +836,16 @@ function HomePage() {
                 </button>
               </div>
 
-              {/* Card 3 (Span 1): Instant link, optional email */}
-              <div className="machined-card flex flex-col justify-between rounded-2xl border border-border bg-card p-6 sm:p-7">
+              {/* Card 3 (Span 1): Moni Electric Lavender highlight card */}
+              <div className="moni-lavender-surface flex flex-col justify-between rounded-2xl p-6 sm:p-7">
                 <div>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="m-0 text-base font-semibold text-foreground">
+                    <h3 className="m-0 text-base font-bold text-[#0c0d0b]">
                       Start with a link
                     </h3>
-                    <Link2 size={16} className="text-muted-foreground" />
+                    <Link2 size={16} className="text-[#0c0d0b]/75" />
                   </div>
-                  <p className="mt-0 mb-6 text-sm leading-relaxed text-muted-foreground">
+                  <p className="mt-0 mb-6 text-sm leading-relaxed font-medium text-[#0c0d0b]/80">
                     Open a jar right away and share it. Save it to your email with a 6-digit code or
                     link whenever you're ready.
                   </p>
@@ -866,19 +858,15 @@ function HomePage() {
                       setBentoCopied(true);
                       window.setTimeout(() => setBentoCopied(false), 1800);
                     }}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-border bg-secondary text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0c0d0b]/12 text-xs font-semibold text-[#0c0d0b] transition-colors hover:bg-[#0c0d0b]/20"
                   >
-                    {bentoCopied ? (
-                      <Check size={13} className="text-emerald-500" />
-                    ) : (
-                      <Copy size={13} />
-                    )}
+                    {bentoCopied ? <Check size={13} /> : <Copy size={13} />}
                     <span>{bentoCopied ? "Copied" : "Copy link"}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => openAuth("email")}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-[#0c0d0b] text-xs font-semibold text-white transition-opacity hover:opacity-90"
                   >
                     Save to email
                   </button>

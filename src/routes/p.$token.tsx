@@ -403,9 +403,9 @@ function JarShell() {
               type="button"
               onClick={() => go(s.path)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex h-10 w-full items-center justify-between rounded-lg px-3 text-left text-[14.5px] transition-colors ${
+              className={`relative flex h-10 w-full items-center justify-between rounded-full px-3.5 text-left text-[14.5px] transition-colors ${
                 isActive
-                  ? "font-medium text-foreground"
+                  ? "font-semibold text-[#0c0d0b]"
                   : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
               }`}
             >
@@ -413,19 +413,21 @@ function JarShell() {
                 <motion.span
                   layoutId="activeNavPill"
                   transition={{ type: "spring", duration: 0.28, bounce: 0.14 }}
-                  className="absolute inset-0 rounded-lg border border-black/[0.06] bg-black/[0.04] dark:border-white/[0.08] dark:bg-white/[0.06]"
-                >
-                  <span className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-emerald-500" />
-                </motion.span>
+                  className="moni-lime-surface absolute inset-0 rounded-full"
+                />
               )}
               <span className="relative z-10 flex items-center gap-2.5">
-                <span className={isActive ? "text-foreground" : "text-muted-foreground/80"}>
+                <span className={isActive ? "text-[#0c0d0b]" : "text-muted-foreground/80"}>
                   {NAV_ICONS[s.path]}
                 </span>
                 <span>{s.label}</span>
               </span>
               {badge !== null && (
-                <span className="relative z-10 font-mono text-[11px] text-muted-foreground">
+                <span
+                  className={`relative z-10 font-mono text-xs ${
+                    isActive ? "font-semibold text-[#0c0d0b]" : "text-muted-foreground"
+                  }`}
+                >
                   {badge}
                 </span>
               )}
@@ -639,46 +641,46 @@ function JarShell() {
             className={`flex-1 overflow-y-auto px-4 py-6 lg:px-8 ${showEphemeralBar ? "pb-24" : "pb-16"}`}
           >
             <div className="mx-auto w-full max-w-5xl space-y-6">
-              {/* Persistent Hero Balance Card */}
+              {/* Moni Signature Mint-to-Lime Hero Balance Card */}
               <section
                 aria-label="Available balance"
-                className="hero-sheen relative overflow-hidden rounded-2xl border border-border bg-card p-6"
+                className="moni-hero-card relative overflow-hidden rounded-3xl p-6 shadow-sm sm:p-8"
               >
                 <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                   {/* Left Primary Balance Block */}
                   <div>
-                    <div className="text-sm font-medium text-muted-foreground">
-                      Available balance · {pot.currency}
+                    <div className="flex items-center gap-2.5 text-sm font-semibold text-[#0c0d0b]/75">
+                      <span>Available balance · {pot.currency}</span>
+                      <span className="font-hand rounded-full bg-[#0c0d0b]/10 px-2.5 py-0.5 text-base leading-none text-[#0c0d0b]">
+                        your money, your rules
+                      </span>
                     </div>
-                    <h1 className="number-tabular mt-2.5 mb-0 text-4xl leading-none font-semibold tracking-tight text-foreground sm:text-[44px]">
+                    <h1 className="number-tabular mt-2.5 mb-0 text-4xl leading-none font-extrabold tracking-tight text-[#0c0d0b] sm:text-[48px]">
                       {balanceLabel}
                     </h1>
-                    <div className="mt-3.5 flex items-center gap-2 text-[15px] text-muted-foreground">
-                      <span className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`} />
+                    <div className="mt-3.5 flex items-center gap-2 text-[15px] font-medium text-[#0c0d0b]/80">
+                      <span className="inline-block h-2 w-2 rounded-full bg-[#0c0d0b]" />
                       <span>{summarySentence}</span>
                     </div>
                   </div>
 
                   {/* Right KPI Ledger Strip */}
-                  <div className="grid grid-cols-3 gap-6 border-t border-border pt-4 md:gap-8 md:border-t-0 md:border-l md:pt-0 md:pl-8">
+                  <div className="grid grid-cols-3 gap-6 border-t border-[#0c0d0b]/15 pt-4 md:gap-8 md:border-t-0 md:border-l md:pt-0 md:pl-8">
                     <div>
-                      <div className="mb-1 text-sm text-muted-foreground">Put in</div>
-                      <div
-                        className="number-tabular text-lg font-medium"
-                        style={{ color: "var(--color-money-in)" }}
-                      >
+                      <div className="mb-1 text-sm font-medium text-[#0c0d0b]/70">Put in</div>
+                      <div className="number-tabular text-lg font-bold text-[#0c0d0b]">
                         +{inflowLabel}
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 text-sm text-muted-foreground">Spent</div>
-                      <div className="number-tabular text-lg font-medium text-foreground">
+                      <div className="mb-1 text-sm font-medium text-[#0c0d0b]/70">Spent</div>
+                      <div className="number-tabular text-lg font-bold text-[#0c0d0b]">
                         −{outflowLabel}
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 text-sm text-muted-foreground">Sub-jars</div>
-                      <div className="number-tabular text-lg font-medium text-foreground">
+                      <div className="mb-1 text-sm font-medium text-[#0c0d0b]/70">Sub-jars</div>
+                      <div className="number-tabular text-lg font-bold text-[#0c0d0b]">
                         {data.children.length}
                       </div>
                     </div>

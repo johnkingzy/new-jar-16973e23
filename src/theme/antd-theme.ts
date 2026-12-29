@@ -10,41 +10,42 @@ import type { ThemeConfig } from "antd";
 export type ThemeMode = "light" | "dark";
 
 /**
- * Tactile High-Craft Precision:
- * - Dark: Refined Obsidian (#0A0A0B canvas, #131316 cards, #FAFAFA inverted primary)
- * - Light: Warm Alabaster Stationery (#F9F8F4 canvas, #FFFFFF cards, #114B32 forest primary)
+ * Moni-inspired Personal Finance Palette:
+ * - Signature Acid Lime (#D5FF40) with Jet Black (#0C0D0B) ink for primary CTAs
+ * - Electric Lavender (#C595FF) secondary accent
+ * - Deep Matte Charcoal Dark (#0D0E0C / #181A16) & Crisp Off-White Light (#F5F6F2 / #FFFFFF)
  * Keep in step with src/styles.css.
  */
 const LIGHT = {
-  bgLayout: "#f9f8f4",
+  bgLayout: "#f5f6f2",
   bgContainer: "#ffffff",
   bgElevated: "#ffffff",
-  text: "#141413",
-  textSecondary: "#4a4944",
-  primary: "#114b32",
-  onPrimary: "#ffffff",
-  moneyIn: "#114b32",
-  moneyOut: "#141413",
-  warning: "#b45309",
-  error: "#b91c1c",
-  border: "#e6e4dd",
-  borderSecondary: "#efede7",
+  text: "#0d0e0c",
+  textSecondary: "#52554e",
+  primary: "#d5ff40",
+  onPrimary: "#0c0d0b",
+  moneyIn: "#15803d",
+  moneyOut: "#0d0e0c",
+  warning: "#d97706",
+  error: "#dc2626",
+  border: "#e4e6df",
+  borderSecondary: "#eef0ea",
 } as const;
 
 const DARK = {
-  bgLayout: "#0a0a0b",
-  bgContainer: "#131316",
-  bgElevated: "#19191e",
-  text: "#fafafa",
-  textSecondary: "#b4b4c0",
-  primary: "#fafafa",
-  onPrimary: "#09090b",
-  moneyIn: "#10b981",
-  moneyOut: "#fafafa",
-  warning: "#f59e0b",
-  error: "#ef4444",
-  border: "rgba(255, 255, 255, 0.07)",
-  borderSecondary: "rgba(255, 255, 255, 0.05)",
+  bgLayout: "#0d0e0c",
+  bgContainer: "#181a16",
+  bgElevated: "#222520",
+  text: "#ffffff",
+  textSecondary: "#b5b9b0",
+  primary: "#d5ff40",
+  onPrimary: "#0c0d0b",
+  moneyIn: "#86efac",
+  moneyOut: "#ffffff",
+  warning: "#fbbf24",
+  error: "#f87171",
+  border: "rgba(255, 255, 255, 0.09)",
+  borderSecondary: "rgba(255, 255, 255, 0.06)",
 } as const;
 
 export const CSS_VAR_KEY: Record<ThemeMode, string> = {
@@ -53,7 +54,7 @@ export const CSS_VAR_KEY: Record<ThemeMode, string> = {
 };
 
 const FONT_STACK =
-  '"Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif';
+  '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif';
 
 function baseTheme(mode: ThemeMode): ThemeConfig {
   const c = mode === "dark" ? DARK : LIGHT;
@@ -82,25 +83,25 @@ function baseTheme(mode: ThemeMode): ThemeConfig {
       fontFamily: FONT_STACK,
       fontSize: 15,
       controlHeight: 42,
-      borderRadius: 8,
-      borderRadiusLG: 12,
-      borderRadiusSM: 6,
+      borderRadius: 12,
+      borderRadiusLG: 18,
+      borderRadiusSM: 8,
       wireframe: false,
     },
     components: {
       Button: {
-        borderRadius: 8,
-        borderRadiusLG: 10,
-        borderRadiusSM: 6,
+        borderRadius: 999,
+        borderRadiusLG: 999,
+        borderRadiusSM: 999,
         primaryColor: c.onPrimary,
-        fontWeight: 500,
+        fontWeight: 600,
       },
-      Card: { borderRadiusLG: 12 },
-      Modal: { borderRadiusLG: 16 },
-      Drawer: { borderRadiusLG: 16 },
-      Segmented: { borderRadius: 8 },
-      Input: { borderRadius: 8, borderRadiusLG: 8 },
-      Select: { borderRadius: 8, borderRadiusLG: 8 },
+      Card: { borderRadiusLG: 20 },
+      Modal: { borderRadiusLG: 22 },
+      Drawer: { borderRadiusLG: 22 },
+      Segmented: { borderRadius: 12 },
+      Input: { borderRadius: 12, borderRadiusLG: 12 },
+      Select: { borderRadius: 12, borderRadiusLG: 12 },
       Tabs: {},
     },
   };

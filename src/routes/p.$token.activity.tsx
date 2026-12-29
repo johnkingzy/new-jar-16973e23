@@ -41,30 +41,34 @@ function signedAmount(symbol: string, value: number) {
 
 function FlowSummary({ inn, out, symbol }: { inn: number; out: number; symbol: string }) {
   const left = inn - out;
-  const total = inn + out;
-  const inPct = total > 0 ? (inn / total) * 100 : 0;
   return (
-    <div className="flow-summary">
-      <div className="flow-summary-stats">
-        <div className="is-in">
-          <span>Put in</span>
-          <strong>+{formatCurrency(symbol, inn)}</strong>
-        </div>
-        <div className="is-out">
-          <span>Spent</span>
-          <strong>−{formatCurrency(symbol, out)}</strong>
+    <div className="moni-lime-surface rounded-2xl px-5 py-4">
+      <div className="grid grid-cols-3 gap-4">
+        <div>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[#0c0d0b]/70">
+            ↓ Put in
+          </span>
+          <strong className="number-tabular mt-1 block text-lg font-extrabold text-[#0c0d0b]">
+            +{formatCurrency(symbol, inn)}
+          </strong>
         </div>
         <div>
-          <span>Difference</span>
-          <strong>{signedAmount(symbol, left)}</strong>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[#0c0d0b]/70">
+            ↑ Spent
+          </span>
+          <strong className="number-tabular mt-1 block text-lg font-extrabold text-[#0c0d0b]">
+            −{formatCurrency(symbol, out)}
+          </strong>
+        </div>
+        <div>
+          <span className="block text-xs font-semibold uppercase tracking-wide text-[#0c0d0b]/70">
+            Net
+          </span>
+          <strong className="number-tabular mt-1 block text-lg font-extrabold text-[#0c0d0b]">
+            {signedAmount(symbol, left)}
+          </strong>
         </div>
       </div>
-      {total > 0 && (
-        <div className="flow-track" aria-hidden>
-          <span className="is-in" style={{ width: `${inPct}%` }} />
-          <span className="is-out" style={{ width: `${100 - inPct}%` }} />
-        </div>
-      )}
     </div>
   );
 }

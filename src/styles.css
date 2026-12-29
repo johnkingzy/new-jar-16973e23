@@ -68,145 +68,160 @@
   --color-state-foreground: var(--state-foreground);
   --color-jar-on-liquid: var(--jar-on-liquid);
 
-  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
-  --font-sans: "Hanken Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-hand: "Caveat", cursive;
 }
 
-/* Light — Warm Alabaster Stationery */
+/* Light — Moni Crisp Off-White + Acid Lime + Electric Lavender */
 :root {
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
-  --background: #f9f8f4;
-  --foreground: #141413;
+  --background: #f5f6f2;
+  --foreground: #0d0e0c;
   --card: #ffffff;
-  --card-foreground: #141413;
+  --card-foreground: #0d0e0c;
   --popover: #ffffff;
-  --popover-foreground: #141413;
+  --popover-foreground: #0d0e0c;
 
-  --primary: #114b32;
-  --primary-foreground: #ffffff;
-  --secondary: #f3f2ed;
-  --secondary-foreground: #141413;
-  --muted: #f3f2ed;
-  --muted-foreground: #4a4944;
-  --accent: #efede6;
-  --accent-foreground: #141413;
+  --primary: #d5ff40;
+  --primary-foreground: #0c0d0b;
+  --secondary: #eceee7;
+  --secondary-foreground: #0d0e0c;
+  --muted: #eceee7;
+  --muted-foreground: #52554e;
+  --accent: #e5e8df;
+  --accent-foreground: #0d0e0c;
 
-  --destructive: #b91c1c;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #e6e4dd;
-  --input: #e2dfd7;
-  --ring: rgb(17 75 50 / 24%);
+  --border: #e4e6df;
+  --input: #dcdfd6;
+  --ring: rgb(213 255 64 / 55%);
 
-  --chart-1: #114b32;
-  --chart-2: #10b981;
-  --chart-3: #66645e;
-  --chart-4: #a8a69f;
-  --chart-5: #b45309;
+  --moni-lime: #d5ff40;
+  --moni-lime-ink: #0c0d0b;
+  --moni-lavender: #c595ff;
+  --moni-lavender-ink: #0c0d0b;
+  --moni-mint: #9cf5c8;
+  --moni-card-gradient: linear-gradient(135deg, #d8ff48 0%, #9cf5c8 100%);
 
-  --sidebar: #f3f2ed;
-  --sidebar-foreground: #141413;
-  --sidebar-primary: #114b32;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e8e6de;
-  --sidebar-accent-foreground: #141413;
-  --sidebar-border: #e6e4dd;
-  --sidebar-ring: rgb(17 75 50 / 24%);
+  --chart-1: #d5ff40;
+  --chart-2: #15803d;
+  --chart-3: #c595ff;
+  --chart-4: #52554e;
+  --chart-5: #9cf5c8;
 
-  --kit-gradient: #114b32;
-  --kit-gradient-hover: #0d3b27;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0d0e0c;
+  --sidebar-primary: #d5ff40;
+  --sidebar-primary-foreground: #0c0d0b;
+  --sidebar-accent: #eef0e9;
+  --sidebar-accent-foreground: #0d0e0c;
+  --sidebar-border: #e4e6df;
+  --sidebar-ring: rgb(213 255 64 / 55%);
+
+  --kit-gradient: #d5ff40;
+  --kit-gradient-hover: #c8f52e;
   --kit-glow-top: none;
   --kit-glow-bottom: none;
-  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 80%);
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);
 
-  --jar-fill: #114b32;
-  --jar-fill-2: #0d3b27;
-  --jar-stroke: rgb(20 20 19 / 16%);
-  --coin: #141413;
-  --coin-shadow: #66645e;
-  --money-in: #114b32;
+  --jar-fill: #15803d;
+  --jar-fill-2: #166534;
+  --jar-stroke: rgb(13 14 12 / 18%);
+  --coin: #0d0e0c;
+  --coin-shadow: #52554e;
+  --money-in: #15803d;
   --money-in-foreground: #ffffff;
-  --money-out: #141413;
+  --money-out: #0d0e0c;
   --money-out-foreground: #ffffff;
-  --glass: rgb(255 255 255 / 88%);
-  --glass-border: #e6e4dd;
+  --glass: rgb(255 255 255 / 90%);
+  --glass-border: #e4e6df;
   --glass-highlight: #ffffff;
-  --glass-strong-bg: rgb(255 255 255 / 94%);
-  --glass-strong-border: #e6e4dd;
-  --glass-shadow: rgb(20 20 19 / 6%);
-  --state-funded: #114b32;
-  --state-low: #b45309;
-  --state-owe: #b91c1c;
+  --glass-strong-bg: rgb(255 255 255 / 96%);
+  --glass-strong-border: #e4e6df;
+  --glass-shadow: rgb(13 14 12 / 8%);
+  --state-funded: #15803d;
+  --state-low: #d97706;
+  --state-owe: #dc2626;
   --state-foreground: #ffffff;
-  --jar-on-liquid: #141413;
+  --jar-on-liquid: #0d0e0c;
 }
 
-/* Dark (Default) — Refined Obsidian (#0A0A0B canvas, #131316 machined cards) */
+/* Dark (Default) — Moni Matte Charcoal (#0D0E0C / #181A16) + Acid Lime + Electric Lavender */
 .dark {
-  --background: #0a0a0b;
-  --foreground: #fafafa;
-  --card: #131316;
-  --card-foreground: #fafafa;
-  --popover: #19191e;
-  --popover-foreground: #fafafa;
+  --background: #0d0e0c;
+  --foreground: #ffffff;
+  --card: #181a16;
+  --card-foreground: #ffffff;
+  --popover: #222520;
+  --popover-foreground: #ffffff;
 
-  --primary: #fafafa;
-  --primary-foreground: #09090b;
-  --secondary: #19191e;
-  --secondary-foreground: #fafafa;
-  --muted: #19191e;
-  --muted-foreground: #b4b4c0;
-  --accent: #1d1d22;
-  --accent-foreground: #fafafa;
+  --primary: #d5ff40;
+  --primary-foreground: #0c0d0b;
+  --secondary: #222520;
+  --secondary-foreground: #ffffff;
+  --muted: #222520;
+  --muted-foreground: #b5b9b0;
+  --accent: #272b24;
+  --accent-foreground: #ffffff;
 
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: rgb(255 255 255 / 7%);
-  --input: rgb(255 255 255 / 10%);
-  --ring: rgb(16 185 129 / 28%);
+  --destructive: #f87171;
+  --destructive-foreground: #0c0d0b;
+  --border: rgb(255 255 255 / 9%);
+  --input: rgb(255 255 255 / 13%);
+  --ring: rgb(213 255 64 / 45%);
 
-  --chart-1: #fafafa;
-  --chart-2: #10b981;
-  --chart-3: #8e8e98;
-  --chart-4: #52525b;
-  --chart-5: #f59e0b;
+  --moni-lime: #d5ff40;
+  --moni-lime-ink: #0c0d0b;
+  --moni-lavender: #c595ff;
+  --moni-lavender-ink: #0c0d0b;
+  --moni-mint: #9cf5c8;
+  --moni-card-gradient: linear-gradient(135deg, #d8ff48 0%, #9cf5c8 100%);
 
-  --sidebar: #0e0e10;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #fafafa;
-  --sidebar-primary-foreground: #09090b;
-  --sidebar-accent: rgb(255 255 255 / 6%);
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: rgb(255 255 255 / 7%);
-  --sidebar-ring: rgb(16 185 129 / 28%);
+  --chart-1: #d5ff40;
+  --chart-2: #86efac;
+  --chart-3: #c595ff;
+  --chart-4: #b5b9b0;
+  --chart-5: #fbbf24;
 
-  --kit-gradient: #fafafa;
-  --kit-gradient-hover: #e4e4e7;
+  --sidebar: #111310;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #d5ff40;
+  --sidebar-primary-foreground: #0c0d0b;
+  --sidebar-accent: rgb(255 255 255 / 7%);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 8%);
+  --sidebar-ring: rgb(213 255 64 / 45%);
+
+  --kit-gradient: #d5ff40;
+  --kit-gradient-hover: #c8f52e;
   --kit-glow-top: none;
   --kit-glow-bottom: none;
-  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 4%);
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 5%);
 
-  --jar-fill: #10b981;
-  --jar-fill-2: #059669;
-  --jar-stroke: rgb(255 255 255 / 14%);
-  --coin: #fafafa;
+  --jar-fill: #d5ff40;
+  --jar-fill-2: #9cf5c8;
+  --jar-stroke: rgb(255 255 255 / 16%);
+  --coin: #d5ff40;
   --coin-shadow: #71717a;
-  --money-in: #10b981;
+  --money-in: #86efac;
   --money-in-foreground: #052e16;
-  --money-out: #fafafa;
-  --money-out-foreground: #09090b;
-  --glass: rgb(19 19 22 / 86%);
-  --glass-border: rgb(255 255 255 / 8%);
-  --glass-highlight: rgb(255 255 255 / 5%);
-  --glass-strong-bg: rgb(19 19 22 / 94%);
-  --glass-strong-border: rgb(255 255 255 / 10%);
-  --glass-shadow: rgb(0 0 0 / 45%);
-  --state-funded: #10b981;
-  --state-low: #f59e0b;
-  --state-owe: #ef4444;
-  --state-foreground: #09090b;
-  --jar-on-liquid: #09090b;
+  --money-out: #ffffff;
+  --money-out-foreground: #0c0d0b;
+  --glass: rgb(24 26 22 / 88%);
+  --glass-border: rgb(255 255 255 / 10%);
+  --glass-highlight: rgb(255 255 255 / 6%);
+  --glass-strong-bg: rgb(24 26 22 / 95%);
+  --glass-strong-border: rgb(255 255 255 / 12%);
+  --glass-shadow: rgb(0 0 0 / 50%);
+  --state-funded: #86efac;
+  --state-low: #fbbf24;
+  --state-owe: #f87171;
+  --state-foreground: #0c0d0b;
+  --jar-on-liquid: #0c0d0b;
 }
 
 @layer base {
@@ -3931,9 +3946,29 @@ body:has(.ant-drawer-open) .float-money {
 
 .font-editorial {
   font-family: var(--font-display);
-  font-optical-sizing: auto;
-  letter-spacing: -0.025em;
-  font-weight: 400;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+
+.font-hand {
+  font-family: var(--font-hand);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.moni-hero-card {
+  background: var(--moni-card-gradient);
+  color: var(--moni-lime-ink);
+}
+
+.moni-lime-surface {
+  background: var(--moni-lime);
+  color: var(--moni-lime-ink);
+}
+
+.moni-lavender-surface {
+  background: var(--moni-lavender);
+  color: var(--moni-lavender-ink);
 }
 
 .machined-card {
