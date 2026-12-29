@@ -10,40 +10,40 @@ import type { ThemeConfig } from "antd";
 export type ThemeMode = "light" | "dark";
 
 /**
- * Midday-inspired monochrome palette.
- * High-contrast monochrome primary actions, crisp 1px hairline borders,
- * restrained emerald/amber/crimson semantics. Keep in step with src/styles.css.
+ * Calm editorial fintech palette (Wealthsimple warmth + Midday restraint).
+ * Warm alabaster light mode, deep warm charcoal dark mode, subtle stone hairlines,
+ * restrained sage/emerald positive accent. Keep in step with src/styles.css.
  */
 const LIGHT = {
-  bgLayout: "#ffffff",
+  bgLayout: "#faf9f6",
   bgContainer: "#ffffff",
   bgElevated: "#ffffff",
-  text: "#121212",
-  textSecondary: "#666666",
-  primary: "#121212",
-  onPrimary: "#ffffff",
-  moneyIn: "#059669",
-  moneyOut: "#121212",
-  warning: "#d97706",
-  error: "#dc2626",
-  border: "#e5e5e5",
-  borderSecondary: "#efefef",
+  text: "#191918",
+  textSecondary: "#6e6d68",
+  primary: "#191918",
+  onPrimary: "#faf9f6",
+  moneyIn: "#157f5c",
+  moneyOut: "#191918",
+  warning: "#b45309",
+  error: "#b91c1c",
+  border: "#e8e6e1",
+  borderSecondary: "#f0eee9",
 } as const;
 
 const DARK = {
-  bgLayout: "#0c0c0c",
-  bgContainer: "#121212",
-  bgElevated: "#181818",
-  text: "#f5f5f5",
-  textSecondary: "#878787",
-  primary: "#f5f5f5",
-  onPrimary: "#0c0c0c",
-  moneyIn: "#10b981",
-  moneyOut: "#f5f5f5",
+  bgLayout: "#111110",
+  bgContainer: "#171715",
+  bgElevated: "#1f1f1c",
+  text: "#f4f3ef",
+  textSecondary: "#9b9a94",
+  primary: "#f4f3ef",
+  onPrimary: "#111110",
+  moneyIn: "#34d399",
+  moneyOut: "#f4f3ef",
   warning: "#f59e0b",
-  error: "#ef4444",
-  border: "#222222",
-  borderSecondary: "#1a1a1a",
+  error: "#f87171",
+  border: "#262623",
+  borderSecondary: "#1e1e1b",
 } as const;
 
 export const CSS_VAR_KEY: Record<ThemeMode, string> = {
@@ -80,26 +80,26 @@ function baseTheme(mode: ThemeMode): ThemeConfig {
 
       fontFamily: FONT_STACK,
       fontSize: 14,
-      controlHeight: 36,
-      borderRadius: 6,
-      borderRadiusLG: 8,
-      borderRadiusSM: 4,
+      controlHeight: 40,
+      borderRadius: 10,
+      borderRadiusLG: 12,
+      borderRadiusSM: 8,
       wireframe: false,
     },
     components: {
       Button: {
-        borderRadius: 6,
-        borderRadiusLG: 6,
-        borderRadiusSM: 4,
+        borderRadius: 999,
+        borderRadiusLG: 999,
+        borderRadiusSM: 999,
         primaryColor: c.onPrimary,
         fontWeight: 500,
       },
-      Card: { borderRadiusLG: 8 },
-      Modal: { borderRadiusLG: 10 },
-      Drawer: { borderRadiusLG: 10 },
-      Segmented: { borderRadius: 6 },
-      Input: { borderRadius: 6, borderRadiusLG: 6 },
-      Select: { borderRadius: 6, borderRadiusLG: 6 },
+      Card: { borderRadiusLG: 14 },
+      Modal: { borderRadiusLG: 16 },
+      Drawer: { borderRadiusLG: 16 },
+      Segmented: { borderRadius: 10 },
+      Input: { borderRadius: 10, borderRadiusLG: 10 },
+      Select: { borderRadius: 10, borderRadiusLG: 10 },
       Tabs: {},
     },
   };

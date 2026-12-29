@@ -46,15 +46,15 @@ function FlowSummary({ inn, out, symbol }: { inn: number; out: number; symbol: s
     <div className="flow-summary">
       <div className="flow-summary-stats">
         <div className="is-in">
-          <span>Filtered Inflow</span>
+          <span>Put in</span>
           <strong>+{formatCurrency(symbol, inn)}</strong>
         </div>
         <div className="is-out">
-          <span>Filtered Outflow</span>
+          <span>Spent</span>
           <strong>−{formatCurrency(symbol, out)}</strong>
         </div>
         <div>
-          <span>Net</span>
+          <span>Difference</span>
           <strong>{signedAmount(symbol, left)}</strong>
         </div>
       </div>
@@ -70,8 +70,8 @@ function FlowSummary({ inn, out, symbol }: { inn: number; out: number; symbol: s
 
 const DIRECTIONS = [
   { label: "All", value: "all" },
-  { label: "Inflow", value: "in" },
-  { label: "Outflow", value: "out" },
+  { label: "Money in", value: "in" },
+  { label: "Expenses", value: "out" },
 ] as const;
 
 function ActivityPage() {
@@ -126,16 +126,14 @@ function ActivityPage() {
     personId !== "all" || direction !== "all" || Boolean(range?.[0] || range?.[1]) || Boolean(query.trim());
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {preview.length > 0 && (
         <section
-          aria-label="Upcoming"
-          className="overflow-hidden rounded-lg border border-border bg-card"
+          aria-label="Coming up"
+          className="overflow-hidden rounded-2xl border border-border bg-card"
         >
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Upcoming
-            </h2>
+          <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+            <h2 className="m-0 text-sm font-medium text-foreground">Coming up</h2>
             {upcoming.length > UPCOMING_PREVIEW && (
               <Link
                 to="/p/$token/upcoming"
@@ -143,7 +141,7 @@ function ActivityPage() {
                 search={(s) => s}
                 className="text-xs font-medium text-muted-foreground no-underline hover:text-foreground"
               >
-                View all ({upcoming.length})
+                See all {upcoming.length}
               </Link>
             )}
           </div>
@@ -181,7 +179,7 @@ function ActivityPage() {
               <Input
                 allowClear
                 aria-label="Search notes"
-                placeholder="Search transactions…"
+                placeholder="Search notes…"
                 prefix={<Search size={14} className="text-muted-foreground" aria-hidden />}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -228,21 +226,21 @@ function ActivityPage() {
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-lg border border-border bg-card px-6 py-10 text-center">
-          <p className="m-0 text-sm font-medium text-foreground">
-            {settled.length === 0 ? "No transactions yet" : "No matching transactions"}
+        <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center">
+          <p className="m-0 text-base font-medium text-foreground">
+            {settled.length === 0 ? "No activity yet" : "Nothing matches your filters"}
           </p>
-          <p className="mt-1 mb-0 text-xs text-muted-foreground">
+          <p className="mt-1.5 mb-0 text-sm text-muted-foreground">
             {settled.length === 0
-              ? "Use Add funds or Record spend in the top bar to record your first entry."
-              : "Try clearing or adjusting your active filters."}
+              ? "Add money or log an expense to get started."
+              : "Try clearing one of your filters to see more entries."}
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card">
           {groups.map((group) => (
             <section key={group.date}>
-              <h2 className="m-0 border-b border-border bg-secondary/40 px-4 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <h2 className="m-0 border-b border-border bg-secondary/35 px-5 py-2 text-xs font-medium text-muted-foreground">
                 {formatHeadingDay(group.date)}
               </h2>
               <div>
@@ -265,8 +263,8 @@ function ActivityPage() {
 
       {data.children.length > 0 && filtered.length > 0 && (
         <p className="m-0 text-xs text-muted-foreground">
-          Showing entries recorded directly in {data.pot.name}. Sub-jar transactions appear inside
-          each sub-jar and roll up into the net balance above.
+          Showing entries for {data.pot.name}. Sub-jar activity lives inside each sub-jar and is
+          included in your available balance.
         </p>
       )}
 
@@ -283,7 +281,7 @@ function ActivityPage() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Remove this entry?"
-        description="It comes out of the jar's activity. Owners can restore it from Settings for 30 days."
+        description="It comes out of this jar's activity. Owners can restore it from Settings for 30 days."
         confirmLabel="Remove"
         destructive
         pending={mutations.deleteEntry.isPending}

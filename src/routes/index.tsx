@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { Button, Form, Input, Select } from "antd";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Layers, ShieldCheck, Target } from "lucide-react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
@@ -14,17 +14,17 @@ import { JAR_PRESETS, getPresetById } from "@/lib/presets";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Money Jar — Shared Cash Flow & Optional Pot Planning" },
+      { title: "Money Jar — Shared money, simply organized" },
       {
         name: "description",
         content:
-          "Track shared balances, nested sub-accounts, recurring commitments, and optional pay-period planning in one clean ledger.",
+          "A calm home for household budgets, trips, and shared expenses—without spreadsheets or awkward math.",
       },
       { property: "og:title", content: "Money Jar" },
       {
         property: "og:description",
         content:
-          "Track shared balances, nested sub-accounts, recurring commitments, and optional pay-period planning in one clean ledger.",
+          "A calm home for household budgets, trips, and shared expenses—without spreadsheets or awkward math.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -35,120 +35,90 @@ export const Route = createFileRoute("/")({
 
 function BrandMark() {
   return (
-    <span className="inline-flex h-6 w-6 items-center justify-center rounded-[5px] bg-foreground text-background">
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <rect x="2" y="2" width="5" height="12" fill="currentColor" />
-        <rect x="9" y="6" width="5" height="8" fill="currentColor" fillOpacity="0.55" />
+    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
+        <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="2.2" />
       </svg>
     </span>
   );
 }
 
-function LiveWorkspacePreview({ jarName, symbol }: { jarName: string; symbol: string }) {
+function CalmPreviewCard({ jarName, symbol }: { jarName: string; symbol: string }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card">
-      {/* Window bar */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" />
-          <span className="text-xs font-medium text-foreground">{jarName}</span>
-          <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-            LIVE LEDGER
-          </span>
+    <div className="overflow-hidden rounded-2xl border border-border bg-card">
+      {/* Header balance */}
+      <div className="border-b border-border p-6">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>{jarName}</span>
+          <span>This pay period</span>
         </div>
-        <span className="font-mono text-xs text-muted-foreground">Period 14 · Oct 1–14</span>
-      </div>
-
-      {/* KPI row */}
-      <div className="grid grid-cols-3 divide-x divide-border border-b border-border">
-        <div className="p-4">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Net Balance
-          </div>
-          <div className="number-tabular mt-1 text-lg font-semibold text-foreground">
-            {symbol}1,840.00
-          </div>
+        <div className="number-tabular mt-2 text-3xl font-semibold tracking-tight text-foreground">
+          {symbol}1,840.00
         </div>
-        <div className="p-4">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Inflow
-          </div>
+        <p className="mt-1.5 mb-0 text-xs text-muted-foreground">
+          All caught up · {symbol}3,100 put in, {symbol}1,260 spent
+        </p>
+        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
           <div
-            className="number-tabular mt-1 text-lg font-semibold"
-            style={{ color: "var(--color-money-in)" }}
-          >
-            +{symbol}3,100.00
-          </div>
-        </div>
-        <div className="p-4">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Outflow
-          </div>
-          <div className="number-tabular mt-1 text-lg font-semibold text-foreground">
-            −{symbol}1,260.00
-          </div>
+            className="h-full rounded-full"
+            style={{ width: "59%", backgroundColor: "var(--color-money-in)" }}
+          />
         </div>
       </div>
 
-      {/* Sub-accounts strip */}
-      <div className="grid grid-cols-3 gap-2 border-b border-border bg-secondary/30 p-3">
+      {/* Sub-jars */}
+      <div className="grid grid-cols-3 divide-x divide-border border-b border-border bg-secondary/25">
         {[
-          { name: "Mortgage", amount: `${symbol}1,300.00`, pct: 100 },
-          { name: "Groceries", amount: `${symbol}320.00`, pct: 74 },
-          { name: "Buffer", amount: `${symbol}220.00`, pct: 55 },
+          { name: "Mortgage", amount: `${symbol}1,300` },
+          { name: "Groceries", amount: `${symbol}320` },
+          { name: "Weekend", amount: `${symbol}220` },
         ].map((sub) => (
-          <div key={sub.name} className="rounded-md border border-border bg-card p-2.5">
-            <div className="truncate text-[11px] text-muted-foreground">{sub.name}</div>
-            <div className="number-tabular mt-0.5 text-xs font-semibold text-foreground">
+          <div key={sub.name} className="px-4 py-3.5">
+            <div className="truncate text-xs text-muted-foreground">{sub.name}</div>
+            <div className="number-tabular mt-0.5 text-sm font-medium text-foreground">
               {sub.amount}
-            </div>
-            <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-secondary">
-              <div
-                className="h-full rounded-full bg-foreground/70"
-                style={{ width: `${sub.pct}%` }}
-              />
             </div>
           </div>
         ))}
       </div>
 
-      {/* Recent entries */}
+      {/* Recent activity */}
       <div className="divide-y divide-border">
         {[
           {
-            title: "Payroll deposit",
-            meta: "Oct 1 · Recurring",
+            title: "Paycheque",
+            meta: "Today · Every two weeks",
             amount: `+${symbol}3,100.00`,
             isIn: true,
           },
           {
-            title: "Whole Foods Market",
-            meta: "Oct 4 · Groceries",
+            title: "Groceries",
+            meta: "Oct 4 · Maya",
             amount: `−${symbol}142.80`,
             isIn: false,
           },
           {
-            title: "City Hydro",
+            title: "Hydro bill",
             meta: "Oct 6 · Utilities",
             amount: `−${symbol}86.20`,
             isIn: false,
           },
         ].map((row) => (
-          <div key={row.title} className="flex items-center justify-between px-4 py-2.5">
-            <div className="flex items-center gap-2.5">
+          <div key={row.title} className="flex items-center justify-between px-5 py-3.5">
+            <div className="flex items-center gap-3">
               <span
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-secondary"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border bg-secondary/60"
                 style={row.isIn ? { color: "var(--color-money-in)" } : undefined}
               >
                 {row.isIn ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}
               </span>
               <div>
-                <div className="text-xs font-medium text-foreground">{row.title}</div>
-                <div className="text-[11px] text-muted-foreground">{row.meta}</div>
+                <div className="text-sm font-medium text-foreground">{row.title}</div>
+                <div className="text-xs text-muted-foreground">{row.meta}</div>
               </div>
             </div>
             <span
-              className="number-tabular text-xs font-semibold"
+              className="number-tabular text-sm font-medium"
               style={{ color: row.isIn ? "var(--color-money-in)" : "var(--color-foreground)" }}
             >
               {row.amount}
@@ -176,7 +146,7 @@ function HomePage() {
   const selectedCurrency =
     CURRENCIES.find((c) => c.code === selectedCurrencyCode) ?? CURRENCIES[0]!;
   const selectedPreset = getPresetById(selectedPresetId);
-  const liveName = typed.trim() || selectedPreset?.name || "Household Operating";
+  const liveName = typed.trim() || selectedPreset?.name || "Home & Bills";
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -227,22 +197,26 @@ function HomePage() {
   };
 
   return (
-    <div className="jar-app flex min-h-screen flex-col bg-background text-foreground" id="app-main" tabIndex={-1}>
+    <div
+      className="jar-app flex min-h-screen flex-col bg-background text-foreground"
+      id="app-main"
+      tabIndex={-1}
+    >
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-8">
           <Link
             to="/"
-            className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-foreground no-underline"
+            className="flex items-center gap-2.5 text-[15px] font-medium tracking-tight text-foreground no-underline"
           >
             <BrandMark />
             <span>Money Jar</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {!loading && user ? (
               <Link
                 to="/jars"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground no-underline transition-colors hover:bg-accent"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-4 text-xs font-medium text-foreground no-underline transition-colors hover:bg-accent"
               >
                 <span>Your jars</span>
                 <ArrowRight size={13} />
@@ -252,7 +226,7 @@ function HomePage() {
                 <button
                   type="button"
                   onClick={() => setSignIn((v) => !v)}
-                  className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="inline-flex h-9 items-center rounded-full border border-border px-4 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
                   Sign in
                 </button>
@@ -263,31 +237,22 @@ function HomePage() {
         </div>
       </header>
 
-      {/* Main Hero */}
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-12 sm:px-6 lg:py-16">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* Left Column: Pitch + Create Form */}
-          <div className="space-y-6 lg:col-span-6">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                <span>Shared ledger · Sub-accounts · Optional planning</span>
-              </div>
-              <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-                Shared cash flow, without the spreadsheet.
+      {/* Hero */}
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-14 sm:px-8 lg:py-20">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
+          {/* Left: Warm editorial pitch + create card */}
+          <div className="space-y-8 lg:col-span-6">
+            <div className="space-y-4">
+              <h1 className="font-editorial m-0 text-5xl leading-[1.06] text-foreground sm:text-6xl">
+                Shared money, simply organized.
               </h1>
-              <p className="m-0 max-w-lg text-sm leading-relaxed text-muted-foreground">
-                Track money in and out across households, trips, or projects. Nest sub-jars, share
-                scoped links, and turn on pay-period planning whenever you need it.
+              <p className="m-0 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+                A calm home for household bills, group trips, and shared expenses—without
+                spreadsheets or awkward math.
               </p>
             </div>
 
-            {/* Create Jar Card */}
-            <div className="rounded-lg border border-border bg-card p-5">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="m-0 text-sm font-semibold text-foreground">Create a new jar</h2>
-                <span className="text-xs text-muted-foreground">No account required</span>
-              </div>
-
+            <div className="rounded-2xl border border-border bg-card p-6">
               <Form
                 form={form}
                 layout="vertical"
@@ -298,12 +263,12 @@ function HomePage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Form.Item
                     name="name"
-                    label="Jar name"
+                    label="What's this jar for?"
                     htmlFor="jar-name"
                     className="mb-0 sm:col-span-2"
-                    rules={[{ required: true, message: "Enter a name for your jar" }]}
+                    rules={[{ required: true, message: "Give your jar a name" }]}
                   >
-                    <Input id="jar-name" placeholder="Household Operating" />
+                    <Input id="jar-name" placeholder="Home & Bills" />
                   </Form.Item>
 
                   <Form.Item name="currency" label="Currency" className="mb-0">
@@ -320,12 +285,12 @@ function HomePage() {
 
                 <Form.Item
                   name="presetId"
-                  label="Starter template (optional)"
-                  className="mt-3 mb-4"
+                  label="Start from a template (optional)"
+                  className="mt-3.5 mb-5"
                 >
                   <Select
                     allowClear
-                    placeholder="Start blank — or pick a starter preset"
+                    placeholder="Start blank — or pick a starter setup"
                     aria-label="Starter preset"
                     onChange={(presetId: string | undefined) => {
                       const preset = getPresetById(presetId);
@@ -335,21 +300,26 @@ function HomePage() {
                     }}
                     options={JAR_PRESETS.map((p) => ({
                       value: p.id,
-                      label: `${p.name} — ${p.description}`,
+                      label: p.name,
                     }))}
                   />
                 </Form.Item>
 
                 {selectedPreset && (
-                  <div className="mb-4 rounded-md border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
-                    Creates {selectedPreset.subJars.length} sub-jars
-                    {selectedPreset.planningEnabled ? " with period planning enabled" : ""}.
-                  </div>
+                  <p className="mt-0 mb-5 rounded-xl bg-secondary/50 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                    {selectedPreset.description} Sets up {selectedPreset.subJars.length} sub-jars
+                    {selectedPreset.planningEnabled ? " with pay-period planning ready to go." : "."}
+                  </p>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <Button type="primary" htmlType="submit" loading={creating} className="w-full sm:w-auto">
-                    Open jar
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    loading={creating}
+                    className="w-full sm:w-auto"
+                  >
+                    Start your jar
                   </Button>
                   {!user && (
                     <button
@@ -357,16 +327,16 @@ function HomePage() {
                       onClick={() => setSignIn((v) => !v)}
                       className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                     >
-                      {signIn ? "Hide sign-in" : "I already have a jar"}
+                      {signIn ? "Hide sign-in" : "Already have a jar?"}
                     </button>
                   )}
                 </div>
               </Form>
 
               {!user && signIn && (
-                <div className="mt-5 border-t border-border pt-4">
+                <div className="mt-5 border-t border-border pt-5">
                   <EmailCodeGate
-                    sendLabel="Email sign-in link"
+                    sendLabel="Email me a sign-in link"
                     onVerified={() => navigate({ to: "/jars" })}
                   />
                 </div>
@@ -374,40 +344,9 @@ function HomePage() {
             </div>
           </div>
 
-          {/* Right Column: Live Product Preview */}
+          {/* Right: Calm realistic preview */}
           <div className="lg:col-span-6">
-            <LiveWorkspacePreview jarName={liveName} symbol={selectedCurrency.symbol} />
-
-            {/* Three quiet capability points */}
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {[
-                {
-                  icon: <Layers size={14} />,
-                  title: "Nested sub-jars",
-                  desc: "Ring-fence rent, groceries, or trip splits under one rollup.",
-                },
-                {
-                  icon: <Target size={14} />,
-                  title: "Optional planning",
-                  desc: "Pay-period targets, carry rules, and shortfall adjustments.",
-                },
-                {
-                  icon: <ShieldCheck size={14} />,
-                  title: "Review-first imports",
-                  desc: "CSV, receipts, and MCP writes always wait for approval.",
-                },
-              ].map((item) => (
-                <div key={item.title} className="rounded-lg border border-border bg-card p-3.5">
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                    <span className="text-muted-foreground">{item.icon}</span>
-                    {item.title}
-                  </div>
-                  <p className="mt-1 mb-0 text-xs leading-relaxed text-muted-foreground">
-                    {item.desc}
-                  </p>
-                </div>
-              ))}
-            </div>
+            <CalmPreviewCard jarName={liveName} symbol={selectedCurrency.symbol} />
           </div>
         </div>
       </main>
