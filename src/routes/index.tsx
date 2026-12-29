@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
-import { CURRENCIES } from "@/lib/currencies";
+import { CURRENCIES, suggestCurrencyFromLocale } from "@/lib/currencies";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -96,8 +96,23 @@ function HomePage() {
   const { user, loading, email } = useAuthUser();
   const [creating, setCreating] = useState(false);
   const [signIn, setSignIn] = useState(false);
+  const [browserTimezone, setBrowserTimezone] = useState("UTC");
   const typed = Form.useWatch("name", form) ?? "";
   const liveName = typed.trim() || "The cleaner";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) setBrowserTimezone(tz);
+    } catch {
+      // keep UTC fallback
+    }
+    const suggested = suggestCurrencyFromLocale(navigator.language);
+    if (suggested !== "USD" && !form.isFieldTouched("currency")) {
+      form.setFieldValue("currency", suggested);
+    }
+  }, [form]);
 
   const handleCreate = async (values: { name: string; currency: string }) => {
     const name = values.name.trim();
@@ -106,7 +121,12 @@ function HomePage() {
     try {
       const selected = CURRENCIES.find((c) => c.code === values.currency) ?? CURRENCIES[0]!;
       const result = await createPotFn({
-        data: { name, currency: selected.code, currencySymbol: selected.symbol },
+        data: {
+          name,
+          currency: selected.code,
+          currencySymbol: selected.symbol,
+          timezone: browserTimezone,
+        },
       });
       if (result.linkedToAccount) {
         notify.ok(email ? `Saved to ${email}` : "Jar created");

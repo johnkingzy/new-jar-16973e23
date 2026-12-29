@@ -1,10 +1,12 @@
 import crypto from "crypto";
 import { getDb } from "./cf-env.server";
-import { mapPot, type RawRow } from "@/db/mappers";
+import { mapPot, placeholders, type RawRow } from "@/db/mappers";
+import type { AuditSource } from "@/db/types";
+import { buildAuditStatement, resolveAuditActor } from "./audit.server";
 import type { LinkableJar } from "./jar-types";
 import { collectSubtreeIds } from "./jar-totals";
 import { adoptOutsidePeople } from "./people-repair.server";
-import { toPotConfig, type EntryDirection, type PotRow } from "./pot-types";
+import { toPotConfig, type EntryDirection } from "./pot-types";
 import { getOptionalUserId, requireUserId } from "./session.server";
 import { loadSubtree, resolveScope } from "./pot-scope.server";
 
@@ -15,6 +17,7 @@ export async function createSubJar(
     name: string;
     currency?: string | undefined;
     currencySymbol?: string | undefined;
+    auditSource?: AuditSource | undefined;
   },
 ) {
   const { resolved, scope } = await resolveScope(token, input.parentPotId);
@@ -22,22 +25,29 @@ export async function createSubJar(
 
   const db = await getDb();
   const id = crypto.randomUUID();
-  const row = await db
-    .prepare(
-      `INSERT INTO pots (id, name, currency, currency_symbol, owner_user_id, parent_pot_id)
-       VALUES (?, ?, ?, ?, ?, ?)
-       RETURNING *`,
-    )
-    .bind(
-      id,
-      input.name,
-      input.currency ?? resolved.pot.currency,
-      input.currencySymbol ?? resolved.pot.currency_symbol,
-      resolved.ownerUserId,
-      scope.id,
-    )
-    .first<RawRow>();
+  const currency = input.currency ?? resolved.pot.currency;
+  const currencySymbol = input.currencySymbol ?? resolved.pot.currency_symbol;
+  const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
 
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO pots (id, name, currency, currency_symbol, owner_user_id, parent_pot_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(id, input.name, currency, currencySymbol, resolved.ownerUserId, scope.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "create",
+      entity: "pot",
+      entityId: id,
+      after: { name: input.name, parent_pot_id: scope.id, currency },
+    }),
+  ]);
+
+  const row = await db.prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`).bind(id).first<RawRow>();
   if (!row) throw new Error("Failed to create sub-jar");
   return toPotConfig(mapPot(row));
 }
@@ -58,7 +68,7 @@ export async function listLinkableJars(
       `SELECT p.id, p.name, p.currency, p.currency_symbol, p.parent_pot_id, p.owner_user_id
        FROM saved_jars sj
        JOIN pots p ON p.id = sj.pot_id
-       WHERE sj.user_id = ? AND sj.role = 'owner'`,
+       WHERE sj.user_id = ? AND sj.role = 'owner' AND p.deleted_at IS NULL`,
     )
     .bind(userId)
     .all<RawRow>();
@@ -92,7 +102,7 @@ export async function linkSubJar(
 
   const db = await getDb();
   const childRaw = await db
-    .prepare(`SELECT * FROM pots WHERE id = ? LIMIT 1`)
+    .prepare(`SELECT * FROM pots WHERE id = ? AND deleted_at IS NULL LIMIT 1`)
     .bind(childPotId)
     .first<RawRow>();
   const child = childRaw ? mapPot(childRaw) : null;
@@ -114,7 +124,20 @@ export async function linkSubJar(
   const joinedIds = [...new Set([...tree.map((pot) => pot.id), ...childTree.map((pot) => pot.id)])];
   await adoptOutsidePeople(resolved.pot.id, joinedIds);
 
-  await db.prepare(`UPDATE pots SET parent_pot_id = ? WHERE id = ?`).bind(scope.id, child.id).run();
+  const audit = await resolveAuditActor(resolved.link.id);
+  await db.batch([
+    db.prepare(`UPDATE pots SET parent_pot_id = ? WHERE id = ?`).bind(scope.id, child.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "link",
+      entity: "pot",
+      entityId: child.id,
+      before: { parent_pot_id: null },
+      after: { parent_pot_id: scope.id },
+    }),
+  ]);
   return { ok: true, potId: child.id, name: child.name };
 }
 
@@ -128,7 +151,20 @@ export async function unlinkSubJar(token: string, potId: string) {
   await adoptOutsidePeople(scope.parent_pot_id, remainingTreeIds);
 
   const db = await getDb();
-  await db.prepare(`UPDATE pots SET parent_pot_id = NULL WHERE id = ?`).bind(scope.id).run();
+  const audit = await resolveAuditActor(resolved.link.id);
+  await db.batch([
+    db.prepare(`UPDATE pots SET parent_pot_id = NULL WHERE id = ?`).bind(scope.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "unlink",
+      entity: "pot",
+      entityId: scope.id,
+      before: { parent_pot_id: scope.parent_pot_id },
+      after: { parent_pot_id: null },
+    }),
+  ]);
   return { ok: true };
 }
 
@@ -136,20 +172,108 @@ export async function renameSubJar(token: string, potId: string, name: string) {
   const { resolved, scope } = await resolveScope(token, potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can rename jars");
   const db = await getDb();
-  await db.prepare(`UPDATE pots SET name = ? WHERE id = ?`).bind(name, scope.id).run();
+  const audit = await resolveAuditActor(resolved.link.id);
+  await db.batch([
+    db.prepare(`UPDATE pots SET name = ? WHERE id = ? AND deleted_at IS NULL`).bind(name, scope.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "update",
+      entity: "pot",
+      entityId: scope.id,
+      before: { name: scope.name },
+      after: { name },
+    }),
+  ]);
   return { ok: true };
 }
 
-export async function deleteSubJar(token: string, potId: string) {
-  const { resolved, scope } = await resolveScope(token, potId);
+/**
+ * Soft-deletes a sub-jar and its entire subtree under one shared `delete_group`
+ * so the sub-jar, its entries, repeats, people, and parent transfer entries can
+ * be restored together within 30 days.
+ *
+ * Intentionally skips `onPotDeleted` (R2 + xAI sweep) so Jar Brain files stay
+ * intact for restore; `purgeExpiredSoftDeletes` runs `onPotDeleted` when expired
+ * rows are hard-deleted after 30 days.
+ */
+export async function deleteSubJar(
+  token: string,
+  potId: string,
+  auditSource?: AuditSource,
+) {
+  const { resolved, scope, tree } = await resolveScope(token, potId);
   if (resolved.link.role !== "owner") throw new Error("Only owners can delete jars");
   if (scope.id === resolved.pot.id) throw new Error("You can't delete the top jar from here");
 
   const db = await getDb();
-  const { onPotDeleted } = await import("@/brain/sources.server");
-  await onPotDeleted(scope.id);
-  await db.prepare(`DELETE FROM entries WHERE transfer_pot_id = ?`).bind(scope.id).run();
-  await db.prepare(`DELETE FROM pots WHERE id = ?`).bind(scope.id).run();
+  const subtreeIds = [...collectSubtreeIds(tree, scope.id)];
+  const ph = placeholders(subtreeIds.length);
+  const audit = await resolveAuditActor(resolved.link.id, auditSource);
+  const nowIso = new Date().toISOString();
+  const deleteGroup = crypto.randomUUID();
+
+  await db.batch([
+    // 1. Soft-delete parent transfer entries pointing into the deleted subtree
+    //    (keeps today's rule that moved money returns to the parent).
+    db
+      .prepare(
+        `UPDATE entries
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE transfer_pot_id IN (${ph}) AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
+    // 2. Soft-delete all entries inside the subtree.
+    db
+      .prepare(
+        `UPDATE entries
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE pot_id IN (${ph}) AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
+    // 3. Soft-delete all repeats inside the subtree.
+    db
+      .prepare(
+        `UPDATE recurring_entries
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE pot_id IN (${ph}) AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
+    // 4. Soft-delete all people belonging to pots inside the subtree.
+    db
+      .prepare(
+        `UPDATE people
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE pot_id IN (${ph}) AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
+    // 5. Soft-delete the sub-jar and its descendant pots.
+    db
+      .prepare(
+        `UPDATE pots
+         SET deleted_at = ?, deleted_by = ?, delete_group = ?
+         WHERE id IN (${ph}) AND deleted_at IS NULL`,
+      )
+      .bind(nowIso, audit.actor, deleteGroup, ...subtreeIds),
+    // 6. Audit record.
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "delete",
+      entity: "pot",
+      entityId: scope.id,
+      before: {
+        name: scope.name,
+        parent_pot_id: scope.parent_pot_id,
+        subtree_ids: subtreeIds,
+        delete_group: deleteGroup,
+      },
+      after: null,
+    }),
+  ]);
+
   return { ok: true };
 }
 
@@ -163,6 +287,7 @@ export async function allocateToSubJar(
     amount: number;
     entryDate: string;
     note?: string | undefined;
+    auditSource?: AuditSource | undefined;
   },
 ) {
   const { resolved, scope, tree } = await resolveScope(token, input.fromPotId);
@@ -180,6 +305,7 @@ export async function allocateToSubJar(
     const created = await createSubJar(token, {
       parentPotId: scope.id,
       name: input.newSubJarName,
+      auditSource: input.auditSource,
     });
     createdId = created.id;
     child = { id: created.id, name: created.name };
@@ -197,6 +323,7 @@ export async function allocateToSubJar(
   const childEntryId = crypto.randomUUID();
   const parentNote = input.note ?? (intoChild ? `To ${child.name}` : `From ${child.name}`);
   const childNote = input.note ?? (intoChild ? `From ${scope.name}` : `To ${scope.name}`);
+  const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
 
   try {
     await db.batch([
@@ -230,6 +357,21 @@ export async function allocateToSubJar(
           scope.id,
           group,
         ),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "create",
+        entity: "transfer",
+        entityId: group,
+        after: {
+          from_pot_id: intoChild ? scope.id : child.id,
+          to_pot_id: intoChild ? child.id : scope.id,
+          amount: input.amount,
+          entry_date: input.entryDate,
+          note: input.note ?? null,
+        },
+      }),
     ]);
 
     return {

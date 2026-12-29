@@ -20,6 +20,7 @@ import {
   updatePotSettings,
   upsertPerson,
   deletePerson,
+  restoreDeleteGroup,
 } from "@/lib/pots.functions";
 import type {
   PersonDraft,
@@ -31,7 +32,7 @@ import type {
 type EntryValues = {
   direction: "in" | "out";
   amount: number;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate: string;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;
@@ -45,7 +46,7 @@ type EntryEdit = {
   id: string;
   direction?: "in" | "out" | undefined;
   amount?: number | undefined;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate?: string | undefined;
   note?: string | undefined;
   recurrence?: RecurrenceDraft | undefined;
@@ -85,8 +86,13 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const unlinkSubJarFn = useServerFn(unlinkSubJar);
   const renameSubJarFn = useServerFn(renameSubJar);
   const deleteSubJarFn = useServerFn(deleteSubJar);
+  const restoreDeleteGroupFn = useServerFn(restoreDeleteGroup);
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["pot", token] });
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["pot", token] });
+    void queryClient.invalidateQueries({ queryKey: ["pot-deleted", token] });
+    void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
+  };
   const onError = (err: Error) => notify.fail(err.message);
 
   // Amounts are entered as major units but stored as integer minor units.
@@ -112,13 +118,12 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           },
         });
       }
-      if (!personId) throw new Error("Who is this for?");
       return createEntryFn({
         data: {
           token,
           ...scope,
           ...rest,
-          personId,
+          ...(personId ? { personId } : {}),
           amount: minor,
         },
       });
@@ -162,7 +167,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (values: {
       ruleId: string;
       amount: number;
-      personId: string;
+      personId?: string | null | undefined;
       entryDate: string;
       note: string;
       frequency: RecurrenceDraft["frequency"];
@@ -173,7 +178,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           token,
           ruleId: values.ruleId,
           amount: toMinorUnits(values.amount),
-          personId: values.personId,
+          ...(values.personId !== undefined ? { personId: values.personId } : {}),
           nextDate: values.entryDate,
           frequency: values.frequency,
           note: values.note,
@@ -196,7 +201,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           entryId: values.id,
           ...(values.direction ? { direction: values.direction } : {}),
           ...(values.amount !== undefined ? { amount: toMinorUnits(values.amount) } : {}),
-          ...(values.personId ? { personId: values.personId } : {}),
+          ...(values.personId !== undefined ? { personId: values.personId } : {}),
           ...(values.entryDate ? { entryDate: values.entryDate } : {}),
           ...(values.note !== undefined ? { note: values.note } : {}),
           ...(values.recurrence ? { recurrence: values.recurrence } : {}),
@@ -331,6 +336,15 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     onError,
   });
 
+  const restoreDeleteGroupMutation = useMutation({
+    mutationFn: (deleteGroup: string) => restoreDeleteGroupFn({ data: { token, deleteGroup } }),
+    onSuccess: () => {
+      invalidate();
+      notify.ok("Restored");
+    },
+    onError,
+  });
+
   return {
     setRecurringPaused: setRecurringPausedMutation,
     cancelRecurring: cancelRecurringMutation,
@@ -340,6 +354,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     unlinkSubJar: unlinkSubJarMutation,
     renameSubJar: renameSubJarMutation,
     deleteSubJar: deleteSubJarMutation,
+    restoreDeleteGroup: restoreDeleteGroupMutation,
     createEntry: createEntryMutation,
     updateEntry: updateEntryMutation,
     deleteEntry: deleteEntryMutation,

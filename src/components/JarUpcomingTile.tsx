@@ -15,6 +15,8 @@ interface JarUpcomingTileProps {
   people: Person[];
   currencySymbol: string;
   canEdit: boolean;
+  personRequired?: boolean | undefined;
+  today?: string | undefined;
   onEdit: (entryId: string) => void;
   onDelete: (entryId: string) => void;
   onTogglePause: (ruleId: string, paused: boolean) => void;
@@ -42,6 +44,8 @@ export function JarUpcomingTile({
   people,
   currencySymbol,
   canEdit,
+  personRequired = true,
+  today,
   onEdit,
   onDelete,
   onTogglePause,
@@ -177,6 +181,8 @@ export function JarUpcomingTile({
           endDate={null}
           people={people}
           currencySymbol={currencySymbol}
+          personRequired={personRequired}
+          today={today}
           onClose={() => setEditingRepeat(null)}
           onSave={(values) => {
             onSaveRepeat(values);

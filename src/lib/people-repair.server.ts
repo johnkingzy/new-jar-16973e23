@@ -13,12 +13,18 @@ export async function adoptOutsidePeople(homePotId: string, treeIds: string[]): 
   const ph = placeholders(treeIds.length);
 
   const [peopleRes, entryRes, recurringRes] = await Promise.all([
-    db.prepare(`SELECT * FROM people WHERE pot_id IN (${ph})`).bind(...treeIds).all<RawRow>(),
+    db
+      .prepare(`SELECT * FROM people WHERE pot_id IN (${ph}) AND deleted_at IS NULL`)
+      .bind(...treeIds)
+      .all<RawRow>(),
     db
       .prepare(
         `SELECT DISTINCT p.* FROM entries e
          JOIN people p ON p.id = e.person_id
-         WHERE e.pot_id IN (${ph}) AND e.person_id IS NOT NULL`,
+         WHERE e.pot_id IN (${ph})
+           AND e.deleted_at IS NULL
+           AND e.person_id IS NOT NULL
+           AND p.deleted_at IS NULL`,
       )
       .bind(...treeIds)
       .all<RawRow>(),
@@ -26,7 +32,10 @@ export async function adoptOutsidePeople(homePotId: string, treeIds: string[]): 
       .prepare(
         `SELECT DISTINCT p.* FROM recurring_entries r
          JOIN people p ON p.id = r.person_id
-         WHERE r.pot_id IN (${ph}) AND r.person_id IS NOT NULL`,
+         WHERE r.pot_id IN (${ph})
+           AND r.deleted_at IS NULL
+           AND r.person_id IS NOT NULL
+           AND p.deleted_at IS NULL`,
       )
       .bind(...treeIds)
       .all<RawRow>(),
@@ -50,11 +59,17 @@ export async function adoptOutsidePeople(homePotId: string, treeIds: string[]): 
 
     const [origEntriesRow, origRecurringRow] = await Promise.all([
       db
-        .prepare(`SELECT COUNT(*) AS cnt FROM entries WHERE pot_id = ? AND person_id = ?`)
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM entries
+           WHERE pot_id = ? AND person_id = ? AND deleted_at IS NULL`,
+        )
         .bind(person.pot_id, person.id)
         .first<{ cnt: number }>(),
       db
-        .prepare(`SELECT COUNT(*) AS cnt FROM recurring_entries WHERE pot_id = ? AND person_id = ?`)
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM recurring_entries
+           WHERE pot_id = ? AND person_id = ? AND deleted_at IS NULL`,
+        )
         .bind(person.pot_id, person.id)
         .first<{ cnt: number }>(),
     ]);

@@ -18,12 +18,14 @@ function PersonPicks({
   onChange,
   options,
   label,
+  allowClear = false,
   onAdd,
 }: {
-  value?: string;
-  onChange?: (value: string) => void;
+  value?: string | undefined;
+  onChange?: (value: string | undefined) => void;
   options: { label: string; value: string }[];
   label: string;
+  allowClear?: boolean | undefined;
   onAdd?: (() => void) | undefined;
 }) {
   return (
@@ -36,7 +38,9 @@ function PersonPicks({
           aria-checked={value === option.value}
           className="person-pick"
           data-on={value === option.value}
-          onClick={() => onChange?.(option.value)}
+          onClick={() =>
+            onChange?.(allowClear && value === option.value ? undefined : option.value)
+          }
         >
           {option.label}
         </button>
@@ -56,7 +60,7 @@ const DATE_FORMAT = "YYYY-MM-DD";
 type EntryFormValues = {
   direction: "in" | "out";
   amount: number;
-  personId?: string | undefined;
+  personId?: string | null | undefined;
   entryDate: string;
   note: string;
   recurrence?: RecurrenceDraft | undefined;
@@ -107,6 +111,10 @@ interface EntryFormProps {
   alreadyRepeating?: boolean | undefined;
   /** Editing a live rule: frequency is always on, date is the next occurrence. */
   editRepeat?: boolean | undefined;
+  /** Whether a person is required for entries on this jar (default true). */
+  personRequired?: boolean | undefined;
+  /** Today's YYYY-MM-DD in the jar's timezone. */
+  today?: string | undefined;
   initialValues?:
     | {
         amount?: number | undefined;
@@ -136,6 +144,8 @@ export function EntryForm({
   allowRecurring = false,
   alreadyRepeating = false,
   editRepeat = false,
+  personRequired = true,
+  today,
   initialValues,
 }: EntryFormProps) {
   const [form] = Form.useForm<FormShape>();
@@ -170,7 +180,7 @@ export function EntryForm({
     const newName = values.newJarName?.trim();
     if (chosen === NEW_JAR && (!newName || direction !== "in")) return;
     const toJar = chosen !== HERE;
-    if (!toJar && !values.personId) return;
+    if (!toJar && personRequired && !values.personId) return;
     const recurring = !toJar && (editRepeat || (allowRecurring && values.repeats));
     const endDate = values.endDate?.format(DATE_FORMAT);
 
@@ -179,7 +189,7 @@ export function EntryForm({
     onSubmit({
       direction,
       amount: values.amount,
-      ...(toJar || !values.personId ? {} : { personId: values.personId }),
+      ...(toJar ? {} : { personId: values.personId ?? null }),
       entryDate: values.entryDate.format(DATE_FORMAT),
       note: values.note?.trim() ?? "",
       ...(recurring
@@ -212,8 +222,10 @@ export function EntryForm({
       initialValues={{
         direction: defaultDirection,
         amount: initialValues?.amount !== undefined ? initialValues.amount / 100 : null,
-        personId: initialValues?.personId ?? people.find((p) => !p.archived)?.id,
-        entryDate: dayjs(initialValues?.entryDate ?? todayISO()),
+        personId:
+          initialValues?.personId ??
+          (personRequired ? people.find((p) => !p.archived)?.id : undefined),
+        entryDate: dayjs(initialValues?.entryDate ?? today ?? todayISO()),
         note: initialValues?.note ?? "",
         repeats: editRepeat,
         frequency: initialValues?.frequency ?? ("monthly" as RecurrenceFrequency),
@@ -294,29 +306,40 @@ export function EntryForm({
       )}
 
       {filingToJar ? null : people.length === 0 ? (
-        <div
-          className="mb-4 space-y-3 rounded-2xl p-3"
-          style={{ background: "var(--color-secondary)" }}
-        >
-          <div className="text-sm font-semibold">Add someone first</div>
-          <div className="text-sm text-muted-foreground">
-            {isIn
-              ? "Every drop in is from someone. There's nobody on this jar yet."
-              : "Every take out is for someone. There's nobody on this jar yet."}
+        personRequired ? (
+          <div
+            className="mb-4 space-y-3 rounded-2xl p-3"
+            style={{ background: "var(--color-secondary)" }}
+          >
+            <div className="text-sm font-semibold">Add someone first</div>
+            <div className="text-sm text-muted-foreground">
+              {isIn
+                ? "Every drop in is from someone. There's nobody on this jar yet."
+                : "Every take out is for someone. There's nobody on this jar yet."}
+            </div>
+            {onAddPerson && (
+              <Button size="large" block icon={<UserPlus size={16} />} onClick={onAddPerson}>
+                Add a person
+              </Button>
+            )}
           </div>
-          {onAddPerson && (
-            <Button size="large" block icon={<UserPlus size={16} />} onClick={onAddPerson}>
-              Add a person
-            </Button>
-          )}
-        </div>
+        ) : null
       ) : (
         <Form.Item
           name="personId"
-          label={isIn ? "From" : "For"}
-          rules={[{ required: true, message: isIn ? "Who is this from?" : "Who is this for?" }]}
+          label={personRequired ? (isIn ? "From" : "For") : isIn ? "From (optional)" : "For (optional)"}
+          rules={
+            personRequired
+              ? [{ required: true, message: isIn ? "Who is this from?" : "Who is this for?" }]
+              : []
+          }
         >
-          <PersonPicks options={personOptions} label={isIn ? "From" : "For"} onAdd={onAddPerson} />
+          <PersonPicks
+            options={personOptions}
+            label={isIn ? "From" : "For"}
+            allowClear={!personRequired}
+            onAdd={onAddPerson}
+          />
         </Form.Item>
       )}
 
@@ -414,7 +437,7 @@ export function EntryForm({
           type="primary"
           htmlType="submit"
           block
-          disabled={people.length === 0 && !filingToJar}
+          disabled={personRequired && people.length === 0 && !filingToJar}
           style={
             lockDirection
               ? {

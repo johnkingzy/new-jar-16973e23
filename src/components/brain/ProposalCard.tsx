@@ -37,6 +37,7 @@ export function EntryProposalCard({
   jars,
   currencySymbol,
   canEdit,
+  requirePerson = true,
   confirming,
   resolution,
   onConfirm,
@@ -49,6 +50,7 @@ export function EntryProposalCard({
   jars: PotNode[];
   currencySymbol: string;
   canEdit: boolean;
+  requirePerson?: boolean | undefined;
   confirming: boolean;
   resolution?: BrainProposalResolution | undefined;
   onConfirm: (
@@ -61,7 +63,10 @@ export function EntryProposalCard({
   const [local, setLocal] = useState(overlays);
   const { acting, setActing } = useWhichAction(confirming);
   const active = people.filter((p) => !p.archived);
-  const ready = useMemo(() => everyFactHasPerson(facts, local), [facts, local]);
+  const ready = useMemo(
+    () => !requirePerson || everyFactHasPerson(facts, local),
+    [requirePerson, facts, local],
+  );
 
   if (resolution) return <ResolvedSummary resolution={resolution} />;
 
