@@ -16,6 +16,12 @@ export type AdjustmentStatus = "open" | "restored" | "closed";
 export type EntryState = "pending" | "posted" | "void" | "matched";
 export type DueItemKind = "statement" | "bill" | "invoice" | "other";
 export type DueItemStatus = "open" | "paid" | "overdue";
+export type ApiTokenScope =
+  | "pots:read"
+  | "pots:write"
+  | "pots:import"
+  | "pots:delete"
+  | "pots:confirm";
 
 export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
@@ -218,6 +224,27 @@ export interface DueItemRow {
   created_at: string;
 }
 
+export interface ApiTokenRow {
+  id: string;
+  owner_user_id: string;
+  root_pot_id: string;
+  name: string;
+  token_hash: string;
+  scopes: ApiTokenScope[];
+  expires_at: string | null;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface MerchantPotRuleRow {
+  id: string;
+  root_pot_id: string;
+  merchant_pattern: string;
+  target_pot_id: string;
+  created_at: string;
+}
+
 export interface JarBrainRow {
   id: string;
   pot_id: string;
@@ -229,7 +256,9 @@ export interface JarBrainRow {
 export interface BrainSourceRow {
   id: string;
   brain_id: string;
-  uploaded_by: string;
+  uploaded_by: string | null;
+  source_kind?: "upload" | "integration";
+  pushed_by_token_id?: string | null;
   filename: string;
   mime: string;
   byte_size: number;
@@ -261,6 +290,10 @@ export interface BrainFactRow {
   dedup_key: string;
   matched_entry_id: string | null;
   booked_entry_id: string | null;
+  entry_state?: "pending" | "posted";
+  external_id?: string | null;
+  account_ref?: string | null;
+  duplicate_of?: string | null;
   created_at: string;
   updated_at: string;
 }

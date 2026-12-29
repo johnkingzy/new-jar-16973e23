@@ -1,5 +1,7 @@
 import type {
   AllocationRow,
+  ApiTokenRow,
+  ApiTokenScope,
   AuditLogRow,
   BrainFactRow,
   BrainIngestJobRow,
@@ -244,6 +246,21 @@ export function mapDueItem(row: RawRow): DueItemRow {
     deleted_at: (row["deleted_at"] as string | null) ?? null,
     deleted_by: (row["deleted_by"] as string | null) ?? null,
     delete_group: (row["delete_group"] as string | null) ?? null,
+    created_at: String(row["created_at"]),
+  };
+}
+
+export function mapApiToken(row: RawRow): ApiTokenRow {
+  return {
+    id: String(row["id"]),
+    owner_user_id: String(row["owner_user_id"]),
+    root_pot_id: String(row["root_pot_id"]),
+    name: String(row["name"]),
+    token_hash: String(row["token_hash"]),
+    scopes: parseStringArray(row["scopes"]) as ApiTokenScope[],
+    expires_at: (row["expires_at"] as string | null) ?? null,
+    revoked_at: (row["revoked_at"] as string | null) ?? null,
+    last_used_at: (row["last_used_at"] as string | null) ?? null,
     created_at: String(row["created_at"]),
   };
 }
