@@ -89,7 +89,7 @@
   --secondary: #f3f2ed;
   --secondary-foreground: #141413;
   --muted: #f3f2ed;
-  --muted-foreground: #52504a;
+  --muted-foreground: #4a4944;
   --accent: #efede6;
   --accent-foreground: #141413;
 
@@ -156,7 +156,7 @@
   --secondary: #19191e;
   --secondary-foreground: #fafafa;
   --muted: #19191e;
-  --muted-foreground: #a6a6b2;
+  --muted-foreground: #b4b4c0;
   --accent: #1d1d22;
   --accent-foreground: #fafafa;
 
@@ -224,7 +224,11 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    letter-spacing: -0.006em;
+    font-size: 15px;
+    line-height: 1.6;
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   h1,
@@ -232,7 +236,8 @@
   h3 {
     font-family: var(--font-display);
     font-optical-sizing: auto;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
   }
 
   button:focus-visible,

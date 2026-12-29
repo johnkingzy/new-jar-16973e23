@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button, Result, Spin } from "antd";
 import { ChevronRight, LogOut, Plus } from "lucide-react";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { CreateJarModal } from "@/components/CreateJarModal";
 import { JarBrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ClaimPendingJarPrompt } from "@/components/ClaimJarPrompt";
@@ -45,6 +46,7 @@ function JarsPage() {
     role: ShareRole;
   } | null>(null);
   const [claiming, setClaiming] = useState(false);
+  const [createJarOpen, setCreateJarOpen] = useState(false);
 
   const userId = user?.id;
 
@@ -129,11 +131,9 @@ function JarsPage() {
             <span>Money Jar</span>
           </Link>
           <div className="flex items-center gap-2.5">
-            <Link to="/">
-              <Button type="primary" icon={<Plus size={14} />}>
-                New jar
-              </Button>
-            </Link>
+            <Button type="primary" icon={<Plus size={15} />} onClick={() => setCreateJarOpen(true)}>
+              New jar
+            </Button>
             <ThemeToggle />
           </div>
         </div>
@@ -212,10 +212,10 @@ function JarsPage() {
                         className="flex items-center justify-between gap-4 px-5 py-4 text-foreground no-underline transition-colors hover:bg-accent"
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-[15px] font-medium text-foreground">
+                          <div className="truncate text-base font-medium text-foreground">
                             {jar.name}
                           </div>
-                          <div className="mt-0.5 text-xs text-muted-foreground">
+                          <div className="mt-1 text-sm text-muted-foreground">
                             {jar.role !== "owner" ? ROLE_LABEL[jar.role] : "Owner"}
                             {" · "}
                             {jar.currency}
@@ -233,19 +233,23 @@ function JarsPage() {
             ) : (
               <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center">
                 <p className="m-0 text-base font-medium text-foreground">No jars here yet</p>
-                <p className="mt-1.5 mb-5 text-sm text-muted-foreground">
+                <p className="mt-2 mb-6 text-[15px] text-muted-foreground">
                   Start a fresh jar, or open any shared jar link while signed in.
                 </p>
-                <Link to="/">
-                  <Button type="primary" icon={<Plus size={14} />}>
-                    Start your first jar
-                  </Button>
-                </Link>
+                <Button
+                  type="primary"
+                  icon={<Plus size={15} />}
+                  onClick={() => setCreateJarOpen(true)}
+                >
+                  Start your first jar
+                </Button>
               </div>
             )}
           </div>
         )}
       </main>
+
+      <CreateJarModal open={createJarOpen} onClose={() => setCreateJarOpen(false)} />
     </div>
   );
 }

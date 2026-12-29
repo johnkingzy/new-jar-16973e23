@@ -16,6 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { AuthJarModal, type AuthModalTab } from "@/components/AuthJarModal";
+import { CreateJarModal } from "@/components/CreateJarModal";
 import { JarBrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useNotify } from "@/hooks/use-notify";
@@ -241,6 +242,7 @@ function HomePage() {
   const [scrolled, setScrolled] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<AuthModalTab>("email");
+  const [createJarOpen, setCreateJarOpen] = useState(false);
 
   const [jarNameInput, setJarNameInput] = useState("");
   const [currencyCode, setCurrencyCode] = useState("CAD");
@@ -292,8 +294,7 @@ function HomePage() {
   };
 
   const focusBuilder = () => {
-    nameInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.setTimeout(() => nameInputRef.current?.focus(), 250);
+    setCreateJarOpen(true);
   };
 
   const handleCreateJar = async (e: React.FormEvent) => {
@@ -418,16 +419,16 @@ function HomePage() {
               transition={{ duration: 0.5, ease: EASE_CALM }}
               className="flex min-h-[calc(100svh-5.5rem)] flex-col justify-center space-y-6 lg:col-span-5 lg:min-h-0"
             >
-              <div className="space-y-3">
-                <p className="m-0 text-xs font-medium text-muted-foreground">
+              <div className="space-y-4">
+                <p className="m-0 text-sm font-medium text-muted-foreground">
                   No bank logins · Shareable by link · Free to start
                 </p>
 
-                <h1 className="font-editorial m-0 text-[44px] leading-[1.04] text-foreground sm:text-[56px]">
+                <h1 className="font-editorial m-0 text-[46px] leading-[1.08] text-foreground sm:text-[58px]">
                   Shared money, <span className="italic">clearly</span> organized.
                 </h1>
 
-                <p className="m-0 text-[15px] leading-relaxed text-muted-foreground">
+                <p className="m-0 text-base leading-relaxed text-muted-foreground">
                   Household bills, group trips, and shared expenses in one place. No spreadsheets
                   and no awkward math.
                 </p>
@@ -1094,14 +1095,14 @@ function HomePage() {
               <h2 className="font-editorial m-0 text-3xl text-foreground sm:text-4xl">
                 Ready to organize your <span className="italic">shared money</span>?
               </h2>
-              <p className="mx-auto mt-3 mb-8 max-w-md text-sm text-muted-foreground">
+              <p className="mx-auto mt-3.5 mb-8 max-w-md text-base leading-relaxed text-muted-foreground">
                 Create a jar in seconds. Save it to your email only when you want to.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
-                  onClick={focusBuilder}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-primary px-6 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                  onClick={() => setCreateJarOpen(true)}
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-primary px-6 text-[15px] font-medium text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   <span>Start your jar</span>
                   <ArrowRight size={15} />
@@ -1109,7 +1110,7 @@ function HomePage() {
                 <button
                   type="button"
                   onClick={() => openAuth("link")}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-secondary px-6 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+                  className="inline-flex min-h-[46px] items-center gap-2 rounded-full border border-border bg-secondary px-6 text-[15px] font-medium text-foreground transition-colors hover:bg-accent"
                 >
                   <span>Open existing jar</span>
                 </button>
@@ -1149,6 +1150,9 @@ function HomePage() {
           void navigate({ to: "/jars" });
         }}
       />
+
+      {/* Create Jar Modal */}
+      <CreateJarModal open={createJarOpen} onClose={() => setCreateJarOpen(false)} />
     </div>
   );
 }

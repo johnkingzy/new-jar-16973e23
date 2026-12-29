@@ -31,6 +31,7 @@ import {
   Users,
 } from "lucide-react";
 import { AuthJarModal } from "@/components/AuthJarModal";
+import { CreateJarModal } from "@/components/CreateJarModal";
 import { JarBrandMark } from "@/components/BrandMark";
 import { EntryForm } from "@/components/EntryForm";
 import { JarBrain } from "@/components/brain/JarBrain";
@@ -115,6 +116,7 @@ function JarShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [createJarOpen, setCreateJarOpen] = useState(false);
   const [justLinked, setJustLinked] = useState(false);
   const [linkedEmail, setLinkedEmail] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
@@ -379,12 +381,12 @@ function JarShell() {
             </button>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[13px] font-semibold text-foreground">{pot.name}</span>
-            <span className="shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+            <span className="truncate text-[15px] font-semibold text-foreground">{pot.name}</span>
+            <span className="shrink-0 rounded border border-border bg-secondary px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
               {pot.currency}
             </span>
           </div>
-          <div className="number-tabular mt-1 text-sm font-semibold text-foreground">
+          <div className="number-tabular mt-1.5 text-base font-semibold text-foreground">
             {balanceLabel}
           </div>
         </div>
@@ -401,7 +403,7 @@ function JarShell() {
               type="button"
               onClick={() => go(s.path)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex h-9 w-full items-center justify-between rounded-lg px-2.5 text-left text-[13px] transition-colors ${
+              className={`relative flex h-10 w-full items-center justify-between rounded-lg px-3 text-left text-[14.5px] transition-colors ${
                 isActive
                   ? "font-medium text-foreground"
                   : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
@@ -435,7 +437,7 @@ function JarShell() {
       {/* Sidebar Sub-jars Quick-List */}
       <div className="mt-6 flex-1 overflow-y-auto px-3 pb-3">
         <div className="mb-1.5 flex items-center justify-between px-2">
-          <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Sub-jars
           </span>
           {isOwner && (
@@ -458,9 +460,9 @@ function JarShell() {
                 key={child.id}
                 type="button"
                 onClick={() => openJar(child.id)}
-                className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 text-left text-[13.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
               >
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2.5">
                   <span
                     className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                       child.rollup > 0
@@ -472,7 +474,7 @@ function JarShell() {
                   />
                   <span className="truncate">{child.name}</span>
                 </span>
-                <span className="number-tabular shrink-0 text-[12px] text-foreground/80">
+                <span className="number-tabular shrink-0 text-[13px] text-foreground/85">
                   {child.rollup < 0 ? "−" : ""}
                   {formatCurrency(pot.currency_symbol, child.rollup)}
                 </span>
@@ -483,24 +485,28 @@ function JarShell() {
       </div>
 
       {/* Pinned Sidebar Footer */}
-      <div className="flex h-13 shrink-0 items-center justify-between border-t border-sidebar-border px-3">
+      <div className="flex h-14 shrink-0 items-center justify-between border-t border-sidebar-border px-3">
         <div className="flex items-center gap-1">
           {user && (
             <Link
               to="/jars"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
             >
-              <LayoutGrid size={13} />
+              <LayoutGrid size={14} />
               <span>Jars</span>
             </Link>
           )}
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          <button
+            type="button"
+            onClick={() => {
+              setMobileNavOpen(false);
+              setCreateJarOpen(true);
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
           >
-            <Plus size={13} />
+            <Plus size={14} />
             <span>New jar</span>
-          </Link>
+          </button>
         </div>
         <ThemeToggle />
       </div>
@@ -595,9 +601,9 @@ function JarShell() {
                 <button
                   type="button"
                   onClick={() => setShareOpen(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
-                  <Share2 size={13} strokeWidth={1.7} />
+                  <Share2 size={14} strokeWidth={1.7} />
                   <span className="hidden sm:inline">Share</span>
                 </button>
               )}
@@ -607,18 +613,18 @@ function JarShell() {
                   <button
                     type="button"
                     onClick={() => money.openIn()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
                   >
-                    <Plus size={13} strokeWidth={2} />
+                    <Plus size={14} strokeWidth={2} />
                     <span className="hidden sm:inline">Add money</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => money.openOut()}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary px-4 text-xs font-medium text-primary-foreground shadow-sm transition-all hover:opacity-90"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition-all hover:opacity-90"
                   >
-                    <Minus size={13} strokeWidth={2} />
+                    <Minus size={14} strokeWidth={2} />
                     <span className="hidden sm:inline">Log expense</span>
                   </button>
                 </>
@@ -641,13 +647,13 @@ function JarShell() {
                 <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
                   {/* Left Primary Balance Block */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground">
+                    <div className="text-sm font-medium text-muted-foreground">
                       Available balance · {pot.currency}
                     </div>
-                    <h1 className="number-tabular mt-2 mb-0 text-4xl leading-none font-semibold tracking-tight text-foreground sm:text-[42px]">
+                    <h1 className="number-tabular mt-2.5 mb-0 text-4xl leading-none font-semibold tracking-tight text-foreground sm:text-[44px]">
                       {balanceLabel}
                     </h1>
-                    <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                    <div className="mt-3.5 flex items-center gap-2 text-[15px] text-muted-foreground">
                       <span className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`} />
                       <span>{summarySentence}</span>
                     </div>
@@ -656,23 +662,23 @@ function JarShell() {
                   {/* Right KPI Ledger Strip */}
                   <div className="grid grid-cols-3 gap-6 border-t border-border pt-4 md:gap-8 md:border-t-0 md:border-l md:pt-0 md:pl-8">
                     <div>
-                      <div className="mb-1 text-xs text-muted-foreground">Put in</div>
+                      <div className="mb-1 text-sm text-muted-foreground">Put in</div>
                       <div
-                        className="number-tabular text-base font-medium"
+                        className="number-tabular text-lg font-medium"
                         style={{ color: "var(--color-money-in)" }}
                       >
                         +{inflowLabel}
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 text-xs text-muted-foreground">Spent</div>
-                      <div className="number-tabular text-base font-medium text-foreground">
+                      <div className="mb-1 text-sm text-muted-foreground">Spent</div>
+                      <div className="number-tabular text-lg font-medium text-foreground">
                         −{outflowLabel}
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 text-xs text-muted-foreground">Sub-jars</div>
-                      <div className="number-tabular text-base font-medium text-foreground">
+                      <div className="mb-1 text-sm text-muted-foreground">Sub-jars</div>
+                      <div className="number-tabular text-lg font-medium text-foreground">
                         {data.children.length}
                       </div>
                     </div>
@@ -857,6 +863,9 @@ function JarShell() {
           activeJar={{ token, name: pot.name }}
           onVerified={(address) => linkJarToEmail(address)}
         />
+
+        {/* Create New Jar Modal */}
+        <CreateJarModal open={createJarOpen} onClose={() => setCreateJarOpen(false)} />
 
         <KeepJarDialog
           open={keepOpen && isOwner && !data.savedToAccount && !justLinked}
