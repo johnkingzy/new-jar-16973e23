@@ -4049,9 +4049,17 @@ body:has(.ant-drawer-open) .float-money {
 .jar-app .ant-input-number,
 .jar-app .ant-select-selector,
 .jar-app .ant-picker {
-  border-radius: 6px !important;
+  border-radius: 8px !important;
   border-color: var(--color-border) !important;
   background: var(--color-background) !important;
+}
+.jar-app .ant-input-affix-wrapper > .ant-input,
+.jar-app .ant-input-affix-wrapper > .ant-input:focus,
+.jar-app .ant-input-affix-wrapper > .ant-input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 .jar-app .ant-modal-content,
 .jar-app .ant-drawer-content {
