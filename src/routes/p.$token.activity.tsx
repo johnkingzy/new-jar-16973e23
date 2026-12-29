@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { Dayjs } from "dayjs";
 import { DatePicker, Input, Select } from "antd";
-import { Search } from "lucide-react";
+import { Minus, Plus, Search } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EntryEditModal } from "@/components/EntryEditModal";
 import { EntryRow } from "@/components/EntryRow";
 import { JarUpcomingTile } from "@/components/JarUpcomingTile";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
+import { useMoneyActions } from "@/lib/jar-actions";
 import {
   formatCurrency,
   formatHeadingDay,
@@ -76,6 +77,7 @@ const DIRECTIONS = [
 
 function ActivityPage() {
   const { data, token, scopeId, canEdit } = useJarSection();
+  const money = useMoneyActions();
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
   const [personId, setPersonId] = useState<string>("all");
@@ -123,14 +125,17 @@ function ActivityPage() {
   const showPerson = data.people.length >= 2;
   const commitments = summariseUpcoming(data.totals.balance, data.upcoming);
   const hasFilters =
-    personId !== "all" || direction !== "all" || Boolean(range?.[0] || range?.[1]) || Boolean(query.trim());
+    personId !== "all" ||
+    direction !== "all" ||
+    Boolean(range?.[0] || range?.[1]) ||
+    Boolean(query.trim());
 
   return (
     <div className="space-y-6">
       {preview.length > 0 && (
         <section
           aria-label="Coming up"
-          className="overflow-hidden rounded-2xl border border-border bg-card"
+          className="machined-card overflow-hidden rounded-2xl border border-border bg-card"
         >
           <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
             <h2 className="m-0 text-sm font-medium text-foreground">Coming up</h2>
@@ -226,21 +231,62 @@ function ActivityPage() {
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center">
-          <p className="m-0 text-base font-medium text-foreground">
+        <div className="machined-card rounded-2xl border border-border bg-card px-6 py-10 text-center">
+          {/* Tactile fading skeleton ledger preview */}
+          <div className="mx-auto mb-6 max-w-sm space-y-2.5" aria-hidden>
+            {[0.55, 0.32, 0.16].map((opacity, idx) => (
+              <div
+                key={idx}
+                style={{ opacity }}
+                className="flex items-center justify-between rounded-lg border border-border bg-secondary/40 px-3.5 py-2.5"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span className="h-6 w-6 rounded-md bg-foreground/10" />
+                  <div className="space-y-1.5 text-left">
+                    <div className="h-2.5 w-24 rounded bg-foreground/15" />
+                    <div className="h-2 w-14 rounded bg-foreground/10" />
+                  </div>
+                </div>
+                <div className="h-2.5 w-14 rounded bg-foreground/15" />
+              </div>
+            ))}
+          </div>
+
+          <p className="m-0 text-sm font-semibold text-foreground">
             {settled.length === 0 ? "No activity yet" : "Nothing matches your filters"}
           </p>
-          <p className="mt-1.5 mb-0 text-sm text-muted-foreground">
+          <p className="mt-1 mb-5 text-xs text-muted-foreground">
             {settled.length === 0
               ? "Add money or log an expense to get started."
               : "Try clearing one of your filters to see more entries."}
           </p>
+
+          {settled.length === 0 && canEdit && (
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => money.openIn()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                <Plus size={13} />
+                <span>Add money</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => money.openOut()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                <Minus size={13} />
+                <span>Log expense</span>
+              </button>
+            </div>
+          )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="machined-card overflow-hidden rounded-2xl border border-border bg-card">
           {groups.map((group) => (
             <section key={group.date}>
-              <h2 className="m-0 border-b border-border bg-secondary/35 px-5 py-2 text-xs font-medium text-muted-foreground">
+              <h2 className="m-0 border-b border-border bg-secondary/35 px-5 py-2 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 {formatHeadingDay(group.date)}
               </h2>
               <div>

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button, Result, Spin } from "antd";
 import { ChevronRight, LogOut, Plus } from "lucide-react";
 import { EmailCodeGate } from "@/components/EmailCodeGate";
+import { JarBrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ClaimPendingJarPrompt } from "@/components/ClaimJarPrompt";
 import { useNotify } from "@/hooks/use-notify";
@@ -28,16 +29,6 @@ export const Route = createFileRoute("/jars")({
   }),
   component: JarsPage,
 });
-
-function BrandMark() {
-  return (
-    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background">
-      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="2.2" />
-      </svg>
-    </span>
-  );
-}
 
 function JarsPage() {
   const navigate = useNavigate();
@@ -134,7 +125,7 @@ function JarsPage() {
             to="/"
             className="flex items-center gap-2.5 text-[15px] font-medium tracking-tight text-foreground no-underline"
           >
-            <BrandMark />
+            <JarBrandMark />
             <span>Money Jar</span>
           </Link>
           <div className="flex items-center gap-2.5">

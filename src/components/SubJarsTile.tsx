@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "antd";
-import { ChevronRight, Plus, Trash2, Unlink } from "lucide-react";
+import { ChevronRight, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SubJarDialog, type SubJarCreateValues } from "@/components/SubJarDialog";
 import { formatCurrency } from "@/lib/jar-format";
@@ -53,11 +53,13 @@ export function SubJarsTile({
     setPending(null);
   };
 
+  const maxPositive = Math.max(1, ...children.map((c) => Math.max(0, c.rollup)));
+
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="m-0 text-base font-medium text-foreground">Sub-jars</h2>
+          <h2 className="m-0 text-base font-semibold tracking-tight text-foreground">Sub-jars</h2>
           <p className="mt-0.5 mb-0 text-sm text-muted-foreground">
             Set money aside for specific goals inside {parentName}.
           </p>
@@ -70,66 +72,88 @@ export function SubJarsTile({
       </div>
 
       {children.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-card px-6 py-12 text-center">
-          <p className="m-0 text-base font-medium text-foreground">No sub-jars yet</p>
-          <p className="mt-1.5 mb-0 text-sm text-muted-foreground">
-            Create separate spaces for rent, groceries, travel, or anything you want to keep
-            distinct.
+        <div className="machined-card rounded-2xl border border-border bg-card px-6 py-12 text-center">
+          <p className="m-0 text-sm font-medium text-foreground">No sub-jars yet</p>
+          <p className="mt-1 mb-0 text-xs text-muted-foreground">
+            Create separate pots for rent, bills, groceries, or savings inside {parentName}.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {children.map((child) => (
-            <div
-              key={child.id}
-              className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/20"
-            >
-              <button
-                type="button"
-                onClick={() => onOpen(child.id)}
-                className="w-full text-left"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-foreground">{child.name}</span>
-                  <ChevronRight
-                    size={15}
-                    className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-                  />
-                </div>
-                <div className="number-tabular mt-2.5 text-2xl font-semibold text-foreground">
-                  {child.rollup < 0 ? "−" : ""}
-                  {formatCurrency(currencySymbol, child.rollup)}
-                </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {child.childCount > 0
-                    ? `${child.childCount} sub-jar${child.childCount === 1 ? "" : "s"} inside`
-                    : "Available"}
-                </div>
-              </button>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {children.map((child) => {
+            const fillPct =
+              child.rollup > 0 ? Math.max(6, Math.min(100, Math.round((child.rollup / maxPositive) * 100))) : 0;
 
-              {isOwner && (
-                <div className="mt-4 flex items-center justify-end gap-1 border-t border-border pt-3">
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label={`Move ${child.name} out of ${parentName}`}
-                    title="Move out as its own jar"
-                    onClick={() => setPending({ kind: "unlink", jar: child })}
-                    icon={<Unlink size={14} />}
-                  />
-                  <Button
-                    type="text"
-                    size="small"
-                    danger
-                    aria-label={`Delete ${child.name}`}
-                    title="Delete this sub-jar (recoverable for 30 days)"
-                    onClick={() => setPending({ kind: "delete", jar: child })}
-                    icon={<Trash2 size={14} />}
-                  />
+            return (
+              <div
+                key={child.id}
+                className="machined-card group relative flex flex-col justify-between overflow-hidden rounded-xl border border-border bg-card p-5 transition-all duration-200 hover:border-foreground/20"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpen(child.id)}
+                  className="w-full text-left"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {child.name}
+                    </span>
+                    <ChevronRight
+                      size={15}
+                      className="shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
+                    />
+                  </div>
+                  <div className="number-tabular mt-3 text-2xl font-semibold tracking-tight text-foreground">
+                    {child.rollup < 0 ? "−" : ""}
+                    {formatCurrency(currencySymbol, child.rollup)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] text-muted-foreground/70">
+                    {child.childCount > 0
+                      ? `${child.childCount} sub-jar${child.childCount === 1 ? "" : "s"}`
+                      : "Available"}
+                  </div>
+                </button>
+
+                <div className="mt-5 flex items-center justify-between border-t border-border pt-3">
+                  <span className="font-mono text-[11px] text-muted-foreground/60">
+                    {child.rollup > 0 ? "Funded" : child.rollup < 0 ? "Overdrawn" : "Ready"}
+                  </span>
+                  {isOwner && (
+                    <div className="flex items-center gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                      <button
+                        type="button"
+                        aria-label={`Move ${child.name} out of ${parentName}`}
+                        title="Move out as standalone jar"
+                        onClick={() => setPending({ kind: "unlink", jar: child })}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <RefreshCw size={13} strokeWidth={1.7} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${child.name}`}
+                        title="Delete this sub-jar (recoverable for 30 days)"
+                        onClick={() => setPending({ kind: "delete", jar: child })}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 size={13} strokeWidth={1.7} />
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
+
+                {/* Full-bleed 3px bottom micro-progress track */}
+                <div className="absolute right-0 bottom-0 left-0 h-[3px] bg-foreground/[0.04]">
+                  {fillPct > 0 && (
+                    <div
+                      className="h-full bg-emerald-500 transition-all duration-300"
+                      style={{ width: `${fillPct}%` }}
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

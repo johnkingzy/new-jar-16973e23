@@ -10,25 +10,32 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button, Drawer, Modal, Result } from "antd";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowLeftRight,
   CalendarClock,
+  Check,
   ChevronRight,
+  Copy,
   Layers,
   LayoutGrid,
   Menu,
   Minus,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings,
   Share2,
   Target,
   Users,
 } from "lucide-react";
+import { AuthJarModal } from "@/components/AuthJarModal";
+import { JarBrandMark } from "@/components/BrandMark";
 import { EntryForm } from "@/components/EntryForm";
 import { JarBrain } from "@/components/brain/JarBrain";
 import { MoneyActionsProvider } from "@/components/JarDock";
-import { KeepJarDialog, SaveJarBanner } from "@/components/KeepJar";
+import { KeepJarDialog } from "@/components/KeepJar";
 import { ClaimJarPrompt } from "@/components/ClaimJarPrompt";
 import { ShareManager } from "@/components/ShareManager";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -51,6 +58,7 @@ import {
   declineClaim,
   hasDeclinedClaim,
   JUST_CREATED_KEY,
+  stashPendingClaim,
   useAuthUser,
 } from "@/hooks/use-auth";
 
@@ -79,23 +87,15 @@ export const Route = createFileRoute("/p/$token")({
 });
 
 const NAV_ICONS: Record<string, React.ReactNode> = {
-  activity: <ArrowLeftRight size={16} strokeWidth={1.7} />,
-  plan: <Target size={16} strokeWidth={1.7} />,
-  jars: <Layers size={16} strokeWidth={1.7} />,
-  upcoming: <CalendarClock size={16} strokeWidth={1.7} />,
-  people: <Users size={16} strokeWidth={1.7} />,
-  settings: <Settings size={16} strokeWidth={1.7} />,
+  activity: <ArrowLeftRight size={15} strokeWidth={1.6} />,
+  plan: <Target size={15} strokeWidth={1.6} />,
+  jars: <Layers size={15} strokeWidth={1.6} />,
+  upcoming: <CalendarClock size={15} strokeWidth={1.6} />,
+  people: <Users size={15} strokeWidth={1.6} />,
+  settings: <Settings size={15} strokeWidth={1.6} />,
 };
 
-function BrandMark() {
-  return (
-    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-foreground text-background">
-      <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="2.2" />
-      </svg>
-    </span>
-  );
-}
+
 
 function JarShell() {
   const { token } = useParams({ from: "/p/$token" });
@@ -112,11 +112,15 @@ function JarShell() {
     null,
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [keepOpen, setKeepOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [justLinked, setJustLinked] = useState(false);
+  const [linkedEmail, setLinkedEmail] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
   const [claimDismissed, setClaimDismissed] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => setEntryDrawer(null),
@@ -131,6 +135,39 @@ function JarShell() {
       setKeepOpen(true);
     }
   }, [token]);
+
+  const canEditFlag =
+    data?.permission === "owner" ||
+    data?.permission === "editor" ||
+    data?.permission === "scoped_editor";
+
+  // Keyboard ergonomics: `[` toggles sidebar, `M` opens Add money, `E` opens Log expense
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "[") {
+        setSidebarCollapsed((v) => !v);
+      } else if (canEditFlag && (e.key === "m" || e.key === "M")) {
+        e.preventDefault();
+        setEntryDrawer({ dir: "in" });
+      } else if (canEditFlag && (e.key === "e" || e.key === "E")) {
+        e.preventDefault();
+        setEntryDrawer({ dir: "out" });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canEditFlag]);
 
   const activeSection = location.pathname.replace(`/p/${token}`, "").replace(/^\//, "");
   const activeNav = navSection(activeSection);
@@ -161,6 +198,7 @@ function JarShell() {
       await claimJarFn({ data: { token } });
       clearPendingClaim(token);
       setJustLinked(true);
+      setLinkedEmail(address);
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       queryClient.invalidateQueries({ queryKey: ["my-jars"] });
       notify.ok(`Saved to ${address}`);
@@ -177,6 +215,7 @@ function JarShell() {
       const result = await claimJarFn({ data: { token } });
       clearPendingClaim(token);
       setJustLinked(true);
+      setLinkedEmail(user?.email ?? null);
       setKeepOpen(false);
       queryClient.invalidateQueries({ queryKey: ["pot", token] });
       queryClient.invalidateQueries({ queryKey: ["my-jars"] });
@@ -192,17 +231,22 @@ function JarShell() {
     }
   };
 
+  const handleCopyJarLink = async () => {
+    const url = typeof window !== "undefined" ? `${window.location.origin}/p/${token}` : `/p/${token}`;
+    await navigator.clipboard.writeText(url);
+    setCopiedLink(true);
+    notify.ok("Link copied.");
+    window.setTimeout(() => setCopiedLink(false), 2000);
+  };
+
   if (isLoading) {
     return (
-      <div className="jar-app flex min-h-screen bg-background">
-        <aside className="hidden w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:block" />
-        <div className="flex-1 px-6 py-10 lg:px-12">
-          <div className="mx-auto max-w-4xl space-y-8">
-            <div className="space-y-3">
-              <div className="h-4 w-24 animate-pulse rounded bg-secondary" />
-              <div className="h-12 w-52 animate-pulse rounded bg-secondary" />
-            </div>
-            <div className="h-64 animate-pulse rounded-xl border border-border bg-card" />
+      <div className="jar-app flex h-screen overflow-hidden bg-background">
+        <aside className="hidden w-[252px] shrink-0 border-r border-sidebar-border bg-sidebar lg:block" />
+        <div className="flex-1 px-6 py-8 lg:px-10">
+          <div className="mx-auto max-w-5xl space-y-6">
+            <div className="h-32 animate-pulse rounded-2xl border border-border bg-card" />
+            <div className="h-64 animate-pulse rounded-2xl border border-border bg-card" />
           </div>
         </div>
       </div>
@@ -235,6 +279,9 @@ function JarShell() {
     permission === "owner" || permission === "editor" || permission === "scoped_editor";
   const canClaim = !authLoading && Boolean(user) && !data.savedToAccount && !justLinked;
   const claimDeclined = claimDismissed || hasDeclinedClaim(token);
+  const showEphemeralBar = !authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen;
+  const savedAddress = linkedEmail ?? (data.savedToAccount ? user?.email ?? null : null);
+
   const navItems: JarSection[] = JAR_SECTIONS.filter(
     (s) => s.nav && (!s.ownerOnly || isOwner) && (!s.planningOnly || data.settings.planning_enabled),
   );
@@ -253,31 +300,35 @@ function JarShell() {
   const balanceLabel = `${data.totals.balance < 0 ? "−" : ""}${formatCurrency(pot.currency_symbol, data.totals.balance)}`;
   const inflowLabel = formatCurrency(pot.currency_symbol, data.totals.in);
   const outflowLabel = formatCurrency(pot.currency_symbol, data.totals.out);
-  const retainedPct = share != null ? Math.max(0, Math.min(100, Math.round(share))) : 0;
 
   const summarySentence = (() => {
     if (!hasEntries && !next) return "Ready when you are. Add money or log your first expense.";
     if (status === "owe") {
       return next
         ? `Running short — next up is ${formatCurrency(pot.currency_symbol, next.amount)} on ${formatDay(next.date)}${nextPerson ? ` (${nextPerson.name})` : ""}.`
-        : "More has been spent than put in.";
+        : "More has gone out than come in.";
     }
     if (next) {
       const verb = next.direction === "out" ? "due" : "coming in";
       return `Next up: ${formatCurrency(pot.currency_symbol, next.amount)} ${verb} ${formatDay(next.date)}${nextPerson ? ` · ${nextPerson.name}` : ""}.`;
     }
-    if (share != null && share > 0) {
-      return `${retainedPct}% of what's been put in is still available.`;
+    if (data.children.length > 0) {
+      return `All caught up across ${data.children.length} sub-jar${data.children.length === 1 ? "" : "s"}.`;
     }
-    return "All settled up.";
+    if (share != null && share > 0) {
+      return `${Math.round(share)}% of what's been put in is still available.`;
+    }
+    return "All caught up.";
   })();
 
-  const statusTone =
+  const statusDotClass =
     status === "owe"
-      ? { label: "Short", dot: "bg-destructive" }
+      ? "bg-destructive"
       : status === "low"
-        ? { label: "Running low", dot: "bg-amber-500" }
-        : { label: "On track", dot: "bg-emerald-500" };
+        ? "bg-amber-500"
+        : hasEntries
+          ? "bg-emerald-500"
+          : "bg-muted-foreground/50";
 
   const money = {
     openIn: (intoPotId?: string) =>
@@ -291,20 +342,29 @@ function JarShell() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
-      {/* Brand */}
-      <div className="flex h-16 items-center justify-between px-5">
+      {/* Brand Header */}
+      <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <Link
           to={user ? "/jars" : "/"}
-          className="flex items-center gap-2.5 text-[15px] font-medium tracking-tight text-foreground no-underline"
+          className="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-foreground no-underline"
         >
-          <BrandMark />
+          <JarBrandMark />
           <span>Money Jar</span>
         </Link>
+        <button
+          type="button"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          title="Toggle sidebar ([)"
+          aria-label="Toggle sidebar"
+          className="hidden h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground lg:inline-flex"
+        >
+          <PanelLeftClose size={15} strokeWidth={1.6} />
+        </button>
       </div>
 
-      {/* Current Jar */}
-      <div className="px-4 pb-4">
-        <div className="rounded-xl border border-sidebar-border bg-card/70 px-3.5 py-3">
+      {/* Active Jar Switcher Card */}
+      <div className="mx-3 mt-1 mb-4">
+        <div className="machined-card rounded-xl border border-sidebar-border bg-card p-3">
           {scopeId && (
             <button
               type="button"
@@ -312,290 +372,346 @@ function JarShell() {
                 const parent = ancestors[ancestors.length - 1];
                 openJar(parent && parent.id !== rootPot.id ? parent.id : undefined);
               }}
-              className="mb-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="mb-1.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
             >
-              <ArrowLeft size={12} />
+              <ArrowLeft size={11} />
               <span className="truncate">{rootPot.name}</span>
             </button>
           )}
-          <div className="truncate text-sm font-medium text-foreground">{pot.name}</div>
-          <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-            <span className="number-tabular font-medium text-foreground">{balanceLabel}</span>
-            <span>{pot.currency}</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-[13px] font-semibold text-foreground">{pot.name}</span>
+            <span className="shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+              {pot.currency}
+            </span>
+          </div>
+          <div className="number-tabular mt-1 text-sm font-semibold text-foreground">
+            {balanceLabel}
           </div>
         </div>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1" aria-label="Jar navigation">
+      {/* Primary Navigation Stack */}
+      <nav className="space-y-0.5 px-3" aria-label="Workspace navigation">
         {navItems.map((s) => {
           const isActive = activeNav === s.path;
+          const badge = s.path === "jars" && data.children.length > 0 ? data.children.length : null;
           return (
             <button
               key={s.path || "activity"}
               type="button"
               onClick={() => go(s.path)}
               aria-current={isActive ? "page" : undefined}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13.5px] transition-colors ${
+              className={`relative flex h-9 w-full items-center justify-between rounded-lg px-2.5 text-left text-[13px] transition-colors ${
                 isActive
-                  ? "bg-sidebar-accent font-medium text-foreground"
-                  : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-foreground"
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
               }`}
             >
-              <span className={isActive ? "text-foreground" : "text-muted-foreground/80"}>
-                {NAV_ICONS[s.path]}
+              {isActive && (
+                <motion.span
+                  layoutId="activeNavPill"
+                  transition={{ type: "spring", duration: 0.28, bounce: 0.14 }}
+                  className="absolute inset-0 rounded-lg border border-black/[0.06] bg-black/[0.04] dark:border-white/[0.08] dark:bg-white/[0.06]"
+                >
+                  <span className="absolute top-2 bottom-2 left-0 w-[2px] rounded-full bg-emerald-500" />
+                </motion.span>
+              )}
+              <span className="relative z-10 flex items-center gap-2.5">
+                <span className={isActive ? "text-foreground" : "text-muted-foreground/80"}>
+                  {NAV_ICONS[s.path]}
+                </span>
+                <span>{s.label}</span>
               </span>
-              <span>{s.label}</span>
+              {badge !== null && (
+                <span className="relative z-10 font-mono text-[11px] text-muted-foreground">
+                  {badge}
+                </span>
+              )}
             </button>
           );
         })}
-
-        {data.children.length > 0 && (
-          <div className="pt-5">
-            <div className="mb-1.5 px-3 text-xs font-medium text-muted-foreground/80">
-              Sub-jars
-            </div>
-            <div className="space-y-0.5">
-              {data.children.slice(0, 8).map((child) => (
-                <button
-                  key={child.id}
-                  type="button"
-                  onClick={() => openJar(child.id)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-sidebar-accent/50 hover:text-foreground"
-                >
-                  <span className="truncate">{child.name}</span>
-                  <span className="number-tabular shrink-0 text-xs text-foreground/75">
-                    {child.rollup < 0 ? "−" : ""}
-                    {formatCurrency(pot.currency_symbol, child.rollup)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </nav>
 
-      {/* Footer */}
-      <div className="border-t border-sidebar-border px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1">
-            {user && (
-              <Link
-                to="/jars"
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
-              >
-                <LayoutGrid size={13} />
-                <span>All jars</span>
-              </Link>
-            )}
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
+      {/* Sidebar Sub-jars Quick-List */}
+      <div className="mt-6 flex-1 overflow-y-auto px-3 pb-3">
+        <div className="mb-1.5 flex items-center justify-between px-2">
+          <span className="font-mono text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
+            Sub-jars
+          </span>
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => go("jars")}
+              aria-label="Manage sub-jars"
+              className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-foreground"
             >
-              <Plus size={13} />
-              <span>New jar</span>
-            </Link>
-          </div>
-          <ThemeToggle />
+              <Plus size={12} />
+            </button>
+          )}
         </div>
+        {data.children.length === 0 ? (
+          <p className="m-0 px-2 text-xs text-muted-foreground/60">No sub-jars yet</p>
+        ) : (
+          <div className="space-y-0.5">
+            {data.children.map((child) => (
+              <button
+                key={child.id}
+                type="button"
+                onClick={() => openJar(child.id)}
+                className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-[12.5px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      child.rollup > 0
+                        ? "bg-emerald-500"
+                        : child.rollup < 0
+                          ? "bg-destructive"
+                          : "bg-muted-foreground/35"
+                    }`}
+                  />
+                  <span className="truncate">{child.name}</span>
+                </span>
+                <span className="number-tabular shrink-0 text-[12px] text-foreground/80">
+                  {child.rollup < 0 ? "−" : ""}
+                  {formatCurrency(pot.currency_symbol, child.rollup)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Pinned Sidebar Footer */}
+      <div className="flex h-13 shrink-0 items-center justify-between border-t border-sidebar-border px-3">
+        <div className="flex items-center gap-1">
+          {user && (
+            <Link
+              to="/jars"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
+            >
+              <LayoutGrid size={13} />
+              <span>Jars</span>
+            </Link>
+          )}
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          >
+            <Plus size={13} />
+            <span>New jar</span>
+          </Link>
+        </div>
+        <ThemeToggle />
       </div>
     </div>
   );
 
   return (
     <MoneyActionsProvider value={money}>
-      <div className="jar-app flex min-h-screen bg-background text-foreground">
+      <div className="jar-app flex h-screen overflow-hidden bg-background text-foreground">
         {/* Desktop Sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
-          {sidebarContent}
-        </aside>
+        {!sidebarCollapsed && (
+          <aside className="hidden h-screen w-[252px] shrink-0 border-r border-sidebar-border bg-sidebar lg:block">
+            {sidebarContent}
+          </aside>
+        )}
 
         {/* Mobile Drawer */}
         <Drawer
           open={mobileNavOpen}
           onClose={() => setMobileNavOpen(false)}
           placement="left"
-          width={272}
+          width={268}
           styles={{ body: { padding: 0 }, header: { display: "none" } }}
         >
           {sidebarContent}
         </Drawer>
 
-        {/* Main Column */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Quiet Top Bar */}
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/70 bg-background/90 px-4 backdrop-blur-md lg:px-10">
+        {/* Main Scrollable Workspace */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {/* Workspace Top Header */}
+          <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-md lg:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open menu"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-accent hover:text-foreground lg:hidden"
               >
                 <Menu size={16} />
               </button>
 
-              <div className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+              {sidebarCollapsed && (
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsed(false)}
+                  title="Expand sidebar ([)"
+                  aria-label="Expand sidebar"
+                  className="hidden h-8 w-8 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
+                >
+                  <PanelLeftOpen size={15} />
+                </button>
+              )}
+
+              <div className="flex min-w-0 items-center gap-2">
                 {scopeId && (
                   <>
                     <button
                       type="button"
                       onClick={() => openJar(undefined)}
-                      className="truncate hover:text-foreground"
+                      className="truncate text-sm text-muted-foreground hover:text-foreground"
                     >
                       {rootPot.name}
                     </button>
-                    <ChevronRight size={14} className="shrink-0" />
+                    <ChevronRight size={14} className="shrink-0 text-muted-foreground/60" />
                   </>
                 )}
-                <span className="truncate font-medium text-foreground">{pot.name}</span>
-                <span className="hidden text-muted-foreground/60 sm:inline">·</span>
-                <span className="hidden text-xs text-muted-foreground sm:inline">
+                <span className="truncate text-sm font-medium text-foreground">{pot.name}</span>
+                <span className="hidden rounded-full border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex">
                   {ROLE_LABEL[permission]}
                 </span>
+                {savedAddress && (
+                  <span className="hidden rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-400 xl:inline-flex">
+                    Saved to {savedAddress}
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
               {canClaim && claimDeclined && (
-                <Button loading={claiming} onClick={() => void confirmClaim()}>
-                  Save jar
-                </Button>
+                <button
+                  type="button"
+                  disabled={claiming}
+                  onClick={() => void confirmClaim()}
+                  className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  {claiming ? "Saving…" : "Save jar"}
+                </button>
               )}
+
               {isOwner && (
-                <Button icon={<Share2 size={14} />} onClick={() => setShareOpen(true)}>
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Share2 size={13} strokeWidth={1.7} />
                   <span className="hidden sm:inline">Share</span>
-                </Button>
+                </button>
               )}
+
               {canEdit && (
                 <>
-                  <Button icon={<Plus size={14} />} onClick={() => money.openIn()}>
+                  <button
+                    type="button"
+                    onClick={() => money.openIn()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                  >
+                    <Plus size={13} strokeWidth={2} />
                     <span className="hidden sm:inline">Add money</span>
-                  </Button>
-                  <Button type="primary" icon={<Minus size={14} />} onClick={() => money.openOut()}>
+                    <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] text-muted-foreground md:inline">
+                      M
+                    </kbd>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => money.openOut()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground shadow-sm transition-all hover:-translate-y-px hover:opacity-92"
+                  >
+                    <Minus size={13} strokeWidth={2} />
                     <span className="hidden sm:inline">Log expense</span>
-                  </Button>
+                    <kbd className="hidden rounded border border-current/25 px-1 font-mono text-[10px] opacity-70 md:inline">
+                      E
+                    </kbd>
+                  </button>
                 </>
               )}
             </div>
           </header>
 
-          {/* Main Content */}
-          <main id="app-main" tabIndex={-1} className="flex-1 px-4 py-8 lg:px-10 lg:py-10">
-            <div className="mx-auto w-full max-w-4xl space-y-8">
-              {/* Calm Balance Hero */}
+          {/* Scrollable Canvas */}
+          <main
+            id="app-main"
+            tabIndex={-1}
+            className={`flex-1 overflow-y-auto px-4 py-6 lg:px-8 ${showEphemeralBar ? "pb-24" : "pb-16"}`}
+          >
+            <div className="mx-auto w-full max-w-5xl space-y-6">
+              {/* Persistent Hero Balance Card */}
               <section
-                aria-label="Jar balance"
-                className="rounded-2xl border border-border bg-card p-6 sm:p-8"
+                aria-label="Available balance"
+                className="hero-sheen relative overflow-hidden rounded-2xl border border-border bg-card p-6"
               >
-                <div className="flex flex-wrap items-start justify-between gap-6">
+                <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+                  {/* Left Primary Balance Block */}
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                      <span>Available balance</span>
-                      <span>·</span>
-                      <span>{pot.currency}</span>
-                      {hasEntries && (
-                        <>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-1.5 text-foreground/80">
-                            <span className={`h-1.5 w-1.5 rounded-full ${statusTone.dot}`} />
-                            {statusTone.label}
-                          </span>
-                        </>
-                      )}
+                    <div className="font-mono text-xs uppercase tracking-wider text-muted-foreground/80">
+                      Available balance · {pot.currency}
                     </div>
-
-                    <h1 className="number-tabular mt-2 mb-0 text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">
+                    <h1 className="number-tabular mt-2 mb-0 text-4xl leading-none font-semibold tracking-tight text-foreground sm:text-[42px]">
                       {balanceLabel}
                     </h1>
-
-                    <p className="mt-2.5 mb-0 text-sm text-muted-foreground">{summarySentence}</p>
+                    <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                      <span className={`inline-block h-2 w-2 rounded-full ${statusDotClass}`} />
+                      <span>{summarySentence}</span>
+                    </div>
                   </div>
 
-                  {/* Quiet summary figures */}
-                  <div className="flex items-center gap-6 sm:gap-8">
+                  {/* Right KPI Ledger Strip */}
+                  <div className="grid grid-cols-3 gap-6 border-t border-border pt-4 md:gap-8 md:border-t-0 md:border-l md:pt-0 md:pl-8">
                     <div>
-                      <div className="text-xs text-muted-foreground">Put in</div>
+                      <div className="mb-1 text-xs text-muted-foreground">Put in</div>
                       <div
-                        className="number-tabular mt-1 text-base font-medium"
+                        className="number-tabular text-base font-medium"
                         style={{ color: "var(--color-money-in)" }}
                       >
                         +{inflowLabel}
                       </div>
                     </div>
-                    <div className="h-8 w-px bg-border" aria-hidden />
                     <div>
-                      <div className="text-xs text-muted-foreground">Spent</div>
-                      <div className="number-tabular mt-1 text-base font-medium text-foreground">
+                      <div className="mb-1 text-xs text-muted-foreground">Spent</div>
+                      <div className="number-tabular text-base font-medium text-foreground">
                         −{outflowLabel}
                       </div>
                     </div>
-                    {data.children.length > 0 && (
-                      <>
-                        <div className="hidden h-8 w-px bg-border sm:block" aria-hidden />
-                        <div className="hidden sm:block">
-                          <div className="text-xs text-muted-foreground">Sub-jars</div>
-                          <div className="number-tabular mt-1 text-base font-medium text-foreground">
-                            {data.children.length}
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Subtle retained bar when money has flowed */}
-                {data.totals.in > 0 && (
-                  <div className="mt-6">
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${retainedPct}%`,
-                          backgroundColor: "var(--color-money-in)",
-                        }}
-                      />
+                    <div>
+                      <div className="mb-1 text-xs text-muted-foreground">Sub-jars</div>
+                      <div className="number-tabular text-base font-medium text-foreground">
+                        {data.children.length}
+                      </div>
                     </div>
                   </div>
-                )}
+                </div>
               </section>
 
-              {/* Setup Prompt */}
+              {/* Setup Prompt (if people required) */}
               {needsPeople && (
                 <Link
                   to="/p/$token/people"
                   params={{ token }}
                   search={(s) => s}
-                  className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4 text-foreground no-underline transition-colors hover:bg-accent"
+                  className="machined-card flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-3.5 text-foreground no-underline transition-colors hover:bg-accent"
                 >
                   <div>
                     <div className="text-sm font-medium">Who shares this jar?</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      Add people so you can see who put money in and who spent it.
+                      Entries need a person. Add the people who contribute or spend here.
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full bg-primary px-4 py-1.5 text-xs font-medium text-primary-foreground">
+                  <span className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">
                     Add people
                   </span>
                 </Link>
               )}
 
-              {/* Active Section */}
+              {/* Active Tab Route */}
               <div>
                 <Outlet />
               </div>
 
-              {/* Save / Claim Prompts */}
-              {!authLoading && !user && !data.savedToAccount && !justLinked && !keepOpen && (
-                <div className="pt-2">
-                  <SaveJarBanner
-                    token={token}
-                    role={permission}
-                    onLinked={(address) => void linkJarToEmail(address)}
-                  />
-                </div>
-              )}
-
+              {/* Signed-in Claim Prompt */}
               {canClaim && user?.email && !keepOpen && !claimDeclined && (
                 <div className="pt-2">
                   <ClaimJarPrompt
@@ -612,6 +728,63 @@ function JarShell() {
               )}
             </div>
           </main>
+
+          {/* Sleek Bottom-Docked Ephemeral Jar Status Bar */}
+          <AnimatePresence>
+            {showEphemeralBar && (
+              <motion.div
+                initial={{ opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 16 }}
+                transition={{ duration: 0.22 }}
+                className="pointer-events-none fixed right-0 bottom-4 left-0 z-30 flex justify-center px-4 lg:left-[252px]"
+              >
+                <div className="pointer-events-auto flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/90 px-4 py-2.5 shadow-xl backdrop-blur-md">
+                  <div className="flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-60" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
+                    </span>
+                    <span className="truncate text-foreground/90">
+                      {isOwner
+                        ? "This jar isn't saved to an email. Lose the link and it's gone."
+                        : "Save this jar to your email so you don't have to keep the link around."}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyJarLink()}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-secondary/70 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                    >
+                      {copiedLink ? (
+                        <>
+                          <Check size={12} className="text-emerald-500" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={12} />
+                          <span>Copy link</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stashPendingClaim(token);
+                        setAuthModalOpen(true);
+                      }}
+                      className="inline-flex h-7 items-center rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+                    >
+                      Save to email
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* AI Assistant */}
@@ -637,9 +810,9 @@ function JarShell() {
           title={
             <div className="flex items-center justify-between pr-6">
               <span className="text-base font-medium">
-                {entryDrawer?.dir === "out" ? "Log an expense" : "Add money"}
+                {entryDrawer?.dir === "out" ? "Log expense" : "Add money"}
               </span>
-              <span className="text-xs font-normal text-muted-foreground">
+              <span className="font-mono text-xs font-normal text-muted-foreground">
                 {entryDrawer?.intoPotId
                   ? (data.children.find((c) => c.id === entryDrawer.intoPotId)?.name ?? pot.name)
                   : pot.name}
@@ -676,6 +849,15 @@ function JarShell() {
             />
           )}
         </Drawer>
+
+        {/* Slick Auth & Save Jar Modal */}
+        <AuthJarModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          initialTab="email"
+          activeJar={{ token, name: pot.name }}
+          onVerified={(address) => linkJarToEmail(address)}
+        />
 
         <KeepJarDialog
           open={keepOpen && isOwner && !data.savedToAccount && !justLinked}

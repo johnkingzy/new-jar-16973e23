@@ -24,7 +24,6 @@ const COMMON_TIMEZONES = [
 
 interface SettingsFormProps {
   pot: PotSettings;
-  /** Shown read-only. Currency is chosen when the jar is created. */
   currency?: string | undefined;
   onSave: (settings: PotSettingsDraft) => void;
 }
@@ -73,7 +72,7 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
 
   return (
     <Form
-      className="people-page"
+      className="max-w-[640px]"
       form={form}
       layout="vertical"
       requiredMark={false}
@@ -105,7 +104,6 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
       }}
     >
       <Form.Item
-        className="settings-name"
         name="name"
         label="Name"
         rules={[{ required: true, message: "The jar needs a name" }]}
@@ -118,7 +116,7 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         label="Time zone"
         extra="Used for 'today', repeats, and upcoming items."
       >
-        <Select showSearch size="large" options={timezoneOptions} />
+        <Select showSearch options={timezoneOptions} />
       </Form.Item>
 
       <Form.Item
@@ -126,10 +124,10 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         valuePropName="checked"
         extra="Keep on for jars about who sent or received money. Turn off for pot-to-pot planning."
       >
-        <div className="flex items-center justify-between gap-3 rounded-2xl p-3" style={{ background: "var(--color-secondary)" }}>
+        <div className="machined-card flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
           <div className="min-w-0">
-            <div className="font-semibold">Entries need a person</div>
-            <div className="text-sm text-muted-foreground">
+            <div className="text-sm font-medium text-foreground">Entries need a person</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
               Ask for a person on every drop in and take out.
             </div>
           </div>
@@ -145,13 +143,10 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
         valuePropName="checked"
         extra="Adds an optional Plan tab for funding periods, planned amounts per pot, and carry-forward. Turning it off hides the tab and keeps your data."
       >
-        <div
-          className="flex items-center justify-between gap-3 rounded-2xl p-3"
-          style={{ background: "var(--color-secondary)" }}
-        >
+        <div className="machined-card flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-4">
           <div className="min-w-0">
-            <div className="font-semibold">Pot planning</div>
-            <div className="text-sm text-muted-foreground">
+            <div className="text-sm font-medium text-foreground">Pot planning</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
               Plan how each funding period splits across pots.
             </div>
           </div>
@@ -168,15 +163,17 @@ export function SettingsForm({ pot, currency, onSave }: SettingsFormProps) {
           label="Funding period label"
           extra="What you call a funding event, e.g. Period, Pay, Top-up, or Milestone."
         >
-          <Input maxLength={40} placeholder="Period" />
+          <Input maxLength={40} placeholder="Pay" />
         </Form.Item>
       )}
 
       {currency && (
-        <p className="jar-empty mb-4">Currency is {currency}. That's set when the jar is opened.</p>
+        <p className="mb-4 font-mono text-xs text-muted-foreground">
+          Currency: {currency} · set when the jar is opened.
+        </p>
       )}
 
-      <Button type="primary" htmlType="submit" size="large" disabled={!trimmed || !dirty}>
+      <Button type="primary" htmlType="submit" disabled={!trimmed || !dirty}>
         Save settings
       </Button>
     </Form>
