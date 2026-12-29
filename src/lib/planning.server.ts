@@ -376,8 +376,11 @@ export async function getPlanningData(
         ? { remainingDueCents: 0, gapCents: 0 }
         : computeDueItemGap(item.due_cents, item.paid_cents, potAvailable);
 
-    // Spending room since close_date (or active period start if close_date not set)
+    // Spending room since close_date (or active period start if close_date not set).
+    // Posted inflows inside the active period are already included in potRow.movedInCents
+    // (and thus plannedSetAside), so only subtract posted inflows that predate the active period.
     const sinceDate = item.close_date ?? activePeriod?.period_date ?? "0000-01-01";
+    const activePeriodStart = activePeriod?.period_date ?? null;
     let postedSinceClose = 0;
     let pendingSinceClose = 0;
     for (const e of entries) {
@@ -390,7 +393,7 @@ export async function getPlanningData(
       if (e.direction === "out") {
         if (st === "pending") pendingSinceClose += e.amount;
         else postedSinceClose += e.amount;
-      } else if (st === "posted") {
+      } else if (st === "posted" && activePeriodStart && e.entry_date < activePeriodStart) {
         postedSinceClose -= e.amount;
       }
     }
@@ -985,9 +988,14 @@ export async function recordBorrow(
   if (input.amountCents <= 0) throw new Error("Amount must be greater than zero");
 
   const tree = await loadSubtree(resolved.pot.id);
-  const treeIds = new Set(tree.map((p) => p.id));
-  if (!treeIds.has(input.fromPotId) || !treeIds.has(input.toPotId)) {
+  const byId = new Map(tree.map((p) => [p.id, p]));
+  const fromPot = byId.get(input.fromPotId);
+  const toPot = byId.get(input.toPotId);
+  if (!fromPot || !toPot) {
     throw new Error("Both pots must belong to this jar");
+  }
+  if (!fromPot.parent_pot_id || fromPot.parent_pot_id !== toPot.parent_pot_id) {
+    throw new Error("Borrows must be between sibling sub-jars");
   }
 
   const db = await getDb();
@@ -1299,15 +1307,27 @@ export async function matchPendingToPosted(
   const audit = await resolveAuditActor(resolved.link.id, input.auditSource);
 
   try {
-    const claimed = await db
-      .prepare(
-        `UPDATE entry_states
-         SET state = 'matched', posted_entry_id = ?, matched_at = ?, updated_at = ?
-         WHERE entry_id = ? AND state = 'pending'
-         RETURNING entry_id`,
-      )
-      .bind(input.postedEntryId, nowIso, nowIso, input.pendingEntryId)
-      .first<{ entry_id: string }>();
+    const [updateRes] = await db.batch([
+      db
+        .prepare(
+          `UPDATE entry_states
+           SET state = 'matched', posted_entry_id = ?, matched_at = ?, updated_at = ?
+           WHERE entry_id = ? AND state = 'pending'
+           RETURNING entry_id`,
+        )
+        .bind(input.postedEntryId, nowIso, nowIso, input.pendingEntryId),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "update",
+        entity: "entry_state",
+        entityId: input.pendingEntryId,
+        before,
+        after: { state: "matched", posted_entry_id: input.postedEntryId, matched_at: nowIso },
+      }),
+    ]);
+    const claimed = (updateRes?.results as Array<{ entry_id: string }> | undefined)?.[0];
     if (!claimed) throw new Error("Source entry is no longer pending");
   } catch (err) {
     if (isUniqueViolation(err)) {
@@ -1315,17 +1335,6 @@ export async function matchPendingToPosted(
     }
     throw err;
   }
-
-  await buildAuditStatement(db, {
-    rootPotId: resolved.pot.id,
-    actor: audit.actor,
-    source: audit.source,
-    action: "update",
-    entity: "entry_state",
-    entityId: input.pendingEntryId,
-    before,
-    after: { state: "matched", posted_entry_id: input.postedEntryId, matched_at: nowIso },
-  }).run();
 
   return { ok: true };
 }

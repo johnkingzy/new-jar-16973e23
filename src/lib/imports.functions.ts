@@ -7,7 +7,9 @@ import {
 } from "./api-tokens.server";
 import {
   confirmReviewFacts as confirmReviewFactsServer,
+  deleteMerchantPotRule as deleteMerchantPotRuleServer,
   dismissReviewFacts as dismissReviewFactsServer,
+  listMerchantPotRules as listMerchantPotRulesServer,
   listReviewQueue as listReviewQueueServer,
   upsertMerchantPotRule as upsertMerchantPotRuleServer,
 } from "./imports.server";
@@ -65,6 +67,7 @@ export const confirmReviewFacts = createServerFn({ method: "POST" })
         factIds: z.array(z.string().uuid()).min(1).max(100),
         personId: z.string().uuid().nullable().optional(),
         targetPotId: z.string().uuid().optional(),
+        treatMatchedPostedAsSame: z.boolean().optional(),
       })
       .parse(data),
   )
@@ -73,6 +76,7 @@ export const confirmReviewFacts = createServerFn({ method: "POST" })
       factIds: data.factIds,
       personId: data.personId,
       targetPotId: data.targetPotId,
+      treatMatchedPostedAsSame: data.treatMatchedPostedAsSame,
     }),
   );
 
@@ -86,6 +90,10 @@ export const dismissReviewFacts = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => dismissReviewFactsServer(data.token, data.factIds));
+
+export const listMerchantPotRules = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({ token: z.string().min(1) }).parse(data))
+  .handler(async ({ data }) => listMerchantPotRulesServer(data.token));
 
 export const upsertMerchantPotRule = createServerFn({ method: "POST" })
   .inputValidator((data) =>
@@ -103,6 +111,12 @@ export const upsertMerchantPotRule = createServerFn({ method: "POST" })
       targetPotId: data.targetPotId,
     }),
   );
+
+export const deleteMerchantPotRule = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z.object({ token: z.string().min(1), ruleId: z.string().uuid() }).parse(data),
+  )
+  .handler(async ({ data }) => deleteMerchantPotRuleServer(data.token, data.ruleId));
 
 export const listChangeRequests = createServerFn({ method: "POST" })
   .inputValidator((data) =>

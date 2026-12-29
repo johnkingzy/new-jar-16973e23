@@ -993,27 +993,28 @@ export async function decideChangeRequest(
 
   const nowIso = new Date().toISOString();
   if (decision === "rejected") {
-    const claimed = await db
-      .prepare(
-        `UPDATE change_requests
-         SET status = 'rejected', decided_at = ?, decided_by = ?
-         WHERE id = ? AND status = 'pending'
-         RETURNING id`,
-      )
-      .bind(nowIso, decidedBy, req.id)
-      .first<{ id: string }>();
+    const [updateRes] = await db.batch([
+      db
+        .prepare(
+          `UPDATE change_requests
+           SET status = 'rejected', decided_at = ?, decided_by = ?
+           WHERE id = ? AND status = 'pending'
+           RETURNING id`,
+        )
+        .bind(nowIso, decidedBy, req.id),
+      buildAuditStatement(db, {
+        rootPotId,
+        actor: decidedBy,
+        source,
+        action: "reject",
+        entity: "change_request",
+        entityId: req.id,
+        before: { status: "pending", tool: req.tool },
+        after: { status: "rejected" },
+      }),
+    ]);
+    const claimed = (updateRes?.results as Array<{ id: string }> | undefined)?.[0];
     if (!claimed) throw new Error("Change request was already decided");
-
-    await buildAuditStatement(db, {
-      rootPotId,
-      actor: decidedBy,
-      source,
-      action: "reject",
-      entity: "change_request",
-      entityId: req.id,
-      before: { status: "pending", tool: req.tool },
-      after: { status: "rejected" },
-    }).run();
     return { status: "rejected" };
   }
 

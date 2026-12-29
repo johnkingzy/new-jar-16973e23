@@ -14,9 +14,7 @@ import type { AuthenticatedApiToken } from "./api-tokens.server";
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
 import { findMatchingPendingEntry } from "./jar-planning";
 import { getJarSettings } from "./jar-settings.server";
-import { createEntry } from "./pot-ledger.server";
 import { loadSubtree, resolveLink } from "./pot-scope.server";
-import { matchPendingToPosted, setEntryState } from "./planning.server";
 
 const STALE_BOOKING_MS = 5 * 60 * 1000;
 
@@ -145,7 +143,7 @@ export async function stageIntegrationImport(
     // Include ALL statuses (including 'dismissed') so dismissed rows stay suppressed and never hit UNIQUE errors.
     db
       .prepare(
-        `SELECT id, dedup_key, external_id, account_ref, amount, entry_date, direction, merchant, note, status
+        `SELECT id, dedup_key, external_id, account_ref, amount, entry_date, direction, merchant, note, status, entry_state, booked_entry_id
          FROM brain_facts
          WHERE brain_id = ?`,
       )
@@ -168,15 +166,40 @@ export async function stageIntegrationImport(
       .all<RawRow>(),
   ]);
 
+  type ExistingFactMeta = {
+    id: string;
+    status: string;
+    entryState: "pending" | "posted";
+    bookedEntryId: string | null;
+    dedupKey: string;
+  };
   const merchantRules = rulesRes.results ?? [];
   const existingFacts = existingFactsRes.results ?? [];
+  const existingFactById = new Map<string, ExistingFactMeta>();
   const existingByDedup = new Map<string, string>();
   const existingByExternal = new Map<string, string>();
   const existingByFingerprint = new Map<string, string>();
   for (const f of existingFacts) {
     const id = String(f["id"]);
-    existingByDedup.set(String(f["dedup_key"]), id);
-    if (f["external_id"]) existingByExternal.set(String(f["external_id"]), id);
+    const dedupKey = String(f["dedup_key"]);
+    const meta: ExistingFactMeta = {
+      id,
+      status: String(f["status"]),
+      entryState: f["entry_state"] === "pending" ? "pending" : "posted",
+      bookedEntryId: (f["booked_entry_id"] as string | null) ?? null,
+      dedupKey,
+    };
+    existingFactById.set(id, meta);
+    existingByDedup.set(dedupKey, id);
+    if (f["external_id"]) {
+      const extKey = String(f["external_id"]);
+      // Prefer a posted fact over a pending fact when both share an external_id
+      const prevId = existingByExternal.get(extKey);
+      const prev = prevId ? existingFactById.get(prevId) : undefined;
+      if (!prev || (prev.entryState === "pending" && meta.entryState === "posted")) {
+        existingByExternal.set(extKey, id);
+      }
+    }
     const fp = buildContentFingerprint({
       account_ref: (f["account_ref"] as string | null) ?? null,
       date: String(f["entry_date"]),
@@ -185,7 +208,11 @@ export async function stageIntegrationImport(
       merchant: (f["merchant"] as string | null) ?? null,
       note: (f["note"] as string | null) ?? null,
     });
-    existingByFingerprint.set(fp, id);
+    const prevFpId = existingByFingerprint.get(fp);
+    const prevFp = prevFpId ? existingFactById.get(prevFpId) : undefined;
+    if (!prevFp || (prevFp.entryState === "pending" && meta.entryState === "posted")) {
+      existingByFingerprint.set(fp, id);
+    }
   }
 
   const entries = (existingEntriesRes.results ?? []).map(mapEntry);
@@ -222,6 +249,12 @@ export async function stageIntegrationImport(
     entryState: "pending" | "posted";
   }> = [];
 
+  const toUpgrade: Array<{
+    factId: string;
+    row: ImportRowInput;
+    extId: string | null;
+  }> = [];
+
   let duplicates = 0;
   let matchedExisting = 0;
 
@@ -235,13 +268,48 @@ export async function stageIntegrationImport(
       existingByFingerprint.get(contentFp) ??
       null;
 
+    let dedupKeyToUse = baseDedup;
+    let forcedMatchedEntryId: string | null = null;
+
     if (dupFactId) {
-      duplicates += 1;
-      continue;
+      const dupMeta = existingFactById.get(dupFactId);
+      // Allow a later posted import to upgrade or follow an earlier pending fact.
+      if (!row.pending && dupMeta && dupMeta.entryState === "pending") {
+        if (dupMeta.status === "pending") {
+          toUpgrade.push({ factId: dupMeta.id, row, extId });
+          dupMeta.entryState = "posted";
+          continue;
+        }
+        if (dupMeta.status === "booked") {
+          const postedDedup = `${baseDedup}:posted`;
+          if (existingByDedup.has(postedDedup)) {
+            duplicates += 1;
+            continue;
+          }
+          dedupKeyToUse = postedDedup;
+          if (
+            dupMeta.bookedEntryId &&
+            stateByEntryId.get(dupMeta.bookedEntryId)?.state === "pending"
+          ) {
+            forcedMatchedEntryId = dupMeta.bookedEntryId;
+          }
+        } else {
+          duplicates += 1;
+          continue;
+        }
+      } else {
+        duplicates += 1;
+        continue;
+      }
     }
 
-    let matchedEntryId: string | null = (extId ? entryByExternal.get(extId) : undefined) ?? null;
+    let matchedEntryId: string | null =
+      forcedMatchedEntryId ?? (extId ? entryByExternal.get(extId) : undefined) ?? null;
     let matchedPendingPotId: string | null = null;
+    if (matchedEntryId) {
+      const existingPending = pendingEntries.find((p) => p.entryId === matchedEntryId);
+      if (existingPending) matchedPendingPotId = existingPending.potId;
+    }
 
     if (!matchedEntryId && !row.pending) {
       const sameDirPending = pendingEntries.filter((p) => p.direction === row.direction);
@@ -280,28 +348,80 @@ export async function stageIntegrationImport(
           auth.rootPotId);
 
     const factId = crypto.randomUUID();
-    existingByDedup.set(baseDedup, factId);
+    const entryState: "pending" | "posted" = row.pending ? "pending" : "posted";
+    existingFactById.set(factId, {
+      id: factId,
+      status: "pending",
+      entryState,
+      bookedEntryId: null,
+      dedupKey: dedupKeyToUse,
+    });
+    existingByDedup.set(dedupKeyToUse, factId);
     existingByFingerprint.set(contentFp, factId);
     if (extId) existingByExternal.set(extId, factId);
 
     toStage.push({
       factId,
       row,
-      dedupKey: baseDedup,
+      dedupKey: dedupKeyToUse,
       extId,
       matchedEntryId,
       targetPotId,
-      entryState: row.pending ? "pending" : "posted",
+      entryState,
     });
   }
 
-  if (toStage.length === 0) {
+  if (toStage.length === 0 && toUpgrade.length === 0) {
     return {
       sourceId: null,
       staged: 0,
       duplicates,
       matchedExisting,
       factIds: [],
+    };
+  }
+
+  if (toUpgrade.length > 0) {
+    const nowIso = new Date().toISOString();
+    await db.batch(
+      toUpgrade.map((item) =>
+        db
+          .prepare(
+            `UPDATE brain_facts
+             SET entry_state = 'posted',
+                 entry_date = ?,
+                 amount = ?,
+                 merchant = COALESCE(?, merchant),
+                 note = COALESCE(?, note),
+                 account_ref = COALESCE(?, account_ref),
+                 external_id = COALESCE(external_id, ?),
+                 raw = ?,
+                 updated_at = ?
+             WHERE id = ? AND status = 'pending'`,
+          )
+          .bind(
+            item.row.date,
+            item.row.amount_cents,
+            item.row.merchant ?? null,
+            item.row.note ?? item.row.merchant ?? null,
+            item.row.account_ref ?? null,
+            item.extId,
+            JSON.stringify(item.row),
+            nowIso,
+            item.factId,
+          ),
+      ),
+    );
+  }
+
+  if (toStage.length === 0) {
+    const upgradedIds = toUpgrade.map((u) => u.factId);
+    return {
+      sourceId: null,
+      staged: upgradedIds.length,
+      duplicates,
+      matchedExisting,
+      factIds: upgradedIds,
     };
   }
 
@@ -393,12 +513,14 @@ export async function stageIntegrationImport(
     }),
   ]);
 
+  const allStagedIds = [...toUpgrade.map((u) => u.factId), ...stagedFactIds];
+
   return {
     sourceId,
-    staged: stagedFactIds.length,
+    staged: allStagedIds.length,
     duplicates,
     matchedExisting,
-    factIds: stagedFactIds,
+    factIds: allStagedIds,
   };
 }
 
@@ -596,22 +718,139 @@ export async function confirmReviewFacts(
       }
     }
 
-    let createdEntryId: string | null = null;
+    const targetPotId = input.targetPotId ?? fact.target_pot_id;
+    if (!treeIds.includes(targetPotId)) {
+      await db
+        .prepare(
+          `UPDATE brain_facts SET status = 'pending', updated_at = ?
+           WHERE id = ? AND status = 'booking'`,
+        )
+        .bind(new Date().toISOString(), fact.id)
+        .run();
+      throw new Error("Target pot is not part of this jar");
+    }
+
+    if (personId) {
+      const personRow = await db
+        .prepare(
+          `SELECT id FROM people
+           WHERE id = ? AND pot_id IN (${placeholders(treeIds.length)}) AND deleted_at IS NULL
+           LIMIT 1`,
+        )
+        .bind(personId, ...treeIds)
+        .first<{ id: string }>();
+      if (!personRow) {
+        await db
+          .prepare(
+            `UPDATE brain_facts SET status = 'pending', updated_at = ?
+             WHERE id = ? AND status = 'booking'`,
+          )
+          .bind(new Date().toISOString(), fact.id)
+          .run();
+        throw new Error("That person isn't in this jar");
+      }
+    }
+
+    let pendingToMatchId: string | null = null;
+    if (entryState === "posted" && fact.matched_entry_id) {
+      const matchedState = await db
+        .prepare(`SELECT state FROM entry_states WHERE entry_id = ? LIMIT 1`)
+        .bind(fact.matched_entry_id)
+        .first<{ state: string }>();
+      if (matchedState?.state === "pending") {
+        pendingToMatchId = fact.matched_entry_id;
+      }
+    }
+
+    const createdEntryId = crypto.randomUUID();
+    const nowIso = new Date().toISOString();
+    const noteText = fact.note ?? fact.merchant ?? null;
+
+    const batchStmts: D1PreparedStatement[] = [
+      db
+        .prepare(
+          `INSERT INTO entries (id, pot_id, direction, amount, person_id, entry_date, note)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          createdEntryId,
+          targetPotId,
+          fact.direction,
+          fact.amount,
+          personId,
+          fact.entry_date,
+          noteText,
+        ),
+    ];
+
+    if (entryState === "pending" || externalId || accountRef) {
+      batchStmts.push(
+        db
+          .prepare(
+            `INSERT INTO entry_states (entry_id, state, account_ref, external_id, updated_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(entry_id) DO UPDATE SET
+               state = excluded.state,
+               account_ref = excluded.account_ref,
+               external_id = excluded.external_id,
+               updated_at = excluded.updated_at`,
+          )
+          .bind(createdEntryId, entryState, accountRef, externalId, nowIso),
+      );
+    }
+
+    if (pendingToMatchId) {
+      batchStmts.push(
+        db
+          .prepare(
+            `UPDATE entry_states
+             SET state = 'matched', posted_entry_id = ?, matched_at = ?, updated_at = ?
+             WHERE entry_id = ? AND state = 'pending'`,
+          )
+          .bind(createdEntryId, nowIso, nowIso, pendingToMatchId),
+      );
+    }
+
+    batchStmts.push(
+      db
+        .prepare(
+          `UPDATE brain_facts
+           SET status = 'booked', booked_entry_id = ?, updated_at = ?
+           WHERE id = ? AND status = 'booking'`,
+        )
+        .bind(createdEntryId, nowIso, fact.id),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: "import",
+        action: "create",
+        entity: "entry",
+        entityId: createdEntryId,
+        after: {
+          pot_id: targetPotId,
+          direction: fact.direction,
+          amount: fact.amount,
+          person_id: personId,
+          entry_date: fact.entry_date,
+          note: noteText,
+          entry_state: entryState,
+        },
+      }),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "confirm",
+        entity: "brain_fact",
+        entityId: fact.id,
+        after: { booked_entry_id: createdEntryId },
+      }),
+    );
+
     try {
-      const targetPotId = input.targetPotId ?? fact.target_pot_id;
-      const created = await createEntry(linkToken, {
-        potId: targetPotId,
-        direction: fact.direction,
-        amount: fact.amount,
-        personId,
-        entryDate: fact.entry_date,
-        note: fact.note ?? fact.merchant ?? undefined,
-        auditSource: "import",
-      });
-      if (!created.entryId) throw new Error("Failed to create entry");
-      createdEntryId = created.entryId;
+      await db.batch(batchStmts);
     } catch (err) {
-      // Entry was not created; release the claim back to pending.
+      // Atomic batch failed so no entry was committed; safely release claim back to pending.
       await db
         .prepare(
           `UPDATE brain_facts SET status = 'pending', updated_at = ?
@@ -622,49 +861,6 @@ export async function confirmReviewFacts(
       throw err;
     }
 
-    // Entry is created; finalize brain_facts even if secondary state metadata fails.
-    if (entryState === "pending" || externalId || accountRef) {
-      await setEntryState(linkToken, {
-        entryId: createdEntryId,
-        state: entryState,
-        accountRef,
-        externalId,
-        auditSource: "import",
-      });
-    }
-
-    if (entryState === "posted" && fact.matched_entry_id) {
-      const matchedState = await db
-        .prepare(`SELECT state FROM entry_states WHERE entry_id = ? LIMIT 1`)
-        .bind(fact.matched_entry_id)
-        .first<{ state: string }>();
-      if (matchedState?.state === "pending") {
-        await matchPendingToPosted(linkToken, {
-          pendingEntryId: fact.matched_entry_id,
-          postedEntryId: createdEntryId,
-          auditSource: "import",
-        });
-      }
-    }
-
-    await db.batch([
-      db
-        .prepare(
-          `UPDATE brain_facts
-           SET status = 'booked', booked_entry_id = ?, updated_at = ?
-           WHERE id = ? AND status = 'booking'`,
-        )
-        .bind(createdEntryId, new Date().toISOString(), fact.id),
-      buildAuditStatement(db, {
-        rootPotId: resolved.pot.id,
-        actor: audit.actor,
-        source: audit.source,
-        action: "confirm",
-        entity: "brain_fact",
-        entityId: fact.id,
-        after: { booked_entry_id: createdEntryId },
-      }),
-    ]);
     booked += 1;
   }
 
@@ -692,22 +888,30 @@ export async function dismissReviewFacts(
   const brainIds = (brainsRes.results ?? []).map((b) => b.id);
   if (brainIds.length === 0) return { dismissed: 0 };
 
-  const audit = await resolveAuditActor(resolved.link.id);
-  const res = await db
+  const pendingRes = await db
     .prepare(
-      `UPDATE brain_facts
-       SET status = 'dismissed', updated_at = ?
+      `SELECT id FROM brain_facts
        WHERE brain_id IN (${placeholders(brainIds.length)})
          AND id IN (${placeholders(factIds.length)})
-         AND status = 'pending'
-       RETURNING id`,
+         AND status = 'pending'`,
     )
-    .bind(new Date().toISOString(), ...brainIds, ...factIds)
+    .bind(...brainIds, ...factIds)
     .all<{ id: string }>();
 
-  const dismissedIds = (res.results ?? []).map((r) => r.id);
-  if (dismissedIds.length > 0) {
-    const auditStmts: D1PreparedStatement[] = dismissedIds.map((id) =>
+  const targetIds = (pendingRes.results ?? []).map((r) => r.id);
+  if (targetIds.length === 0) return { dismissed: 0 };
+
+  const audit = await resolveAuditActor(resolved.link.id);
+  const nowIso = new Date().toISOString();
+  const stmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `UPDATE brain_facts
+         SET status = 'dismissed', updated_at = ?
+         WHERE id IN (${placeholders(targetIds.length)}) AND status = 'pending'`,
+      )
+      .bind(nowIso, ...targetIds),
+    ...targetIds.map((id) =>
       buildAuditStatement(db, {
         rootPotId: resolved.pot.id,
         actor: audit.actor,
@@ -717,10 +921,85 @@ export async function dismissReviewFacts(
         entityId: id,
         after: { status: "dismissed" },
       }),
-    );
-    await db.batch(auditStmts);
-  }
-  return { dismissed: dismissedIds.length };
+    ),
+  ];
+  await db.batch(stmts);
+  return { dismissed: targetIds.length };
+}
+
+export interface MerchantPotRuleView {
+  id: string;
+  merchantPattern: string;
+  targetPotId: string;
+  targetPotName: string;
+}
+
+export async function listMerchantPotRules(linkToken: string): Promise<MerchantPotRuleView[]> {
+  const resolved = await resolveLink(linkToken);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner") throw new Error("Only owners can view merchant rules");
+
+  const db = await getDb();
+  const tree = await loadSubtree(resolved.pot.id);
+  const potNameById = new Map(tree.map((p) => [p.id, p.name]));
+
+  const res = await db
+    .prepare(
+      `SELECT id, merchant_pattern, target_pot_id
+       FROM merchant_pot_rules
+       WHERE root_pot_id = ?
+       ORDER BY merchant_pattern ASC`,
+    )
+    .bind(resolved.pot.id)
+    .all<{ id: string; merchant_pattern: string; target_pot_id: string }>();
+
+  return (res.results ?? []).map((r) => ({
+    id: r.id,
+    merchantPattern: r.merchant_pattern,
+    targetPotId: r.target_pot_id,
+    targetPotName: potNameById.get(r.target_pot_id) ?? "Jar",
+  }));
+}
+
+export async function deleteMerchantPotRule(
+  linkToken: string,
+  ruleId: string,
+): Promise<{ ok: true }> {
+  const resolved = await resolveLink(linkToken);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner") throw new Error("Only owners can manage merchant rules");
+
+  const db = await getDb();
+  const existing = await db
+    .prepare(
+      `SELECT id, merchant_pattern, target_pot_id
+       FROM merchant_pot_rules
+       WHERE id = ? AND root_pot_id = ?
+       LIMIT 1`,
+    )
+    .bind(ruleId, resolved.pot.id)
+    .first<{ id: string; merchant_pattern: string; target_pot_id: string }>();
+  if (!existing) throw new Error("Merchant rule not found");
+
+  const audit = await resolveAuditActor(resolved.link.id);
+  await db.batch([
+    db
+      .prepare(`DELETE FROM merchant_pot_rules WHERE id = ? AND root_pot_id = ?`)
+      .bind(ruleId, resolved.pot.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "delete",
+      entity: "merchant_pot_rule",
+      entityId: existing.merchant_pattern,
+      before: {
+        merchant_pattern: existing.merchant_pattern,
+        target_pot_id: existing.target_pot_id,
+      },
+    }),
+  ]);
+  return { ok: true };
 }
 
 export async function upsertMerchantPotRule(

@@ -1,6 +1,13 @@
 import crypto from "node:crypto";
 import { getDb } from "@/lib/cf-env.server";
-import { isUniqueViolation } from "@/db/mappers";
+import {
+  isUniqueViolation,
+  mapEntry,
+  mapEntryState,
+  placeholders,
+  type RawRow,
+} from "@/db/mappers";
+import { findMatchingPendingEntry } from "@/lib/jar-planning";
 import { toMinorUnits } from "@/lib/jar-totals";
 import type { BrainContext } from "./access.server";
 import type { ExtractedFact } from "./extract-schema";
@@ -17,26 +24,45 @@ export function normalizeMerchant(value: string | null | undefined): string {
 }
 
 export function uploadDedupKey(input: {
-  sourceId: string;
-  occurrence: number;
+  sourceId?: string | undefined;
+  occurrence?: number | undefined;
   entryDate: string;
   amountMinor: number;
   direction: "in" | "out";
   merchant: string;
+  sameRowIndex?: number | undefined;
 }): string {
+  const idx = input.sameRowIndex ?? input.occurrence ?? 0;
   return crypto
     .createHash("sha256")
     .update(
       [
-        input.sourceId,
-        String(input.occurrence),
+        "upload",
         input.entryDate,
         String(input.amountMinor),
         input.direction,
         normalizeMerchant(input.merchant),
+        idx > 0 ? `#${idx}` : "",
       ].join("|"),
     )
     .digest("hex");
+}
+
+function suggestPotFromRules(
+  merchantOrNote: string | null | undefined,
+  rules: Array<{ merchant_pattern: string; target_pot_id: string }>,
+): string | null {
+  const norm = normalizeMerchant(merchantOrNote);
+  if (!norm) return null;
+  let best: { potId: string; len: number } | null = null;
+  for (const r of rules) {
+    const pat = normalizeMerchant(r.merchant_pattern);
+    if (!pat) continue;
+    if (norm.includes(pat) && (!best || pat.length > best.len)) {
+      best = { potId: r.target_pot_id, len: pat.length };
+    }
+  }
+  return best?.potId ?? null;
 }
 
 export async function insertExtractedFacts(
@@ -47,6 +73,59 @@ export async function insertExtractedFacts(
   jarCurrency: string,
 ): Promise<{ inserted: number; nextOccurrence: number }> {
   const db = await getDb();
+  const subtreeIds = [...ctx.subtreeIds];
+  const ph = placeholders(subtreeIds.length);
+
+  const [rulesRes, entriesRes, statesRes] = await Promise.all([
+    db
+      .prepare(`SELECT merchant_pattern, target_pot_id FROM merchant_pot_rules WHERE root_pot_id = ?`)
+      .bind(ctx.resolved.pot.id)
+      .all<{ merchant_pattern: string; target_pot_id: string }>(),
+    subtreeIds.length > 0
+      ? db
+          .prepare(
+            `SELECT * FROM entries
+             WHERE pot_id IN (${ph}) AND deleted_at IS NULL AND transfer_pot_id IS NULL`,
+          )
+          .bind(...subtreeIds)
+          .all<RawRow>()
+      : Promise.resolve({ results: [] as RawRow[] }),
+    subtreeIds.length > 0
+      ? db
+          .prepare(
+            `SELECT es.* FROM entry_states es
+             JOIN entries e ON e.id = es.entry_id
+             WHERE e.pot_id IN (${ph}) AND e.deleted_at IS NULL`,
+          )
+          .bind(...subtreeIds)
+          .all<RawRow>()
+      : Promise.resolve({ results: [] as RawRow[] }),
+  ]);
+
+  const merchantRules = (rulesRes.results ?? []).filter((r) => ctx.subtreeIds.has(r.target_pot_id));
+  const entries = (entriesRes.results ?? []).map(mapEntry);
+  const stateByEntryId = new Map(
+    (statesRes.results ?? []).map((r) => {
+      const st = mapEntryState(r);
+      return [st.entry_id, st] as const;
+    }),
+  );
+  const pendingEntries = entries
+    .filter((e) => stateByEntryId.get(e.id)?.state === "pending")
+    .map((e) => ({
+      entryId: e.id,
+      potId: e.pot_id,
+      direction: e.direction,
+      amountCents: e.amount,
+      entryDate: e.entry_date,
+      accountRef: stateByEntryId.get(e.id)?.account_ref ?? null,
+      note: e.note,
+    }));
+
+  // Count repeated identical rows within the same upload so two legitimate identical
+  // transactions in one statement are both kept while cross-upload duplicates collide.
+  const seenCountInUpload = new Map<string, number>();
+
   let occurrence = startOccurrence;
   let inserted = 0;
 
@@ -60,14 +139,54 @@ export async function insertExtractedFacts(
     const currency = fact.currency?.toUpperCase();
     const mismatch = Boolean(currency && currency !== jarCurrency.toUpperCase());
     const merchant = fact.merchant?.trim() || null;
+    const baseSig = [
+      fact.entry_date,
+      String(amountMinor),
+      fact.direction,
+      normalizeMerchant(merchant ?? fact.note ?? ""),
+    ].join("|");
+    const sameRowIndex = seenCountInUpload.get(baseSig) ?? 0;
+    seenCountInUpload.set(baseSig, sameRowIndex + 1);
+
     const dedupKey = uploadDedupKey({
-      sourceId,
-      occurrence,
       entryDate: fact.entry_date,
       amountMinor,
       direction: fact.direction,
-      merchant: merchant ?? "",
+      merchant: merchant ?? fact.note ?? "",
+      sameRowIndex,
     });
+
+    let matchedEntryId: string | null = null;
+    let matchedPendingPotId: string | null = null;
+    const sameDirPending = pendingEntries.filter((p) => p.direction === fact.direction);
+    const pendingHit = findMatchingPendingEntry(
+      {
+        amountCents: amountMinor,
+        entryDate: fact.entry_date,
+        accountRef: fact.account_hint ?? null,
+        note: merchant ?? fact.note ?? null,
+      },
+      sameDirPending,
+    );
+    if (pendingHit) {
+      matchedEntryId = pendingHit.entryId;
+      matchedPendingPotId =
+        sameDirPending.find((p) => p.entryId === pendingHit.entryId)?.potId ?? null;
+    } else {
+      const exactHit = entries.find(
+        (e) =>
+          e.direction === fact.direction &&
+          e.amount === amountMinor &&
+          e.entry_date === fact.entry_date &&
+          (stateByEntryId.get(e.id)?.state ?? "posted") === "posted",
+      );
+      if (exactHit) matchedEntryId = exactHit.id;
+    }
+
+    const targetPotId =
+      matchedPendingPotId ??
+      suggestPotFromRules(merchant ?? fact.note, merchantRules) ??
+      ctx.scope.id;
 
     const rawJson = JSON.stringify({
       occurrence,
@@ -81,8 +200,8 @@ export async function insertExtractedFacts(
       await db
         .prepare(
           `INSERT INTO brain_facts
-           (id, brain_id, source_id, kind, status, direction, amount, entry_date, merchant, note, target_pot_id, dedup_key, raw)
-           VALUES (?, ?, ?, 'upload', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, brain_id, source_id, kind, status, direction, amount, entry_date, merchant, note, target_pot_id, dedup_key, matched_entry_id, raw)
+           VALUES (?, ?, ?, 'upload', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           crypto.randomUUID(),
@@ -93,8 +212,9 @@ export async function insertExtractedFacts(
           fact.entry_date,
           merchant,
           fact.note ?? null,
-          ctx.scope.id,
+          targetPotId,
           dedupKey,
+          matchedEntryId,
           rawJson,
         )
         .run();

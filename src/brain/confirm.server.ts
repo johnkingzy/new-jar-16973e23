@@ -1,6 +1,8 @@
+import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import type { Json } from "@/db/types";
 import { getDb } from "@/lib/cf-env.server";
 import { parseJson, placeholders, type RawRow } from "@/db/mappers";
+import { buildAuditStatement, resolveAuditActor } from "@/lib/audit.server";
 import {
   allocateToSubJar,
   cancelRecurring,
@@ -28,6 +30,9 @@ type FactRow = {
   note: string | null;
   merchant: string | null;
   matched_entry_id: string | null;
+  entry_state: "pending" | "posted";
+  external_id: string | null;
+  account_ref: string | null;
   raw: Json;
 };
 
@@ -75,7 +80,7 @@ export async function confirmFacts(
   const db = await getDb();
   const factsRes = await db
     .prepare(
-      `SELECT id, person_id, target_pot_id, direction, amount, entry_date, note, merchant, matched_entry_id, raw
+      `SELECT id, person_id, target_pot_id, direction, amount, entry_date, note, merchant, matched_entry_id, entry_state, external_id, account_ref, raw
        FROM brain_facts
        WHERE brain_id = ? AND id IN (${placeholders(input.factIds.length)}) AND status = 'pending'`,
     )
@@ -84,6 +89,9 @@ export async function confirmFacts(
 
   const facts: FactRow[] = (factsRes.results ?? []).map((row) => ({
     ...(row as unknown as FactRow),
+    entry_state: row["entry_state"] === "pending" ? "pending" : "posted",
+    external_id: (row["external_id"] as string | null) ?? null,
+    account_ref: (row["account_ref"] as string | null) ?? null,
     raw: parseJson<Json>(row["raw"], {}),
   }));
 
@@ -111,6 +119,9 @@ export async function confirmFacts(
     }
   }
 
+  const audit = await resolveAuditActor(ctx.resolved.link.id, "jar_brain");
+  const subtreeIds = [...ctx.subtreeIds];
+
   let booked = 0;
   let failed = 0;
   let firstError: string | null = null;
@@ -134,42 +145,144 @@ export async function confirmFacts(
 
     try {
       if (treat.has(fact.id) && fact.matched_entry_id) {
-        await db
+        const nowIso = new Date().toISOString();
+        await db.batch([
+          db
+            .prepare(
+              `UPDATE brain_facts
+               SET status = 'booked', booked_entry_id = ?, updated_at = ?
+               WHERE id = ? AND status = 'booking'`,
+            )
+            .bind(fact.matched_entry_id, nowIso, fact.id),
+          buildAuditStatement(db, {
+            rootPotId: ctx.resolved.pot.id,
+            actor: audit.actor,
+            source: audit.source,
+            action: "confirm",
+            entity: "brain_fact",
+            entityId: fact.id,
+            after: { booked_entry_id: fact.matched_entry_id, linked_existing: true },
+          }),
+        ]);
+        booked += 1;
+        continue;
+      }
+
+      if (personId) {
+        const activePerson = await db
+          .prepare(
+            `SELECT id FROM people
+             WHERE id = ? AND pot_id IN (${placeholders(subtreeIds.length)}) AND deleted_at IS NULL
+             LIMIT 1`,
+          )
+          .bind(personId, ...subtreeIds)
+          .first<{ id: string }>();
+        if (!activePerson) throw new Error("That person isn't in this jar");
+      }
+
+      let pendingToMatchId: string | null = null;
+      if (fact.entry_state === "posted" && fact.matched_entry_id) {
+        const matchedState = await db
+          .prepare(`SELECT state FROM entry_states WHERE entry_id = ? LIMIT 1`)
+          .bind(fact.matched_entry_id)
+          .first<{ state: string }>();
+        if (matchedState?.state === "pending") {
+          pendingToMatchId = fact.matched_entry_id;
+        }
+      }
+
+      const entryId = crypto.randomUUID();
+      const nowIso = new Date().toISOString();
+      const noteText = fact.note ?? fact.merchant ?? null;
+
+      const batchStmts: D1PreparedStatement[] = [
+        db
+          .prepare(
+            `INSERT INTO entries (id, pot_id, direction, amount, person_id, entry_date, note)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            entryId,
+            targetPotId,
+            fact.direction,
+            fact.amount,
+            personId,
+            fact.entry_date,
+            noteText,
+          ),
+      ];
+
+      if (fact.entry_state === "pending" || fact.external_id || fact.account_ref) {
+        batchStmts.push(
+          db
+            .prepare(
+              `INSERT INTO entry_states (entry_id, state, account_ref, external_id, updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(entry_id) DO UPDATE SET
+                 state = excluded.state,
+                 account_ref = excluded.account_ref,
+                 external_id = excluded.external_id,
+                 updated_at = excluded.updated_at`,
+            )
+            .bind(entryId, fact.entry_state, fact.account_ref, fact.external_id, nowIso),
+        );
+      }
+
+      if (pendingToMatchId) {
+        batchStmts.push(
+          db
+            .prepare(
+              `UPDATE entry_states
+               SET state = 'matched', posted_entry_id = ?, matched_at = ?, updated_at = ?
+               WHERE entry_id = ? AND state = 'pending'`,
+            )
+            .bind(entryId, nowIso, nowIso, pendingToMatchId),
+        );
+      }
+
+      batchStmts.push(
+        db
           .prepare(
             `UPDATE brain_facts
              SET status = 'booked', booked_entry_id = ?, updated_at = ?
              WHERE id = ? AND status = 'booking'`,
           )
-          .bind(fact.matched_entry_id, new Date().toISOString(), fact.id)
-          .run();
-        booked += 1;
-        continue;
-      }
+          .bind(entryId, nowIso, fact.id),
+        buildAuditStatement(db, {
+          rootPotId: ctx.resolved.pot.id,
+          actor: audit.actor,
+          source: audit.source,
+          action: "create",
+          entity: "entry",
+          entityId: entryId,
+          after: {
+            pot_id: targetPotId,
+            direction: fact.direction,
+            amount: fact.amount,
+            person_id: personId,
+            entry_date: fact.entry_date,
+            note: noteText,
+            entry_state: fact.entry_state,
+          },
+        }),
+        buildAuditStatement(db, {
+          rootPotId: ctx.resolved.pot.id,
+          actor: audit.actor,
+          source: audit.source,
+          action: "confirm",
+          entity: "brain_fact",
+          entityId: fact.id,
+          after: { booked_entry_id: entryId },
+        }),
+      );
 
-      const created = await createEntry(ctx.token, {
-        potId: targetPotId,
-        direction: fact.direction,
-        amount: fact.amount,
-        personId,
-        entryDate: fact.entry_date,
-        note: fact.note ?? fact.merchant ?? undefined,
-        auditSource: "jar_brain",
-      });
-      if (!created.entryId) throw new Error("Failed to create entry");
-
-      await db
-        .prepare(
-          `UPDATE brain_facts
-           SET status = 'booked', booked_entry_id = ?, updated_at = ?
-           WHERE id = ? AND status = 'booking'`,
-        )
-        .bind(created.entryId, new Date().toISOString(), fact.id)
-        .run();
+      await db.batch(batchStmts);
       booked += 1;
     } catch (err) {
       failed += 1;
       const message = err instanceof Error ? err.message : "Couldn't book that row.";
       firstError = firstError ?? message;
+      // Atomic batch failed so no entry was committed; safe to release claim back to pending.
       await db
         .prepare(
           `UPDATE brain_facts
