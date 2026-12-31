@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   allocateFundingPeriod as allocateFundingPeriodServer,
   closeFundingPeriod as closeFundingPeriodServer,
+  completePlanningSetup as completePlanningSetupServer,
   createFundingPeriod as createFundingPeriodServer,
   deleteDueItem as deleteDueItemServer,
   fillPeriodFromPlans as fillPeriodFromPlansServer,
@@ -72,6 +73,36 @@ export const createFundingPeriod = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => createFundingPeriodServer(data.token, data));
+
+export const completePlanningSetup = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: z.string().min(1),
+        periodLabel: z.string().min(1).max(40),
+        periodDate: isoDate.optional(),
+        expectedCents: z.number().int().min(0),
+        cadence: cadenceSchema,
+        plans: z.array(
+          z.object({
+            potId: z.string().uuid(),
+            plannedCents: z.number().int().min(0),
+            carryRule: carryRuleSchema,
+            fillPriority: z.number().int().min(0).max(10000),
+          }),
+        ),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) =>
+    completePlanningSetupServer(data.token, {
+      periodLabel: data.periodLabel,
+      periodDate: data.periodDate,
+      expectedCents: data.expectedCents,
+      cadence: data.cadence,
+      plans: data.plans,
+    }),
+  );
 
 export const allocateFundingPeriod = createServerFn({ method: "POST" })
   .inputValidator((data) =>

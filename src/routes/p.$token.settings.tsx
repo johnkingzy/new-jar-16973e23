@@ -54,6 +54,7 @@ function SettingsPage() {
   const [planningSetupOpen, setPlanningSetupOpen] = useState(false);
   const [createdRawToken, setCreatedRawToken] = useState<string | null>(null);
   const [reviewPersonByFact, setReviewPersonByFact] = useState<Record<string, string | undefined>>({});
+  const [selectedReviewIds, setSelectedReviewIds] = useState<string[]>([]);
   const [rulePattern, setRulePattern] = useState("");
   const [ruleTargetPotId, setRuleTargetPotId] = useState<string | undefined>(undefined);
   const [tokenForm] = Form.useForm<{ name: string; scopes: ApiTokenScope[] }>();
@@ -194,34 +195,47 @@ function SettingsPage() {
 
   const confirmFactMutation = useMutation({
     mutationFn: (input: {
-      factId: string;
-      personId: string | null;
+      factIds: string[];
+      personId?: string | null;
+      personByFactId?: Record<string, string | null>;
       treatMatchedPostedAsSame?: boolean | undefined;
     }) =>
       confirmReviewFn({
         data: {
           token,
-          factIds: [input.factId],
-          personId: input.personId,
+          factIds: input.factIds,
+          ...(input.personId !== undefined ? { personId: input.personId } : {}),
+          ...(input.personByFactId ? { personByFactId: input.personByFactId } : {}),
           ...(input.treatMatchedPostedAsSame !== undefined
             ? { treatMatchedPostedAsSame: input.treatMatchedPostedAsSame }
             : {}),
         },
       }),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      setSelectedReviewIds([]);
       void queryClient.invalidateQueries({ queryKey: ["pot-review-queue", token] });
       void queryClient.invalidateQueries({ queryKey: ["pot", token] });
       void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
-      notify.ok("Import confirmed and booked");
+      notify.ok(
+        result.booked === 1 ? "Import confirmed and booked" : `${result.booked} imports confirmed`,
+      );
     },
-    onError: (err: Error) => notify.fail(err.message),
+    onError: (err: Error) => {
+      void queryClient.invalidateQueries({ queryKey: ["pot-review-queue", token] });
+      notify.fail(err.message);
+    },
   });
 
   const dismissFactMutation = useMutation({
-    mutationFn: (factId: string) => dismissReviewFn({ data: { token, factIds: [factId] } }),
-    onSuccess: () => {
+    mutationFn: (factIds: string[]) => dismissReviewFn({ data: { token, factIds } }),
+    onSuccess: (result) => {
+      setSelectedReviewIds([]);
       void queryClient.invalidateQueries({ queryKey: ["pot-review-queue", token] });
-      notify.ok("Staged import dismissed");
+      notify.ok(
+        result.dismissed === 1
+          ? "Staged import dismissed"
+          : `${result.dismissed} staged imports dismissed`,
+      );
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -335,6 +349,66 @@ function SettingsPage() {
                       ))}
                     </div>
                   )}
+                  {(reviewQuery.data ?? []).length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Checkbox
+                        checked={
+                          selectedReviewIds.length > 0 &&
+                          selectedReviewIds.length === (reviewQuery.data ?? []).length
+                        }
+                        indeterminate={
+                          selectedReviewIds.length > 0 &&
+                          selectedReviewIds.length < (reviewQuery.data ?? []).length
+                        }
+                        onChange={(e) =>
+                          setSelectedReviewIds(
+                            e.target.checked ? (reviewQuery.data ?? []).map((item) => item.id) : [],
+                          )
+                        }
+                      >
+                        Select all
+                      </Checkbox>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          size="small"
+                          type="primary"
+                          disabled={
+                            selectedReviewIds.length === 0 ||
+                            (reviewQuery.data ?? []).some((item) => {
+                              if (!selectedReviewIds.includes(item.id)) return false;
+                              const pickedPersonId =
+                                reviewPersonByFact[item.id] ?? item.personId ?? null;
+                              return data.settings.person_required && !pickedPersonId;
+                            })
+                          }
+                          loading={confirmFactMutation.isPending}
+                          onClick={() => {
+                            const personByFactId: Record<string, string | null> = {};
+                            for (const item of reviewQuery.data ?? []) {
+                              if (!selectedReviewIds.includes(item.id)) continue;
+                              personByFactId[item.id] =
+                                reviewPersonByFact[item.id] ?? item.personId ?? null;
+                            }
+                            confirmFactMutation.mutate({
+                              factIds: selectedReviewIds,
+                              personByFactId,
+                              treatMatchedPostedAsSame: true,
+                            });
+                          }}
+                        >
+                          Confirm selected
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={selectedReviewIds.length === 0}
+                          loading={dismissFactMutation.isPending}
+                          onClick={() => dismissFactMutation.mutate(selectedReviewIds)}
+                        >
+                          Dismiss selected
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   {(reviewQuery.data ?? []).map((item) => {
                     const pickedPersonId = reviewPersonByFact[item.id] ?? item.personId ?? null;
                     const needsPerson = data.settings.person_required && !pickedPersonId;
@@ -344,24 +418,36 @@ function SettingsPage() {
                         className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
                         style={{ background: "var(--color-secondary)" }}
                       >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold number-tabular">
-                              {item.direction === "in" ? "+" : "−"}
-                              {formatCurrency(data.pot.currency_symbol, item.amount)}
-                            </span>
-                            <span>{item.merchant || item.note || "Imported row"}</span>
-                            <Tag>{item.sourceKind}</Tag>
-                            {item.entryState === "pending" && <Tag color="gold">pending</Tag>}
-                            {item.matchedEntryState === "pending" && (
-                              <Tag color="blue">matches pending</Tag>
-                            )}
-                            {item.matchedEntryState === "posted" && (
-                              <Tag color="orange">possible duplicate</Tag>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {item.entryDate} · {item.targetPotName}
+                        <div className="flex min-w-0 items-start gap-2">
+                          <Checkbox
+                            checked={selectedReviewIds.includes(item.id)}
+                            onChange={(e) =>
+                              setSelectedReviewIds((prev) =>
+                                e.target.checked
+                                  ? [...prev, item.id]
+                                  : prev.filter((id) => id !== item.id),
+                              )
+                            }
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold number-tabular">
+                                {item.direction === "in" ? "+" : "−"}
+                                {formatCurrency(data.pot.currency_symbol, item.amount)}
+                              </span>
+                              <span>{item.merchant || item.note || "Imported row"}</span>
+                              <Tag>{item.sourceKind}</Tag>
+                              {item.entryState === "pending" && <Tag color="gold">pending</Tag>}
+                              {item.matchedEntryState === "pending" && (
+                                <Tag color="blue">matches pending</Tag>
+                              )}
+                              {item.matchedEntryState === "posted" && (
+                                <Tag color="orange">possible duplicate</Tag>
+                              )}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {item.entryDate} · {item.targetPotName}
+                            </div>
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -386,7 +472,7 @@ function SettingsPage() {
                             loading={confirmFactMutation.isPending}
                             onClick={() =>
                               confirmFactMutation.mutate({
-                                factId: item.id,
+                                factIds: [item.id],
                                 personId: pickedPersonId,
                                 treatMatchedPostedAsSame: true,
                               })
@@ -401,7 +487,7 @@ function SettingsPage() {
                               loading={confirmFactMutation.isPending}
                               onClick={() =>
                                 confirmFactMutation.mutate({
-                                  factId: item.id,
+                                  factIds: [item.id],
                                   personId: pickedPersonId,
                                   treatMatchedPostedAsSame: false,
                                 })
@@ -413,7 +499,7 @@ function SettingsPage() {
                           <Button
                             size="small"
                             loading={dismissFactMutation.isPending}
-                            onClick={() => dismissFactMutation.mutate(item.id)}
+                            onClick={() => dismissFactMutation.mutate([item.id])}
                           >
                             Dismiss
                           </Button>

@@ -7,19 +7,15 @@ export interface AuthJwtPayload {
   exp: number;
 }
 
-const DEV_FALLBACK_SECRET = "money-jar-dev-only-auth-secret-change-in-prod";
-const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
 
 async function getHmacKey(usage: "sign" | "verify"): Promise<CryptoKey> {
-  const secret = (await getEnvVar("AUTH_SECRET")) ?? DEV_FALLBACK_SECRET;
+  const secret = await getEnvVar("AUTH_SECRET");
+  if (!secret) {
+    throw new Error("AUTH_SECRET is not set");
+  }
   const enc = new TextEncoder().encode(secret);
-  return crypto.subtle.importKey(
-    "raw",
-    enc,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    [usage],
-  );
+  return crypto.subtle.importKey("raw", enc, { name: "HMAC", hash: "SHA-256" }, false, [usage]);
 }
 
 function toBase64Url(bytes: Uint8Array): string {

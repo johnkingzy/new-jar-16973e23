@@ -12,6 +12,22 @@ import {
 import type { AuditSource, EntryDirection } from "@/db/types";
 import type { AuthenticatedApiToken } from "./api-tokens.server";
 import { buildAuditStatement, resolveAuditActor } from "./audit.server";
+import {
+  assignLoadedFactOccurrences,
+  decideIncomingImport,
+  dedupLookupKeys,
+  findCompatibleFact,
+  indexedFactTaken,
+  normalizeMerchant,
+  postedFollowupKey,
+  preferPostedMatch,
+  registrationLookupKeys,
+  rememberIndexedFact,
+  storedTransactionKey,
+  takeOccurrence,
+  type ExistingFactMatch,
+  type FactIndex,
+} from "./import-dedup";
 import { findMatchingPendingEntry } from "./jar-planning";
 import { getJarSettings } from "./jar-settings.server";
 import { loadSubtree, resolveLink } from "./pot-scope.server";
@@ -38,32 +54,6 @@ export interface StagedImportResult {
   factIds: string[];
 }
 
-export function normalizeMerchant(value: string | null | undefined): string {
-  return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function buildContentFingerprint(row: {
-  account_ref?: string | null | undefined;
-  date: string;
-  amount_cents: number;
-  direction: EntryDirection;
-  merchant?: string | null | undefined;
-  note?: string | null | undefined;
-}): string {
-  const key = [
-    (row.account_ref ?? "").trim().toLowerCase(),
-    row.direction,
-    String(row.amount_cents),
-    row.date,
-    normalizeMerchant(row.merchant ?? row.note),
-  ].join("|");
-  return `fp:${crypto.createHash("sha256").update(key).digest("hex").slice(0, 32)}`;
-}
-
-/**
- * Cross-upload deterministic dedup key: prefers `external_id` when supplied,
- * otherwise hashes `(account_ref, direction, amount, date, normalized merchant)`.
- */
 export function buildCrossUploadDedupKey(row: {
   external_id?: string | null | undefined;
   account_ref?: string | null | undefined;
@@ -72,11 +62,20 @@ export function buildCrossUploadDedupKey(row: {
   direction: EntryDirection;
   merchant?: string | null | undefined;
   note?: string | null | undefined;
+  sameRowIndex?: number | undefined;
 }): string {
   if (row.external_id?.trim()) {
     return `ext:${row.external_id.trim()}`;
   }
-  return buildContentFingerprint(row);
+  return storedTransactionKey({
+    date: row.date,
+    amountCents: row.amount_cents,
+    direction: row.direction,
+    merchant: row.merchant,
+    note: row.note,
+    accountRef: row.account_ref,
+    sameRowIndex: row.sameRowIndex,
+  });
 }
 
 export function suggestPotFromMerchantRules(
@@ -133,21 +132,26 @@ export async function stageIntegrationImport(
   const treeIds = tree.map((p) => p.id);
   const treeIdSet = new Set(treeIds);
   const brainId = await getOrCreateRootBrainId(auth.rootPotId);
+  const brainsRes = await db
+    .prepare(`SELECT id FROM jar_brains WHERE pot_id IN (${placeholders(treeIds.length)})`)
+    .bind(...treeIds)
+    .all<{ id: string }>();
+  const brainIds = [...new Set([brainId, ...(brainsRes.results ?? []).map((b) => b.id)])];
 
   const ph = placeholders(treeIds.length);
+  const brainPh = placeholders(brainIds.length);
   const [rulesRes, existingFactsRes, existingEntriesRes, existingStatesRes] = await Promise.all([
     db
       .prepare(`SELECT merchant_pattern, target_pot_id FROM merchant_pot_rules WHERE root_pot_id = ?`)
       .bind(auth.rootPotId)
       .all<{ merchant_pattern: string; target_pot_id: string }>(),
-    // Include ALL statuses (including 'dismissed') so dismissed rows stay suppressed and never hit UNIQUE errors.
     db
       .prepare(
-        `SELECT id, dedup_key, external_id, account_ref, amount, entry_date, direction, merchant, note, status, entry_state, booked_entry_id
+        `SELECT id, brain_id, dedup_key, external_id, account_ref, amount, entry_date, direction, merchant, note, status, entry_state, booked_entry_id
          FROM brain_facts
-         WHERE brain_id = ?`,
+         WHERE brain_id IN (${brainPh})`,
       )
-      .bind(brainId)
+      .bind(...brainIds)
       .all<RawRow>(),
     db
       .prepare(
@@ -166,52 +170,55 @@ export async function stageIntegrationImport(
       .all<RawRow>(),
   ]);
 
-  type ExistingFactMeta = {
-    id: string;
-    status: string;
-    entryState: "pending" | "posted";
-    bookedEntryId: string | null;
-    dedupKey: string;
-  };
   const merchantRules = rulesRes.results ?? [];
   const existingFacts = existingFactsRes.results ?? [];
-  const existingFactById = new Map<string, ExistingFactMeta>();
-  const existingByDedup = new Map<string, string>();
+  const existingFactById = new Map<string, ExistingFactMatch>();
+  const existingByDedup: FactIndex = new Map();
   const existingByExternal = new Map<string, string>();
-  const existingByFingerprint = new Map<string, string>();
-  for (const f of existingFacts) {
-    const id = String(f["id"]);
-    const dedupKey = String(f["dedup_key"]);
-    const meta: ExistingFactMeta = {
-      id,
-      status: String(f["status"]),
+  const rememberFact = (meta: ExistingFactMatch, extraKeys: string[] = []) => {
+    existingFactById.set(meta.id, meta);
+    rememberIndexedFact(existingByDedup, meta, extraKeys);
+  };
+  const loadedOccurrences = assignLoadedFactOccurrences(
+    existingFacts.map((f) => ({
+      id: String(f["id"]),
+      dedupKey: String(f["dedup_key"]),
       entryState: f["entry_state"] === "pending" ? "pending" : "posted",
-      bookedEntryId: (f["booked_entry_id"] as string | null) ?? null,
-      dedupKey,
-    };
-    existingFactById.set(id, meta);
-    existingByDedup.set(dedupKey, id);
-    if (f["external_id"]) {
-      const extKey = String(f["external_id"]);
-      // Prefer a posted fact over a pending fact when both share an external_id
-      const prevId = existingByExternal.get(extKey);
-      const prev = prevId ? existingFactById.get(prevId) : undefined;
-      if (!prev || (prev.entryState === "pending" && meta.entryState === "posted")) {
-        existingByExternal.set(extKey, id);
-      }
-    }
-    const fp = buildContentFingerprint({
-      account_ref: (f["account_ref"] as string | null) ?? null,
+      accountRef: (f["account_ref"] as string | null) ?? null,
       date: String(f["entry_date"]),
-      amount_cents: Number(f["amount"]),
+      amountCents: Number(f["amount"]),
       direction: f["direction"] as EntryDirection,
       merchant: (f["merchant"] as string | null) ?? null,
       note: (f["note"] as string | null) ?? null,
-    });
-    const prevFpId = existingByFingerprint.get(fp);
-    const prevFp = prevFpId ? existingFactById.get(prevFpId) : undefined;
-    if (!prevFp || (prevFp.entryState === "pending" && meta.entryState === "posted")) {
-      existingByFingerprint.set(fp, id);
+    })),
+  );
+  for (const f of existingFacts) {
+    const identity = {
+      accountRef: (f["account_ref"] as string | null) ?? null,
+      date: String(f["entry_date"]),
+      amountCents: Number(f["amount"]),
+      direction: f["direction"] as EntryDirection,
+      merchant: (f["merchant"] as string | null) ?? null,
+      note: (f["note"] as string | null) ?? null,
+      sameRowIndex: loadedOccurrences.get(String(f["id"])) ?? 0,
+    };
+    const meta: ExistingFactMatch = {
+      id: String(f["id"]),
+      status: String(f["status"]),
+      entryState: f["entry_state"] === "pending" ? "pending" : "posted",
+      bookedEntryId: (f["booked_entry_id"] as string | null) ?? null,
+      dedupKey: String(f["dedup_key"]),
+      brainId: String(f["brain_id"]),
+      accountRef: identity.accountRef,
+    };
+    rememberFact(meta, registrationLookupKeys(meta.dedupKey, identity));
+    if (f["external_id"]) {
+      const extKey = String(f["external_id"]);
+      const prevId = existingByExternal.get(extKey);
+      const prev = prevId ? existingFactById.get(prevId) : undefined;
+      if (!prev || (prev.entryState === "pending" && meta.entryState === "posted")) {
+        existingByExternal.set(extKey, meta.id);
+      }
     }
   }
 
@@ -247,6 +254,7 @@ export async function stageIntegrationImport(
     matchedEntryId: string | null;
     targetPotId: string;
     entryState: "pending" | "posted";
+    accountRef: string | null;
   }> = [];
 
   const toUpgrade: Array<{
@@ -257,50 +265,73 @@ export async function stageIntegrationImport(
 
   let duplicates = 0;
   let matchedExisting = 0;
+  const seenCountInBatch = new Map<string, number>();
 
   for (const row of input.rows) {
     const extId = row.external_id?.trim() || null;
-    const baseDedup = buildCrossUploadDedupKey(row);
-    const contentFp = buildContentFingerprint(row);
-    const dupFactId =
-      (extId ? existingByExternal.get(extId) : undefined) ??
-      existingByDedup.get(baseDedup) ??
-      existingByFingerprint.get(contentFp) ??
-      null;
+    const sameRowIndex = takeOccurrence(seenCountInBatch, {
+      accountRef: row.account_ref,
+      date: row.date,
+      amountCents: row.amount_cents,
+      direction: row.direction,
+      merchant: row.merchant,
+      note: row.note,
+    });
+    const identity = {
+      accountRef: row.account_ref,
+      date: row.date,
+      amountCents: row.amount_cents,
+      direction: row.direction,
+      merchant: row.merchant,
+      note: row.note,
+      sameRowIndex,
+    };
+    const baseDedup = buildCrossUploadDedupKey({ ...row, sameRowIndex });
+    const lookupKeys = [baseDedup, ...dedupLookupKeys(identity)];
+    const extFactId = extId ? existingByExternal.get(extId) : undefined;
+    const dupMeta = preferPostedMatch(
+      extFactId ? (existingFactById.get(extFactId) ?? null) : null,
+      findCompatibleFact(existingByDedup, lookupKeys, row.account_ref ?? null),
+    );
 
     let dedupKeyToUse = baseDedup;
     let forcedMatchedEntryId: string | null = null;
+    const decision = decideIncomingImport({
+      incomingPending: Boolean(row.pending),
+      baseKey: baseDedup,
+      existing: dupMeta,
+      postedKeyTaken: indexedFactTaken(existingByDedup, postedFollowupKey(baseDedup)),
+      targetBrainId: brainId,
+    });
 
-    if (dupFactId) {
-      const dupMeta = existingFactById.get(dupFactId);
-      // Allow a later posted import to upgrade or follow an earlier pending fact.
-      if (!row.pending && dupMeta && dupMeta.entryState === "pending") {
-        if (dupMeta.status === "pending") {
-          toUpgrade.push({ factId: dupMeta.id, row, extId });
-          dupMeta.entryState = "posted";
-          continue;
-        }
-        if (dupMeta.status === "booked") {
-          const postedDedup = `${baseDedup}:posted`;
-          if (existingByDedup.has(postedDedup)) {
-            duplicates += 1;
-            continue;
-          }
-          dedupKeyToUse = postedDedup;
-          if (
-            dupMeta.bookedEntryId &&
-            stateByEntryId.get(dupMeta.bookedEntryId)?.state === "pending"
-          ) {
-            forcedMatchedEntryId = dupMeta.bookedEntryId;
-          }
+    if (decision.action === "duplicate") {
+      if (dupMeta && row.account_ref && !dupMeta.accountRef) {
+        const staged = toStage.find((item) => item.factId === dupMeta.id);
+        if (staged) {
+          staged.accountRef = row.account_ref;
         } else {
-          duplicates += 1;
-          continue;
+          await db
+            .prepare(`UPDATE brain_facts SET account_ref = ? WHERE id = ? AND account_ref IS NULL`)
+            .bind(row.account_ref, dupMeta.id)
+            .run();
         }
-      } else {
-        duplicates += 1;
-        continue;
+        dupMeta.accountRef = row.account_ref;
       }
+      duplicates += 1;
+      continue;
+    }
+    if (decision.action === "upgrade") {
+      toUpgrade.push({ factId: decision.factId, row, extId });
+      if (dupMeta) dupMeta.entryState = "posted";
+      continue;
+    }
+    dedupKeyToUse = decision.dedupKey;
+    if (
+      dupMeta?.status === "booked" &&
+      dupMeta.bookedEntryId &&
+      stateByEntryId.get(dupMeta.bookedEntryId)?.state === "pending"
+    ) {
+      forcedMatchedEntryId = dupMeta.bookedEntryId;
     }
 
     let matchedEntryId: string | null =
@@ -349,15 +380,18 @@ export async function stageIntegrationImport(
 
     const factId = crypto.randomUUID();
     const entryState: "pending" | "posted" = row.pending ? "pending" : "posted";
-    existingFactById.set(factId, {
-      id: factId,
-      status: "pending",
-      entryState,
-      bookedEntryId: null,
-      dedupKey: dedupKeyToUse,
-    });
-    existingByDedup.set(dedupKeyToUse, factId);
-    existingByFingerprint.set(contentFp, factId);
+    rememberFact(
+      {
+        id: factId,
+        status: "pending",
+        entryState,
+        bookedEntryId: null,
+        dedupKey: dedupKeyToUse,
+        brainId,
+        accountRef: row.account_ref ?? null,
+      },
+      dedupLookupKeys(identity),
+    );
     if (extId) existingByExternal.set(extId, factId);
 
     toStage.push({
@@ -368,6 +402,7 @@ export async function stageIntegrationImport(
       matchedEntryId,
       targetPotId,
       entryState,
+      accountRef: row.account_ref ?? null,
     });
   }
 
@@ -480,7 +515,7 @@ export async function stageIntegrationImport(
           item.matchedEntryId,
           item.entryState,
           item.extId,
-          item.row.account_ref ?? null,
+          item.accountRef,
         )
         .run();
       stagedFactIds.push(item.factId);
@@ -608,11 +643,48 @@ export async function listReviewQueue(linkToken: string): Promise<ReviewQueueIte
   });
 }
 
+export function reviewFactPersonId(
+  fact: { id: string; person_id: string | null },
+  input: {
+    personId?: string | null | undefined;
+    personByFactId?: Record<string, string | null> | undefined;
+  },
+): string | null {
+  return input.personByFactId?.[fact.id] ?? input.personId ?? fact.person_id ?? null;
+}
+
+export function assertReviewConfirmReady(input: {
+  facts: Array<{ id: string; person_id: string | null; target_pot_id: string }>;
+  personId?: string | null | undefined;
+  personByFactId?: Record<string, string | null> | undefined;
+  targetPotId?: string | undefined;
+  personRequired: boolean;
+  treePotIds: Iterable<string>;
+  validPersonIds: Iterable<string>;
+}): void {
+  const treePotIds = new Set(input.treePotIds);
+  const validPersonIds = new Set(input.validPersonIds);
+  for (const fact of input.facts) {
+    const personId = reviewFactPersonId(fact, input);
+    if (input.personRequired && !personId) {
+      throw new Error("Pick a person before confirming");
+    }
+    if (personId && !validPersonIds.has(personId)) {
+      throw new Error("That person isn't in this jar");
+    }
+    const targetPotId = input.targetPotId ?? fact.target_pot_id;
+    if (!treePotIds.has(targetPotId)) {
+      throw new Error("Target pot is not part of this jar");
+    }
+  }
+}
+
 export async function confirmReviewFacts(
   linkToken: string,
   input: {
     factIds: string[];
     personId?: string | null | undefined;
+    personByFactId?: Record<string, string | null> | undefined;
     targetPotId?: string | undefined;
     treatMatchedPostedAsSame?: boolean | undefined;
   },
@@ -636,7 +708,6 @@ export async function confirmReviewFacts(
   const brainIds = (brainsRes.results ?? []).map((b) => b.id);
   if (brainIds.length === 0) throw new Error("No staged rows found");
 
-  // Reap stale 'booking' rows (> 5 min) just like Jar Brain confirmFacts
   const staleCutoff = new Date(Date.now() - STALE_BOOKING_MS).toISOString();
   await db
     .prepare(
@@ -668,13 +739,39 @@ export async function confirmReviewFacts(
   const audit = await resolveAuditActor(resolved.link.id);
   let booked = 0;
 
-  for (const { fact, entryState, externalId, accountRef } of facts) {
-    const personId = input.personId ?? fact.person_id ?? null;
-    if (settings.person_required && !personId) {
-      throw new Error("Pick a person before confirming");
-    }
+  const neededPersonIds = [
+    ...new Set(
+      facts
+        .map(({ fact }) => reviewFactPersonId(fact, input))
+        .filter((personId): personId is string => Boolean(personId)),
+    ),
+  ];
+  const validPersonIds = new Set<string>();
+  if (neededPersonIds.length > 0) {
+    const peopleRes = await db
+      .prepare(
+        `SELECT id FROM people
+         WHERE id IN (${placeholders(neededPersonIds.length)})
+           AND pot_id IN (${placeholders(treeIds.length)})
+           AND deleted_at IS NULL`,
+      )
+      .bind(...neededPersonIds, ...treeIds)
+      .all<{ id: string }>();
+    for (const row of peopleRes.results ?? []) validPersonIds.add(row.id);
+  }
+  assertReviewConfirmReady({
+    facts: facts.map(({ fact }) => fact),
+    personId: input.personId,
+    personByFactId: input.personByFactId,
+    targetPotId: input.targetPotId,
+    personRequired: settings.person_required,
+    treePotIds: treeIds,
+    validPersonIds,
+  });
 
-    // Atomically claim the row so concurrent confirms cannot double-book
+  for (const { fact, entryState, externalId, accountRef } of facts) {
+    const personId = reviewFactPersonId(fact, input);
+
     const claimed = await db
       .prepare(
         `UPDATE brain_facts
@@ -686,8 +783,6 @@ export async function confirmReviewFacts(
       .first<{ id: string }>();
     if (!claimed) continue;
 
-    // If matched to an already-posted entry and treatMatchedPostedAsSame is enabled (default true),
-    // link without duplicating the ledger entry.
     if (fact.matched_entry_id && (input.treatMatchedPostedAsSame ?? true)) {
       const matchedState = await db
         .prepare(`SELECT state FROM entry_states WHERE entry_id = ? LIMIT 1`)
@@ -850,7 +945,6 @@ export async function confirmReviewFacts(
     try {
       await db.batch(batchStmts);
     } catch (err) {
-      // Atomic batch failed so no entry was committed; safely release claim back to pending.
       await db
         .prepare(
           `UPDATE brain_facts SET status = 'pending', updated_at = ?

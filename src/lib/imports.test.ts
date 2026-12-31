@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildCrossUploadDedupKey, suggestPotFromMerchantRules } from "./imports.server";
+import {
+  assertReviewConfirmReady,
+  buildCrossUploadDedupKey,
+  suggestPotFromMerchantRules,
+} from "./imports.server";
 
 describe("Phase 5 cross-upload deduplication and merchant rules", () => {
   it("prefers external_id over fingerprint for cross-upload dedup", () => {
@@ -37,7 +41,39 @@ describe("Phase 5 cross-upload deduplication and merchant rules", () => {
       merchant: "grocery mart",
     });
     expect(a).toBe(b);
-    expect(a.startsWith("fp:")).toBe(true);
+    expect(a).toMatch(/^[a-f0-9]{64}\|visa-1234$/);
+  });
+
+  it("gives the same charge on two accounts different stored keys", () => {
+    const visa = buildCrossUploadDedupKey({
+      account_ref: "Visa-1234",
+      date: "2026-12-25",
+      amount_cents: 4500,
+      direction: "out",
+      merchant: "Grocery Mart",
+    });
+    const amex = buildCrossUploadDedupKey({
+      account_ref: "Amex-9999",
+      date: "2026-12-25",
+      amount_cents: 4500,
+      direction: "out",
+      merchant: "Grocery Mart",
+    });
+    expect(visa).not.toBe(amex);
+  });
+
+  it("refuses a bulk confirm before booking when a later row has a person outside the jar", () => {
+    expect(() =>
+      assertReviewConfirmReady({
+        facts: [
+          { id: "fact-1", person_id: "person-1", target_pot_id: "pot-1" },
+          { id: "fact-2", person_id: "person-missing", target_pot_id: "pot-1" },
+        ],
+        personRequired: true,
+        treePotIds: ["pot-1"],
+        validPersonIds: ["person-1"],
+      }),
+    ).toThrow(/person isn't in this jar/);
   });
 
   it("matches merchant pot suggestion rules case-insensitively", () => {

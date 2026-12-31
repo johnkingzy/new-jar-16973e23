@@ -4,8 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, Input, InputNumber, Modal, Select } from "antd";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { useNotify } from "@/hooks/use-notify";
-import { updatePotSettings } from "@/lib/pots.functions";
-import { createFundingPeriod, upsertPotPlan } from "@/lib/planning.functions";
+import { completePlanningSetup } from "@/lib/planning.functions";
 import { formatCurrency } from "@/lib/jar-format";
 import { toMinorUnits } from "@/lib/jar-totals";
 import type { CarryRule, PlanningCadence } from "@/db/types";
@@ -49,9 +48,7 @@ export function PlanningSetupModal({
 }) {
   const queryClient = useQueryClient();
   const notify = useNotify();
-  const updateSettingsFn = useServerFn(updatePotSettings);
-  const createPeriodFn = useServerFn(createFundingPeriod);
-  const upsertPlanFn = useServerFn(upsertPotPlan);
+  const completeSetupFn = useServerFn(completePlanningSetup);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [cadence, setCadence] = useState<PlanningCadence>("fortnightly");
@@ -80,43 +77,21 @@ export function PlanningSetupModal({
     setSaving(true);
     try {
       const cleanLabel = periodLabel.trim() || "Period";
-      await updateSettingsFn({
+      await completeSetupFn({
         data: {
           token,
-          planningEnabled: true,
           periodLabel: cleanLabel,
+          ...(/^\d{4}-\d{2}-\d{2}$/.test(startDate) ? { periodDate: startDate } : {}),
+          expectedCents,
+          cadence,
+          plans: pots.map((pot, i) => ({
+            potId: pot.id,
+            plannedCents: toMinorUnits(potAmounts[pot.id] ?? 0),
+            carryRule: potCarryRules[pot.id] ?? "add_on_top",
+            fillPriority: (i + 1) * 10,
+          })),
         },
       });
-
-      if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-        await createPeriodFn({
-          data: {
-            token,
-            periodDate: startDate,
-            expectedCents,
-            cadence,
-            label: cleanLabel,
-            status: "planned",
-          },
-        });
-      }
-
-      for (let i = 0; i < pots.length; i++) {
-        const pot = pots[i]!;
-        const plannedCents = toMinorUnits(potAmounts[pot.id] ?? 0);
-        const carryRule = potCarryRules[pot.id] ?? "add_on_top";
-        if (plannedCents > 0 || carryRule !== "add_on_top") {
-          await upsertPlanFn({
-            data: {
-              token,
-              potId: pot.id,
-              plannedCents,
-              carryRule,
-              fillPriority: (i + 1) * 10,
-            },
-          });
-        }
-      }
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["pot", token] }),

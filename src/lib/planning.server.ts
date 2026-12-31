@@ -603,6 +603,168 @@ export async function createFundingPeriod(
   return mapFundingPeriod(saved);
 }
 
+export async function completePlanningSetup(
+  token: string,
+  input: {
+    periodLabel: string;
+    periodDate?: string | undefined;
+    expectedCents: number;
+    cadence: PlanningCadence;
+    plans: Array<{
+      potId: string;
+      plannedCents: number;
+      carryRule: CarryRule;
+      fillPriority: number;
+    }>;
+  },
+): Promise<{ periodId: string | null }> {
+  const resolved = await resolveLink(token);
+  if (!resolved) throw new Error("Invalid or revoked link");
+  if (resolved.link.role !== "owner") throw new Error("Only owners can turn on planning");
+
+  const periodLabel = input.periodLabel.trim() || "Period";
+  if (periodLabel.length > 40) throw new Error("Period label is too long");
+  if (input.periodDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.periodDate)) {
+    throw new Error("Start date must be YYYY-MM-DD");
+  }
+  if (input.expectedCents < 0) throw new Error("Expected amount cannot be negative");
+
+  const tree = await loadSubtree(resolved.pot.id);
+  const treeIds = new Set(tree.map((p) => p.id));
+  for (const plan of input.plans) {
+    if (!treeIds.has(plan.potId)) throw new Error("That jar isn't part of this link");
+    if (plan.plannedCents < 0) throw new Error("Planned amount cannot be negative");
+  }
+
+  const db = await getDb();
+  const before = await getJarSettings(resolved.pot.id);
+  const nextSettings = {
+    planning_enabled: true,
+    person_required: before.person_required,
+    timezone: before.timezone,
+    period_label: periodLabel,
+    preset_id: before.preset_id,
+  };
+  const audit = await resolveAuditActor(resolved.link.id);
+  const stmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT INTO jar_settings (root_pot_id, planning_enabled, person_required, timezone, period_label, preset_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         ON CONFLICT(root_pot_id) DO UPDATE SET
+           planning_enabled = excluded.planning_enabled,
+           person_required = excluded.person_required,
+           timezone = excluded.timezone,
+           period_label = excluded.period_label,
+           preset_id = excluded.preset_id,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        resolved.pot.id,
+        fromBool(nextSettings.planning_enabled),
+        fromBool(nextSettings.person_required),
+        nextSettings.timezone,
+        nextSettings.period_label,
+        nextSettings.preset_id,
+      ),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "update",
+      entity: "jar_settings",
+      entityId: resolved.pot.id,
+      before,
+      after: nextSettings,
+    }),
+  ];
+
+  let periodId: string | null = null;
+  if (input.periodDate) {
+    const existingPeriod = await db
+      .prepare(
+        `SELECT id FROM funding_periods
+         WHERE root_pot_id = ? AND deleted_at IS NULL AND status != 'closed'
+         LIMIT 1`,
+      )
+      .bind(resolved.pot.id)
+      .first<{ id: string }>();
+    if (!existingPeriod) {
+      periodId = crypto.randomUUID();
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO funding_periods (id, root_pot_id, period_date, expected_cents, actual_cents, cadence, label, status)
+             VALUES (?, ?, ?, ?, NULL, ?, ?, 'planned')`,
+          )
+          .bind(
+            periodId,
+            resolved.pot.id,
+            input.periodDate,
+            input.expectedCents,
+            input.cadence,
+            periodLabel,
+          ),
+        buildAuditStatement(db, {
+          rootPotId: resolved.pot.id,
+          actor: audit.actor,
+          source: audit.source,
+          action: "create",
+          entity: "funding_period",
+          entityId: periodId,
+          after: {
+            period_date: input.periodDate,
+            expected_cents: input.expectedCents,
+            actual_cents: null,
+            cadence: input.cadence,
+            label: periodLabel,
+            status: "planned",
+          },
+        }),
+      );
+    } else {
+      periodId = existingPeriod.id;
+    }
+  }
+
+  for (const plan of input.plans) {
+    if (plan.plannedCents <= 0 && plan.carryRule === "add_on_top") continue;
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO pot_plans (
+             pot_id, planned_cents, carry_rule, carry_cap_cents,
+             fill_priority, count_pending, due_items_enabled, updated_at
+           )
+           VALUES (?, ?, ?, NULL, ?, 1, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           ON CONFLICT(pot_id) DO UPDATE SET
+             planned_cents = excluded.planned_cents,
+             carry_rule = excluded.carry_rule,
+             fill_priority = excluded.fill_priority,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(plan.potId, plan.plannedCents, plan.carryRule, plan.fillPriority),
+      buildAuditStatement(db, {
+        rootPotId: resolved.pot.id,
+        actor: audit.actor,
+        source: audit.source,
+        action: "update",
+        entity: "pot_plan",
+        entityId: plan.potId,
+        after: {
+          pot_id: plan.potId,
+          planned_cents: plan.plannedCents,
+          carry_rule: plan.carryRule,
+          fill_priority: plan.fillPriority,
+        },
+      }),
+    );
+  }
+
+  await db.batch(stmts);
+  return { periodId };
+}
+
 export async function allocateFundingPeriod(
   token: string,
   input: {
