@@ -3,8 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Select, Tag } from "antd";
-import { History, Inbox, KeyRound, Layers, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Filter, History, Inbox, KeyRound, Layers, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { OwnerOnly } from "@/components/OwnerOnly";
+import { PlanningSetupModal } from "@/components/PlanningSetupModal";
 import { SectionTabs } from "@/components/SectionTabs";
 import { SettingsForm } from "@/components/SettingsForm";
 import { useNotify } from "@/hooks/use-notify";
@@ -16,11 +17,14 @@ import {
   confirmReviewFacts,
   createApiToken,
   decideChangeRequest,
+  deleteMerchantPotRule,
   dismissReviewFacts,
   listApiTokens,
   listChangeRequests,
+  listMerchantPotRules,
   listReviewQueue,
   revokeApiToken,
+  upsertMerchantPotRule,
 } from "@/lib/imports.functions";
 import { applyPresetToJar } from "@/lib/planning.functions";
 import { JAR_PRESETS } from "@/lib/presets";
@@ -47,8 +51,11 @@ function SettingsPage() {
   const notify = useNotify();
   const [openPanels, setOpenPanels] = useState<string[]>([]);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [planningSetupOpen, setPlanningSetupOpen] = useState(false);
   const [createdRawToken, setCreatedRawToken] = useState<string | null>(null);
   const [reviewPersonByFact, setReviewPersonByFact] = useState<Record<string, string | undefined>>({});
+  const [rulePattern, setRulePattern] = useState("");
+  const [ruleTargetPotId, setRuleTargetPotId] = useState<string | undefined>(undefined);
   const [tokenForm] = Form.useForm<{ name: string; scopes: ApiTokenScope[] }>();
   const listDeletedFn = useServerFn(listDeletedItems);
   const listAuditFn = useServerFn(listAuditLog);
@@ -58,6 +65,9 @@ function SettingsPage() {
   const listReviewFn = useServerFn(listReviewQueue);
   const confirmReviewFn = useServerFn(confirmReviewFacts);
   const dismissReviewFn = useServerFn(dismissReviewFacts);
+  const listRulesFn = useServerFn(listMerchantPotRules);
+  const upsertRuleFn = useServerFn(upsertMerchantPotRule);
+  const deleteRuleFn = useServerFn(deleteMerchantPotRule);
   const listChangesFn = useServerFn(listChangeRequests);
   const decideChangeFn = useServerFn(decideChangeRequest);
   const applyPresetFn = useServerFn(applyPresetToJar);
@@ -72,6 +82,35 @@ function SettingsPage() {
   const auditOpen = openPanels.includes("audit");
   const tokensOpen = openPanels.includes("tokens");
   const reviewOpen = openPanels.includes("review");
+  const rulesOpen = openPanels.includes("rules");
+
+  const rulesQuery = useQuery({
+    queryKey: ["pot-merchant-rules", token],
+    queryFn: () => listRulesFn({ data: { token } }),
+    enabled: Boolean(data && data.permission === "owner" && rulesOpen),
+  });
+
+  const upsertRuleMutation = useMutation({
+    mutationFn: (input: { merchantPattern: string; targetPotId: string }) =>
+      upsertRuleFn({ data: { token, ...input } }),
+    onSuccess: () => {
+      setRulePattern("");
+      void queryClient.invalidateQueries({ queryKey: ["pot-merchant-rules", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
+      notify.ok("Merchant rule saved");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
+
+  const deleteRuleMutation = useMutation({
+    mutationFn: (ruleId: string) => deleteRuleFn({ data: { token, ruleId } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["pot-merchant-rules", token] });
+      void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
+      notify.ok("Merchant rule removed");
+    },
+    onError: (err: Error) => notify.fail(err.message),
+  });
 
   const deletedQuery = useQuery({
     queryKey: ["pot-deleted", token],
@@ -154,12 +193,19 @@ function SettingsPage() {
   });
 
   const confirmFactMutation = useMutation({
-    mutationFn: (input: { factId: string; personId: string | null }) =>
+    mutationFn: (input: {
+      factId: string;
+      personId: string | null;
+      treatMatchedPostedAsSame?: boolean | undefined;
+    }) =>
       confirmReviewFn({
         data: {
           token,
           factIds: [input.factId],
           personId: input.personId,
+          ...(input.treatMatchedPostedAsSame !== undefined
+            ? { treatMatchedPostedAsSame: input.treatMatchedPostedAsSame }
+            : {}),
         },
       }),
     onSuccess: () => {
@@ -203,6 +249,7 @@ function SettingsPage() {
         }}
         currency={data.pot.currency}
         onSave={(settings) => mutations.updateSettings.mutate(settings)}
+        onRequestEnablePlanning={() => setPlanningSetupOpen(true)}
       />
 
       <div className="mt-8 space-y-4">
@@ -341,11 +388,28 @@ function SettingsPage() {
                               confirmFactMutation.mutate({
                                 factId: item.id,
                                 personId: pickedPersonId,
+                                treatMatchedPostedAsSame: true,
                               })
                             }
                           >
                             {item.matchedEntryState === "posted" ? "Link duplicate" : "Confirm"}
                           </Button>
+                          {item.matchedEntryState === "posted" && (
+                            <Button
+                              size="small"
+                              disabled={needsPerson}
+                              loading={confirmFactMutation.isPending}
+                              onClick={() =>
+                                confirmFactMutation.mutate({
+                                  factId: item.id,
+                                  personId: pickedPersonId,
+                                  treatMatchedPostedAsSame: false,
+                                })
+                              }
+                            >
+                              Book as new
+                            </Button>
+                          )}
                           <Button
                             size="small"
                             loading={dismissFactMutation.isPending}
@@ -357,6 +421,88 @@ function SettingsPage() {
                       </div>
                     );
                   })}
+                </div>
+              ),
+            },
+            {
+              key: "rules",
+              label: (
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <Filter size={15} />
+                  Merchant pot rules
+                </span>
+              ),
+              children: (
+                <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Automatically route imported transactions matching a merchant name to a
+                    specific sub-jar.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      size="small"
+                      style={{ flex: "1 1 180px" }}
+                      placeholder="Merchant text (e.g. Whole Foods)"
+                      value={rulePattern}
+                      onChange={(e) => setRulePattern(e.target.value)}
+                    />
+                    <Select
+                      size="small"
+                      style={{ minWidth: 160 }}
+                      placeholder="Route to pot"
+                      value={ruleTargetPotId}
+                      onChange={(val) => setRuleTargetPotId(val)}
+                      options={[
+                        { value: data.pot.id, label: `${data.pot.name} (Main)` },
+                        ...data.children.map((s) => ({ value: s.id, label: s.name })),
+                      ]}
+                    />
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<Plus size={14} />}
+                      disabled={!rulePattern.trim() || !ruleTargetPotId}
+                      loading={upsertRuleMutation.isPending}
+                      onClick={() => {
+                        if (!rulePattern.trim() || !ruleTargetPotId) return;
+                        upsertRuleMutation.mutate({
+                          merchantPattern: rulePattern.trim(),
+                          targetPotId: ruleTargetPotId,
+                        });
+                      }}
+                    >
+                      Add rule
+                    </Button>
+                  </div>
+                  {rulesQuery.isLoading ? (
+                    <p className="jar-empty">Loading merchant rules…</p>
+                  ) : !rulesQuery.data || rulesQuery.data.length === 0 ? (
+                    <p className="jar-empty">No merchant rules yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {rulesQuery.data.map((rule) => (
+                        <div
+                          key={rule.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background p-3 text-sm"
+                          style={{ background: "var(--color-secondary)" }}
+                        >
+                          <div className="min-w-0">
+                            <span className="font-mono text-xs">{rule.merchantPattern}</span>
+                            <span className="mx-2 text-muted-foreground">→</span>
+                            <span className="font-medium">{rule.targetPotName}</span>
+                          </div>
+                          <Button
+                            size="small"
+                            danger
+                            loading={deleteRuleMutation.isPending}
+                            onClick={() => deleteRuleMutation.mutate(rule.id)}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ),
             },
@@ -534,6 +680,20 @@ function SettingsPage() {
           ]}
         />
       </div>
+
+      <PlanningSetupModal
+        open={planningSetupOpen}
+        onClose={() => setPlanningSetupOpen(false)}
+        token={token}
+        currencySymbol={data.pot.currency_symbol}
+        defaultPeriodLabel={data.settings.period_label}
+        todayDate={data.today}
+        pots={
+          data.children.length > 0
+            ? data.children.map((s) => ({ id: s.id, name: s.name }))
+            : [{ id: data.pot.id, name: data.pot.name }]
+        }
+      />
 
       <Modal
         open={tokenModalOpen}

@@ -123,26 +123,34 @@ export async function revokeApiToken(linkToken: string, tokenId: string): Promis
   const audit = await resolveAuditActor(resolved.link.id);
   const nowIso = new Date().toISOString();
 
-  const updated = await db
+  const existing = await db
     .prepare(
-      `UPDATE api_tokens SET revoked_at = ?
+      `SELECT id FROM api_tokens
        WHERE id = ? AND root_pot_id = ? AND revoked_at IS NULL
-       RETURNING id`,
+       LIMIT 1`,
     )
-    .bind(nowIso, tokenId, resolved.pot.id)
+    .bind(tokenId, resolved.pot.id)
     .first<{ id: string }>();
 
-  if (!updated) throw new Error("API token not found or already revoked");
+  if (!existing) throw new Error("API token not found or already revoked");
 
-  await buildAuditStatement(db, {
-    rootPotId: resolved.pot.id,
-    actor: audit.actor,
-    source: audit.source,
-    action: "revoke",
-    entity: "api_token",
-    entityId: tokenId,
-    after: { revoked_at: nowIso },
-  }).run();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE api_tokens SET revoked_at = ?
+         WHERE id = ? AND root_pot_id = ? AND revoked_at IS NULL`,
+      )
+      .bind(nowIso, tokenId, resolved.pot.id),
+    buildAuditStatement(db, {
+      rootPotId: resolved.pot.id,
+      actor: audit.actor,
+      source: audit.source,
+      action: "revoke",
+      entity: "api_token",
+      entityId: tokenId,
+      after: { revoked_at: nowIso },
+    }),
+  ]);
   return { ok: true };
 }
 
