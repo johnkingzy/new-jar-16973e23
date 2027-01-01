@@ -1,5 +1,5 @@
 import { Button, Typography } from "antd";
-import { ChevronRight, Minus, Plus } from "lucide-react";
+import { ChevronRight, Layers, Minus, Plus } from "lucide-react";
 import { formatCurrency } from "@/lib/jar-format";
 import type { PotNode } from "@/lib/jar-types";
 
@@ -16,8 +16,8 @@ export function SubJarRow({ jar, currencySymbol, canEdit, onOpen, onIn, onOut }:
   return (
     <div className="jar-row">
       <button type="button" onClick={onOpen} className="jar-row-main text-left">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-base">
-          🫙
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-muted-foreground">
+          <Layers size={16} strokeWidth={1.7} aria-hidden />
         </span>
         <span className="jar-row-body">
           <span className="jar-row-title">{jar.name}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowRight, MailCheck } from "lucide-react";
+import { MailCheck } from "lucide-react";
 import { SixDigitOtpInput } from "@/components/AuthJarModal";
 import {
   resendCooldownRemaining,
@@ -194,7 +194,6 @@ export function EmailCodeGate({
         className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
       >
         <span>{busy ? "Sending…" : sendLabel}</span>
-        {!busy && <ArrowRight size={15} />}
       </button>
       <p className="m-0 text-center text-xs text-muted-foreground">
         No password needed. We email both a 6-digit code and a one-tap link.

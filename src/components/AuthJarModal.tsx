@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, Link2, Lock, Mail, X } from "lucide-react";
+import { CheckCircle2, Link2, Lock, Mail, X } from "lucide-react";
 import {
   resendCooldownRemaining,
   sendEmailCode,
@@ -386,7 +386,6 @@ export function AuthJarModal({
                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
                   >
                     <span>{busy ? "Sending…" : "Send sign-in email"}</span>
-                    {!busy && <ArrowRight size={15} />}
                   </button>
 
                   <p className="m-0 text-center text-xs text-muted-foreground">
@@ -494,7 +493,6 @@ export function AuthJarModal({
                   className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
                 >
                   <span>Open jar</span>
-                  <ArrowRight size={15} />
                 </button>
               </form>
             )}

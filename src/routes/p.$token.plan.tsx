@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch, Tag } from "antd";
 import dayjs from "dayjs";
-import { ArrowLeftRight, CalendarClock, CheckCircle2, Plus, RotateCcw, Scissors, Sparkles } from "lucide-react";
+import { ArrowLeftRight, CalendarClock, CheckCircle2, ListChecks, Plus, RotateCcw, Scissors } from "lucide-react";
 import { useJarSection } from "@/hooks/use-pot-data";
 import { useNotify } from "@/hooks/use-notify";
 import { usePotMutations } from "@/hooks/use-pot-mutations";
@@ -400,7 +400,7 @@ function PlanPage() {
         <div className="flex flex-wrap gap-2">
           <Button
             type="primary"
-            icon={<Sparkles size={15} />}
+            icon={<ListChecks size={15} />}
             loading={fillMutation.isPending}
             onClick={() => fillMutation.mutate(activePeriod.id)}
           >

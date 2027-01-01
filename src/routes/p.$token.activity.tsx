@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import type { Dayjs } from "dayjs";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import dayjs, { type Dayjs } from "dayjs";
 import { DatePicker, Input, Select } from "antd";
 import { Minus, Plus, Search } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -20,7 +20,26 @@ import {
 
 const UPCOMING_PREVIEW = 4;
 
+type ActivitySearch = {
+  dir?: "in" | "out";
+  person?: string;
+  from?: string;
+  to?: string;
+};
+
 export const Route = createFileRoute("/p/$token/activity")({
+  validateSearch: (search: Record<string, unknown>): ActivitySearch => {
+    const next: ActivitySearch = {};
+    if (search["dir"] === "in" || search["dir"] === "out") next.dir = search["dir"];
+    if (typeof search["person"] === "string" && search["person"]) next.person = search["person"];
+    if (typeof search["from"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["from"])) {
+      next.from = search["from"];
+    }
+    if (typeof search["to"] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search["to"])) {
+      next.to = search["to"];
+    }
+    return next;
+  },
   component: ActivityPage,
 });
 
@@ -82,12 +101,58 @@ const DIRECTIONS = [
 function ActivityPage() {
   const { data, token, scopeId, canEdit } = useJarSection();
   const money = useMoneyActions();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/p/$token/activity" });
   const [editing, setEditing] = useState<EntryRecord | null>(null);
   const [deleting, setDeleting] = useState<EntryRecord | null>(null);
-  const [personId, setPersonId] = useState<string>("all");
-  const [direction, setDirection] = useState<"all" | "in" | "out">("all");
-  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [query, setQuery] = useState("");
+
+  const personId = search.person ?? "all";
+  const direction = search.dir ?? "all";
+  const range: [Dayjs | null, Dayjs | null] | null =
+    search.from || search.to
+      ? [search.from ? dayjs(search.from) : null, search.to ? dayjs(search.to) : null]
+      : null;
+
+  const setPersonId = (nextPerson: string) => {
+    void navigate({
+      replace: true,
+      search: (prev) => {
+        const next = { ...prev };
+        if (nextPerson === "all") delete next.person;
+        else next.person = nextPerson;
+        return next;
+      },
+    });
+  };
+
+  const setDirection = (nextDir: "all" | "in" | "out") => {
+    void navigate({
+      replace: true,
+      search: (prev) => {
+        const next = { ...prev };
+        if (nextDir === "all") delete next.dir;
+        else next.dir = nextDir;
+        return next;
+      },
+    });
+  };
+
+  const setRange = (nextRange: [Dayjs | null, Dayjs | null] | null) => {
+    void navigate({
+      replace: true,
+      search: (prev) => {
+        const next = { ...prev };
+        const from = nextRange?.[0]?.format("YYYY-MM-DD");
+        const to = nextRange?.[1]?.format("YYYY-MM-DD");
+        if (from) next.from = from;
+        else delete next.from;
+        if (to) next.to = to;
+        else delete next.to;
+        return next;
+      },
+    });
+  };
 
   const mutations = usePotMutations(token, scopeId, {
     onEntryCreated: () => undefined,

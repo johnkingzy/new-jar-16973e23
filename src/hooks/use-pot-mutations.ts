@@ -132,15 +132,15 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     onSuccess: (result, values) => {
       invalidate();
       callbacks.onEntryCreated();
-      notify.ok(
-        result.recurring
-          ? "Repeat set up"
-          : result.jarName
-            ? values.direction === "out"
-              ? `Moved back from ${result.jarName}`
-              : `Moved into ${result.jarName}`
-            : "Entry added",
-      );
+      if (result.recurring) {
+        notify.ok("Repeat set up");
+      } else if (result.jarName) {
+        notify.ok(
+          values.direction === "out"
+            ? `Moved back from ${result.jarName}`
+            : `Moved into ${result.jarName}`,
+        );
+      }
     },
     onError,
   });
@@ -148,9 +148,8 @@ export function usePotMutations(token: string, potId: string | undefined, callba
   const setRecurringPausedMutation = useMutation({
     mutationFn: (values: { ruleId: string; paused: boolean }) =>
       setRecurringPausedFn({ data: { token, ...values } }),
-    onSuccess: (_result, values) => {
+    onSuccess: () => {
       invalidate();
-      notify.ok(values.paused ? "Repeat paused" : "Repeat resumed");
     },
     onError,
   });
@@ -188,7 +187,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Repeat updated");
     },
     onError,
   });
@@ -211,7 +209,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     onSuccess: (_result, values) => {
       invalidate();
       callbacks.onEntryUpdated();
-      notify.ok(values.recurrence ? "Repeat set up" : "Entry updated");
+      if (values.recurrence) notify.ok("Repeat set up");
     },
     onError,
   });
@@ -220,7 +218,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (entryId: string) => deleteEntryFn({ data: { token, ...scope, entryId } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Entry removed");
     },
     onError,
   });
@@ -229,7 +226,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (values: PersonDraft) => upsertPersonFn({ data: { token, ...values } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Person saved");
       callbacks.onPersonSaved();
     },
     onError,
@@ -239,7 +235,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (personId: string) => deletePersonFn({ data: { token, personId } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Person removed");
     },
     onError,
   });
@@ -261,7 +256,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (linkId: string) => revokeShareLinkFn({ data: { token, linkId } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Link revoked");
     },
     onError,
   });
@@ -284,7 +278,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       }),
     onSuccess: (pot) => {
       invalidate();
-      notify.ok("Sub-jar added");
       callbacks.onSubJarCreated?.(pot.id);
     },
     onError,
@@ -323,7 +316,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       renameSubJarFn({ data: { token, ...values } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Jar renamed");
     },
     onError,
   });
@@ -332,7 +324,6 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (id: string) => deleteSubJarFn({ data: { token, potId: id } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Sub-jar removed");
     },
     onError,
   });

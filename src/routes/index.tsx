@@ -7,13 +7,13 @@ import {
   ArrowUpRight,
   Check,
   Copy,
+  FileText,
   KeyRound,
   Link2,
   Minus,
   Moon,
   Plus,
   ShieldCheck,
-  Sparkles,
   Users,
 } from "lucide-react";
 import { AuthJarModal, type AuthModalTab } from "@/components/AuthJarModal";
@@ -326,7 +326,6 @@ function HomePage() {
                   className="inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-primary px-7 text-base font-bold text-primary-foreground shadow-lg transition-opacity hover:opacity-95"
                 >
                   <span>Start a jar</span>
-                  <ArrowRight size={17} strokeWidth={2.4} />
                 </motion.button>
 
                 <motion.button
@@ -359,40 +358,6 @@ function HomePage() {
               transition={{ duration: 0.6, delay: 0.08, ease: EASE_SPRING }}
               className="relative lg:col-span-7"
             >
-              {/* Subtle ambient lime-mint backlight behind the stage */}
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -inset-6 rounded-[40px] opacity-25 blur-3xl dark:opacity-20"
-                style={{
-                  background:
-                    "radial-gradient(circle at 30% 25%, #d5ff40 0%, #9cf5c8 35%, transparent 72%)",
-                }}
-              />
-
-              {/* Floating Lavender Accent Chip (Desktop) */}
-              <motion.div
-                initial={reducedMotion ? false : { opacity: 0, y: 12, rotate: -2 }}
-                animate={
-                  reducedMotion
-                    ? { opacity: 1 }
-                    : { opacity: 1, y: [0, -5, 0], rotate: -2 }
-                }
-                transition={
-                  reducedMotion
-                    ? { duration: 0 }
-                    : {
-                        opacity: { duration: 0.45, delay: 0.25 },
-                        y: { duration: 5, repeat: Infinity, ease: "easeInOut" },
-                      }
-                }
-                className="moni-lavender-surface pointer-events-none absolute -top-5 -right-2 z-20 hidden rounded-2xl px-4 py-2.5 shadow-xl sm:block"
-              >
-                <div className="font-hand text-lg leading-none text-[#0c0d0b]">small steps!</div>
-                <div className="mt-0.5 text-xs font-bold text-[#0c0d0b]">
-                  3 sub-jars on track
-                </div>
-              </motion.div>
-
               <div
                 data-visual="app-frame"
                 className="app-frame relative z-10 overflow-hidden rounded-3xl bg-card shadow-2xl"
@@ -727,7 +692,7 @@ function HomePage() {
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
-                        <Sparkles size={16} className="shrink-0 text-[#047857] dark:text-[#d5ff40]" />
+                        <FileText size={16} className="shrink-0 text-muted-foreground" />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[15px] font-semibold text-foreground">
                             {item.label}
@@ -918,7 +883,6 @@ function HomePage() {
                   className="inline-flex min-h-[50px] items-center gap-2 rounded-full bg-[#0c0d0b] px-7 text-[15px] font-bold text-white transition-opacity hover:opacity-90"
                 >
                   <span>Start a jar</span>
-                  <ArrowRight size={16} />
                 </motion.button>
                 <button
                   type="button"

@@ -14,23 +14,23 @@ interface PeopleManagerProps {
   deleting?: boolean | undefined;
 }
 
-const AVATAR_GRADIENTS = [
-  "linear-gradient(135deg, #10b981 0%, #065f46 100%)",
-  "linear-gradient(135deg, #3b82f6 0%, #1e3a8a 100%)",
-  "linear-gradient(135deg, #f59e0b 0%, #92400e 100%)",
-  "linear-gradient(135deg, #ec4899 0%, #831843 100%)",
-  "linear-gradient(135deg, #8b5cf6 0%, #4c1d95 100%)",
-  "linear-gradient(135deg, #14b8a6 0%, #115e59 100%)",
+const AVATAR_COLORS = [
+  "#047857",
+  "#1d4ed8",
+  "#b45309",
+  "#be185d",
+  "#6d28d9",
+  "#0f766e",
 ];
 
-function deterministicGradient(name: string): string {
+function deterministicColor(name: string): string {
   const clean = name.trim().toLowerCase();
-  if (!clean) return "linear-gradient(135deg, #52525b 0%, #27272a 100%)";
+  if (!clean) return "#3f3f46";
   let hash = 0;
   for (let i = 0; i < clean.length; i++) {
     hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
   }
-  return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length]!;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length]!;
 }
 
 export function PeopleManager({
@@ -82,7 +82,7 @@ export function PeopleManager({
               suffix={
                 <span
                   aria-hidden
-                  style={{ background: deterministicGradient(typedName) }}
+                  style={{ background: deterministicColor(typedName) }}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold text-white transition-all duration-200"
                 >
                   {typedName.trim() ? personInitials(typedName.trim()) : "?"}
@@ -122,7 +122,7 @@ export function PeopleManager({
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden
-                    style={{ background: deterministicGradient(p.name) }}
+                    style={{ background: deterministicColor(p.name) }}
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
                   >
                     {personInitials(p.name)}

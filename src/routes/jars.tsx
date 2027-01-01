@@ -131,7 +131,11 @@ function JarsPage() {
             <span>Money Jar</span>
           </Link>
           <div className="flex items-center gap-2.5">
-            <Button type="primary" icon={<Plus size={15} />} onClick={() => setCreateJarOpen(true)}>
+            <Button
+              type={user ? "primary" : "default"}
+              icon={<Plus size={15} />}
+              onClick={() => setCreateJarOpen(true)}
+            >
               New jar
             </Button>
             <ThemeToggle />
