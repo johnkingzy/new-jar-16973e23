@@ -17,7 +17,7 @@ export function OwnerOnly({ children }: { children: React.ReactNode }) {
         subTitle="This part of the jar is for the person who owns it."
         extra={
           <Link to="/p/$token/activity" params={{ token }} search={(s) => s}>
-            <Button type="primary">Back to history</Button>
+            <Button type="primary">Back to Activity</Button>
           </Link>
         }
       />

@@ -42,7 +42,7 @@ export function BrainComposer({
         onSubmit={submit}
         className="bg-card/90 border-glass-border shadow-none"
       >
-        <PromptInputTextarea placeholder="Ask the jar" className="text-foreground min-h-11" />
+        <PromptInputTextarea placeholder="Ask about this jar…" className="text-foreground min-h-11" />
         <PromptInputActions className="justify-between">
           <FileUploadTrigger asChild>
             <Button

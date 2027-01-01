@@ -345,12 +345,12 @@ export function BrainPanel({
           </div>
           <Button
             type="text"
-            aria-label="New Chat"
+            aria-label="New chat"
             className="brain-new-chat shrink-0"
             onClick={startNewChat}
           >
             <SquarePen size={16} />
-            <span>New Chat</span>
+            <span>New chat</span>
           </Button>
         </div>
       }
@@ -555,9 +555,9 @@ export function BrainPanel({
           />
           <FileUploadContent>
             <div className="rounded-lg border border-border bg-card px-6 py-5 text-center shadow-sm">
-              <p className="font-display text-base font-semibold">Drop it on the jar</p>
+              <p className="font-display text-base font-semibold">Drop a file to upload</p>
               <p className="text-muted-foreground mt-1 text-sm">
-                Statements, receipts, CSV, or a photo of a bill.
+                Statements, receipts, CSVs, or photos of bills.
               </p>
             </div>
           </FileUploadContent>

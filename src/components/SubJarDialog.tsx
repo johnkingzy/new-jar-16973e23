@@ -56,15 +56,11 @@ export function SubJarDialog({
       destroyOnHidden
       width="min(480px, calc(100vw - 1.5rem))"
     >
-      <Typography.Paragraph type="secondary">
-        Start a fresh jar, or move one of your own jars in here.
-      </Typography.Paragraph>
-
       <Tabs
         items={[
           {
             key: "new",
-            label: "New jar",
+            label: "New sub-jar",
             children: (
               <Form
                 form={form}
@@ -122,7 +118,7 @@ export function SubJarDialog({
             ) : linkableLoading ? (
               <div className="flex items-center gap-3 py-6">
                 <Spin size="small" />
-                <Typography.Text type="secondary">Looking through your jars...</Typography.Text>
+                <Typography.Text type="secondary">Loading your jars…</Typography.Text>
               </div>
             ) : linkable.length === 0 ? (
               <Typography.Paragraph type="secondary">
@@ -131,7 +127,7 @@ export function SubJarDialog({
               </Typography.Paragraph>
             ) : (
               <div className="space-y-4">
-                <Typography.Text strong>Which jar?</Typography.Text>
+                <Typography.Text strong>Choose a jar</Typography.Text>
                 <div className="max-h-64 space-y-2 overflow-y-auto">
                   {linkable.map((jar) => {
                     const isPicked = picked === jar.id;

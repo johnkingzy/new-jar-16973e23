@@ -184,7 +184,7 @@ export function AuthJarModal({
       void Promise.resolve(onVerified(email))
         .then(() => onClose())
         .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : "Something went wrong.");
+          setError(err instanceof Error ? err.message : "Couldn't finish signing in.");
         })
         .finally(() => {
           inFlight.current = false;
@@ -228,7 +228,11 @@ export function AuthJarModal({
       await Promise.resolve(onVerified(email));
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That code didn't match. Check your email or try again.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "That code didn't match or expired. Check your email or request a new one.",
+      );
       setOtp("");
     } finally {
       inFlight.current = false;
@@ -290,16 +294,16 @@ export function AuthJarModal({
             {/* Header */}
             <div className="mb-5 pr-8">
               <h2 className="m-0 text-lg font-semibold tracking-tight text-foreground">
-                {activeJar ? `Keep ${activeJar.name} safe` : "Access your jars"}
+                {activeJar ? `Save ${activeJar.name} to your email` : "Sign in or open a jar"}
               </h2>
               <p className="mt-1 mb-0 text-[13px] leading-relaxed text-muted-foreground">
                 {activeJar ? (
                   <>
-                    Attach <strong className="font-medium text-foreground">{activeJar.name}</strong>{" "}
-                    to your email so you never lose access—even if you clear your browser.
+                    Save <strong className="font-medium text-foreground">{activeJar.name}</strong>{" "}
+                    to your email so you can reopen it from any browser without the link.
                   </>
                 ) : (
-                  "Sign in with a 6-digit code or link, or open a jar directly with its URL."
+                  "Sign in with your email to see saved jars, or open a jar directly with its link."
                 )}
               </p>
             </div>
@@ -308,8 +312,8 @@ export function AuthJarModal({
             <div className="mb-5 grid grid-cols-2 rounded-xl border border-border bg-secondary/60 p-1">
               {(
                 [
-                  { id: "email", label: activeJar ? "Save & Sign in" : "Email code / link", icon: Mail },
-                  { id: "link", label: "Open with Jar Link", icon: Link2 },
+                  { id: "email", label: activeJar ? "Save to email" : "Email sign-in", icon: Mail },
+                  { id: "link", label: "Jar link", icon: Link2 },
                 ] as const
               ).map((item) => {
                 const active = tab === item.id;
@@ -381,7 +385,7 @@ export function AuthJarModal({
                     disabled={busy || !email.trim()}
                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:opacity-90 disabled:opacity-50"
                   >
-                    <span>{busy ? "Sending…" : "Send magic code"}</span>
+                    <span>{busy ? "Sending…" : "Send sign-in email"}</span>
                     {!busy && <ArrowRight size={15} />}
                   </button>
 
@@ -498,7 +502,7 @@ export function AuthJarModal({
             {/* Trust Micro-Copy Footer */}
             <div className="mt-5 flex items-center justify-center gap-1.5 border-t border-border pt-4 text-[11px] text-muted-foreground">
               <Lock size={11} className="shrink-0" aria-hidden />
-              <span>No passwords to remember. Your jar links stay encrypted and shareable.</span>
+              <span>No password needed. Anyone with a jar link can still open it.</span>
             </div>
           </motion.div>
         </div>

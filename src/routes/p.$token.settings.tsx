@@ -493,7 +493,7 @@ function SettingsPage() {
                                 })
                               }
                             >
-                              Book as new
+                              Add as new
                             </Button>
                           )}
                           <Button

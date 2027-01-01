@@ -139,9 +139,6 @@ export function CreateJarModal({
               <h2 className="m-0 text-xl font-semibold tracking-tight text-foreground">
                 Start a new jar
               </h2>
-              <p className="mt-1.5 mb-0 text-sm leading-relaxed text-muted-foreground">
-                Name it, pick your currency, and optionally start from a ready-made setup.
-              </p>
             </div>
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
@@ -219,7 +216,7 @@ export function CreateJarModal({
                   >
                     <div className="text-sm font-medium text-foreground">Start blank</div>
                     <div className="mt-0.5 text-xs leading-normal text-muted-foreground">
-                      Empty jar, add pots later
+                      No sub-jars yet; add them later
                     </div>
                   </button>
 

@@ -24,11 +24,11 @@ export function FloatMoney({ onIn, onOut }: { onIn: () => void; onOut: () => voi
     <div className="float-money">
       <button type="button" className="float-money-in" onClick={() => onIn()}>
         <Plus size={16} strokeWidth={2.6} />
-        Drop in
+        Add money
       </button>
       <button type="button" className="float-money-out" onClick={() => onOut()}>
         <Minus size={16} strokeWidth={2.6} />
-        Take out
+        Log expense
       </button>
     </div>
   );

@@ -137,8 +137,8 @@ export function usePotMutations(token: string, potId: string | undefined, callba
           ? "Repeat set up"
           : result.jarName
             ? values.direction === "out"
-              ? `Pulled back from ${result.jarName}`
-              : `Filed into ${result.jarName}`
+              ? `Moved back from ${result.jarName}`
+              : `Moved into ${result.jarName}`
             : "Entry added",
       );
     },
@@ -159,7 +159,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (ruleId: string) => cancelRecurringFn({ data: { token, ruleId } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Repeat stopped — past payments are untouched");
+      notify.ok("Repeat stopped — past entries stay");
     },
     onError,
   });
@@ -250,7 +250,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       invalidate();
       const url = `${window.location.origin}/p/${result.token}`;
       void navigator.clipboard.writeText(url).then(
-        () => notify.ok("Link copied. This is the only time we can show it."),
+        () => notify.ok("Link copied. It won't be shown again."),
         () => notify.ok(url),
       );
     },
@@ -313,7 +313,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       invalidate();
       queryClient.invalidateQueries({ queryKey: ["linkable-jars"] });
       queryClient.invalidateQueries({ queryKey: ["my-jars"] });
-      notify.ok("Sub-jar unlinked — it still works on its own");
+      notify.ok("Sub-jar unlinked — it's now a standalone jar");
     },
     onError,
   });

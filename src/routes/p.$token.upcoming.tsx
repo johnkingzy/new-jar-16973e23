@@ -43,7 +43,7 @@ function UpcomingPage() {
           className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-secondary/60 px-3 text-xs font-medium text-foreground no-underline transition-colors hover:bg-accent"
         >
           <Clock size={13} strokeWidth={1.7} />
-          <span>History</span>
+          <span>Activity</span>
         </Link>
       </div>
 
@@ -77,8 +77,8 @@ function UpcomingPage() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Remove this entry?"
-        description="It comes out of the jar's history. Owners can restore it from Settings for 30 days."
-        confirmLabel="Remove it"
+        description="It comes out of this jar's activity. Owners can restore it from Settings for 30 days."
+        confirmLabel="Remove"
         destructive
         pending={mutations.deleteEntry.isPending}
         onConfirm={() => {

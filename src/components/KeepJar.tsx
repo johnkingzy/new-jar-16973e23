@@ -22,7 +22,7 @@ function CopyLinkButton({ token, block = false }: { token: string; block?: boole
       icon={copied ? <Check size={16} /> : <Copy size={16} />}
       onClick={async () => {
         await navigator.clipboard.writeText(jarUrl(token));
-        notify.ok("Link copied. Put it somewhere you'll actually look.");
+        notify.ok("Link copied. Save it somewhere you can find it again.");
         setCopied(true);
         setTimeout(() => setCopied(false), 1800);
       }}
@@ -49,7 +49,7 @@ export function KeepJarDialog({
     <Modal
       open={open}
       onCancel={onSkip}
-      title="Don't lose this jar"
+      title="Save this jar's link"
       footer={null}
       centered
       destroyOnHidden
@@ -61,8 +61,8 @@ export function KeepJarDialog({
       {mode === "choose" ? (
         <div className="keep-dialog">
           <p className="jar-empty">
-            This link is how you get back in. Copy it somewhere safe, or add an email and you can
-            keep the jar with that address.
+            Without this link, you can't get back into this jar. Copy it somewhere safe, or sign in
+            with your email to save it to your account.
           </p>
           <CopyLinkButton token={token} block />
           <Button
@@ -74,7 +74,7 @@ export function KeepJarDialog({
               setMode("email");
             }}
           >
-            Use my email
+            Save to email
           </Button>
           <Button type="link" block onClick={onSkip}>
             Skip for now
@@ -83,10 +83,10 @@ export function KeepJarDialog({
       ) : (
         <div className="keep-dialog">
           <p className="jar-empty">
-            Add your email and this jar gets saved to it. Come back any time by signing in with that
-            address.
+            Sign in with your email to save this jar to your account so you can reopen it without
+            the link.
           </p>
-          <EmailCodeGate sendLabel="Email me a sign-in link" onVerified={(email) => onLinked(email)} />
+          <EmailCodeGate sendLabel="Send sign-in email" onVerified={(email) => onLinked(email)} />
           <Button type="link" block onClick={() => setMode("choose")}>
             Back
           </Button>
@@ -115,7 +115,7 @@ export function SaveJarBanner({
           <p className="keep-title">Save this jar to an email</p>
           <p className="jar-empty">{roleBlurb(role)}</p>
           <EmailCodeGate
-            sendLabel="Email me a sign-in link"
+            sendLabel="Send sign-in email"
             onVerified={async (email) => {
               await onLinked(email);
               setEmailOpen(false);
@@ -129,7 +129,7 @@ export function SaveJarBanner({
         <>
           <p className="jar-empty">
             {isOwner
-              ? "This jar isn't saved to an email. Lose the link and it's gone."
+              ? "This jar isn't saved to an account. If you lose the link, you lose access."
               : "Save this jar to your email so you don't have to keep the link around."}
           </p>
           <div className="keep-actions">

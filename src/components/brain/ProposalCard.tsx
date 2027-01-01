@@ -228,7 +228,7 @@ export function AllocateProposalCard({
           </Space>
         )}
         <Typography.Text type="secondary" className="text-xs">
-          This files money from this jar into {toPotName}. It is not a spend that lives there.
+          Moves money from this jar into {toPotName}. It doesn't count as spending.
         </Typography.Text>
       </Space>
     </Card>

@@ -9,18 +9,18 @@ import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
 const ROLE_OPTIONS: { value: ShareRole; title: string; blurb: string }[] = [
   {
     value: "viewer",
-    title: "Just look",
-    blurb: "Sees the glass and the history. No buttons.",
+    title: "View only",
+    blurb: "Can see the balance and Activity, but can't make changes.",
   },
   {
     value: "editor",
     title: "Add and edit",
-    blurb: "Can drop money in and take it out.",
+    blurb: "Can add money, log expenses, and edit entries.",
   },
   {
     value: "scoped_editor",
     title: "Only entries for…",
-    blurb: "Limited to the people you pick.",
+    blurb: "Can add and edit entries only for the people you pick.",
   },
 ];
 
@@ -137,13 +137,13 @@ export function ShareManager({ links, people, onCreate, onRevoke }: ShareManager
 
       {live.length === 0 ? (
         <p className="jar-empty mt-8">
-          No links yet. Whoever you send one to opens the same glass.
+          No share links yet. Anyone with a link opens this jar with the permissions you choose.
         </p>
       ) : (
         <>
           <p className="jar-empty mt-8">
-            The address is copied once, when you create the link. After that we only keep a hash.
-            Revoke it here if it should stop working.
+            The link is copied to your clipboard when you create it and isn't shown again. Revoke a
+            link here to stop it from working.
           </p>
           <ul className="paper-list">
             {live.map((l) => (
@@ -175,7 +175,7 @@ export function ShareManager({ links, people, onCreate, onRevoke }: ShareManager
           revoking ? `Revoke the link for ${revoking.label ?? "this person"}?` : "Revoke this link?"
         }
         description="They keep whatever they already did. The link itself stops working."
-        confirmLabel="Revoke it"
+        confirmLabel="Revoke link"
         destructive
         onConfirm={() => {
           if (!revoking) return;

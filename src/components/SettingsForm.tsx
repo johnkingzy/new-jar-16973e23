@@ -112,7 +112,7 @@ export function SettingsForm({
       <Form.Item
         name="name"
         label="Name"
-        rules={[{ required: true, message: "The jar needs a name" }]}
+        rules={[{ required: true, message: "Enter a jar name" }]}
       >
         <Input />
       </Form.Item>
@@ -134,7 +134,7 @@ export function SettingsForm({
           <div className="min-w-0">
             <div className="text-sm font-medium text-foreground">Entries need a person</div>
             <div className="mt-0.5 text-xs text-muted-foreground">
-              Ask for a person on every drop in and take out.
+              Require a person on every deposit and expense.
             </div>
           </div>
           <Switch
