@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, ChevronDown, Layers, Sparkles, X } from "lucide-react";
+import { CalendarClock, ChevronDown, Layers, X } from "lucide-react";
 import { useNotify } from "@/hooks/use-notify";
 import { JUST_CREATED_KEY, useAuthUser } from "@/hooks/use-auth";
 import { createPot } from "@/lib/pots.functions";
@@ -243,7 +243,7 @@ export function CreateJarModal({
                             {preset.name}
                           </span>
                           {preset.planningEnabled && (
-                            <Sparkles size={13} className="shrink-0 text-emerald-500" />
+                            <CalendarClock size={13} className="shrink-0 text-muted-foreground" />
                           )}
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -272,7 +272,6 @@ export function CreateJarModal({
                 className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-primary px-5 text-[15px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-45"
               >
                 <span>{creating ? "Creating jar…" : "Create jar"}</span>
-                {!creating && <ArrowRight size={16} />}
               </button>
             </form>
           </motion.div>

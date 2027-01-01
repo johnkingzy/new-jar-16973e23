@@ -91,13 +91,18 @@ export function SubJarsTile({
             return (
               <div
                 key={child.id}
-                className="machined-card group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25"
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpen(child.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onOpen(child.id);
+                  }
+                }}
+                className="machined-card group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-accent/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <button
-                  type="button"
-                  onClick={() => onOpen(child.id)}
-                  className="w-full text-left"
-                >
+                <div className="w-full text-left">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-medium text-foreground">
                       {child.name}
@@ -116,7 +121,7 @@ export function SubJarsTile({
                       ? `${child.childCount} sub-jar${child.childCount === 1 ? "" : "s"}`
                       : "Available"}
                   </div>
-                </button>
+                </div>
 
                 <div className="mt-5 flex items-center justify-between border-t border-border pt-3">
                   <span className="font-mono text-[11px] text-muted-foreground/60">
@@ -128,7 +133,10 @@ export function SubJarsTile({
                         type="button"
                         aria-label={`Move ${child.name} out of ${parentName}`}
                         title="Move out as a standalone jar"
-                        onClick={() => setPending({ kind: "unlink", jar: child })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPending({ kind: "unlink", jar: child });
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                       >
                         <RefreshCw size={13} strokeWidth={1.7} />
@@ -137,7 +145,10 @@ export function SubJarsTile({
                         type="button"
                         aria-label={`Delete ${child.name}`}
                         title="Delete this sub-jar (recoverable for 30 days)"
-                        onClick={() => setPending({ kind: "delete", jar: child })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPending({ kind: "delete", jar: child });
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                       >
                         <Trash2 size={13} strokeWidth={1.7} />

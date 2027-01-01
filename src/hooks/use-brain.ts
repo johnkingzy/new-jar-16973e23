@@ -212,7 +212,6 @@ export function useBrainMutations(token: string, potId: string | undefined) {
       mutationFn: (sourceId: string) => deleteSourceFn({ data: { ...args, sourceId } }),
       onSuccess: () => {
         invalidateBrain();
-        notify.ok("File removed");
       },
       onError: (err: Error) => notify.fail(err.message),
     }),

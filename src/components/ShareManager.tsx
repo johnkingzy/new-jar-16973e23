@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Button, Form, Input } from "antd";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { ShareLinkDraft, ShareLinkSummary } from "@/lib/jar-types";
 import type { Person } from "@/lib/pot-types";
 import { ROLE_LABEL, type ShareRole } from "@/lib/roles";
@@ -159,30 +158,35 @@ export function ShareManager({ links, people, onCreate, onRevoke }: ShareManager
                       : ""}
                   </div>
                 </div>
-                <Button type="text" danger onClick={() => setRevoking(l)}>
-                  Revoke
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {revoking?.id === l.id ? (
+                    <>
+                      <Button
+                        size="small"
+                        danger
+                        type="primary"
+                        onClick={() => {
+                          onRevoke(l.id);
+                          setRevoking(null);
+                        }}
+                      >
+                        Confirm revoke
+                      </Button>
+                      <Button size="small" onClick={() => setRevoking(null)}>
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <Button type="text" danger onClick={() => setRevoking(l)}>
+                      Revoke
+                    </Button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
         </>
       )}
-
-      <ConfirmDialog
-        open={revoking !== null}
-        onOpenChange={(open) => !open && setRevoking(null)}
-        title={
-          revoking ? `Revoke the link for ${revoking.label ?? "this person"}?` : "Revoke this link?"
-        }
-        description="They keep whatever they already did. The link itself stops working."
-        confirmLabel="Revoke link"
-        destructive
-        onConfirm={() => {
-          if (!revoking) return;
-          onRevoke(revoking.id);
-          setRevoking(null);
-        }}
-      />
     </div>
   );
 }

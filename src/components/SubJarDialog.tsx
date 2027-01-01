@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Form, Input, Modal, Select, Spin, Tabs, Typography } from "antd";
-import { Check, Link2, Plus } from "lucide-react";
+import { Check, Layers, Link2, Plus } from "lucide-react";
 import { CURRENCIES } from "@/lib/currencies";
 import type { LinkableJar } from "@/lib/jar-types";
 
@@ -144,8 +144,8 @@ export function SubJarDialog({
                             : "1px solid var(--color-border)",
                         }}
                       >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-base">
-                          🫙
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-accent text-muted-foreground">
+                          <Layers size={16} strokeWidth={1.7} aria-hidden />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold leading-tight">
