@@ -23,7 +23,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function EmailCodeGate({
   onVerified,
   initialEmail = "",
-  sendLabel = "Send magic code",
+  sendLabel = "Send sign-in email",
 }: EmailLinkGateProps) {
   const [email, setEmail] = useState(initialEmail);
   const [step, setStep] = useState<"email" | "sent">("email");
@@ -52,7 +52,7 @@ export function EmailCodeGate({
       setError(null);
       void Promise.resolve(onVerified(email))
         .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : "Something went wrong.");
+          setError(err instanceof Error ? err.message : "Couldn't finish signing in.");
         })
         .finally(() => {
           inFlight.current = false;
@@ -64,7 +64,7 @@ export function EmailCodeGate({
   const send = async (target = email) => {
     const trimmed = target.trim().toLowerCase();
     if (!EMAIL_RE.test(trimmed)) {
-      setError("That doesn't look like an email.");
+      setError("Enter a valid email address.");
       return;
     }
     if (inFlight.current) return;
@@ -94,7 +94,11 @@ export function EmailCodeGate({
       await verifyEmailCode(email, code);
       await Promise.resolve(onVerified(email));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That code didn't match. Try again.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "That code didn't match or expired. Check your email or request a new one.",
+      );
       setOtp("");
     } finally {
       inFlight.current = false;
@@ -121,7 +125,7 @@ export function EmailCodeGate({
               }}
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Wrong email
+              Use a different email
             </button>
           </div>
         </div>
@@ -153,7 +157,7 @@ export function EmailCodeGate({
           onClick={() => void send(email)}
           className="block w-full text-center text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-45"
         >
-          {cooldown > 0 ? `Resend email in ${cooldown}s` : "Resend code & link"}
+          {cooldown > 0 ? `Resend email in ${cooldown}s` : "Resend email"}
         </button>
       </div>
     );

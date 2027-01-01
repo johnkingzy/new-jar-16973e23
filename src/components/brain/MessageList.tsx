@@ -74,11 +74,11 @@ const CHANGE_TOOLS = new Set([
 ]);
 
 const CHANGE_TITLES: Record<ChangeProposal["kind"], { title: string; confirm: string }> = {
-  edit_entry: { title: "Replace booked row", confirm: "Confirm edit" },
-  delete_entry: { title: "Remove booked row", confirm: "Confirm delete" },
-  edit_repeat: { title: "Update repeat", confirm: "Confirm update" },
-  create_repeat: { title: "New repeat", confirm: "Confirm repeat" },
-  cancel_repeat: { title: "Stop repeat", confirm: "Confirm stop" },
+  edit_entry: { title: "Edit entry", confirm: "Save edit" },
+  delete_entry: { title: "Remove entry", confirm: "Remove entry" },
+  edit_repeat: { title: "Update repeat", confirm: "Save repeat" },
+  create_repeat: { title: "New repeat", confirm: "Create repeat" },
+  cancel_repeat: { title: "Stop repeat", confirm: "Stop repeat" },
 };
 
 function toolName(part: MessagePart): string | null {
@@ -194,7 +194,7 @@ function QueryTools({ parts, live }: { parts: MessagePart[]; live: boolean }) {
   return (
     <Steps defaultOpen={false}>
       <StepsTrigger leftIcon={<Search className="size-3.5" />} swapIconOnHover>
-        Looked up the jar
+        Checked jar data
       </StepsTrigger>
       <StepsContent>
         {tools.map((row, index) => (

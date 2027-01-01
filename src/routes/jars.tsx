@@ -165,7 +165,7 @@ function JarsPage() {
               Enter the email you saved them to. This browser stays signed in until you sign out.
             </p>
             <EmailCodeGate
-              sendLabel="Email me a sign-in link"
+              sendLabel="Send sign-in email"
               onVerified={() => {
                 queryClient.invalidateQueries({ queryKey: ["my-jars"] });
               }}
@@ -192,8 +192,8 @@ function JarsPage() {
               <div className="rounded-2xl border border-border bg-card p-6">
                 <Result
                   status="warning"
-                  title="We couldn't load your jars"
-                  subTitle="Nothing has been lost, we just couldn't reach them. Try again in a moment."
+                  title="Couldn't load your jars"
+                  subTitle="Your jars are still saved, but the list failed to load."
                   extra={
                     <Button type="primary" loading={isFetching} onClick={() => void refetch()}>
                       Try again

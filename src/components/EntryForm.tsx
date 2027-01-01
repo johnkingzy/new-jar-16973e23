@@ -242,8 +242,8 @@ export function EntryForm({
             value={direction}
             onChange={(value) => setDirection(value as "in" | "out")}
             options={[
-              { label: "Money In", value: "in" },
-              { label: "Money Out", value: "out" },
+              { label: "Money in", value: "in" },
+              { label: "Money out", value: "out" },
             ]}
           />
         </Form.Item>
@@ -253,7 +253,7 @@ export function EntryForm({
         className="entry-amount"
         name="amount"
         label="Amount"
-        rules={[{ required: true, message: "How much?" }]}
+        rules={[{ required: true, message: "Enter an amount" }]}
       >
         <InputNumber<number>
           size="large"
@@ -281,15 +281,15 @@ export function EntryForm({
               options={[
                 { value: HERE, label: currentJarName },
                 ...subJars.map((child) => ({ value: child.id, label: child.name })),
-                ...(canCreateJar && isIn ? [{ value: NEW_JAR, label: "New jar" }] : []),
+                ...(canCreateJar && isIn ? [{ value: NEW_JAR, label: "New sub-jar" }] : []),
               ]}
             />
           </Form.Item>
           {into === NEW_JAR && (
             <Form.Item
               name="newJarName"
-              label="Jar name"
-              rules={[{ required: true, message: "Give it a name" }]}
+              label="Sub-jar name"
+              rules={[{ required: true, message: "Enter a sub-jar name" }]}
             >
               <Input size="large" autoFocus placeholder="e.g. Rent" maxLength={100} />
             </Form.Item>
@@ -300,8 +300,8 @@ export function EntryForm({
       {filingToJar && (
         <p className="mb-4 text-sm text-muted-foreground">
           {isIn
-            ? `Files money from ${currentJarName} into ${intoName === currentJarName ? "the new jar" : intoName}. The glass stays.`
-            : `Pulls money back from ${intoName} into ${currentJarName}. The glass stays.`}
+            ? `Moves money from ${currentJarName} into ${intoName === currentJarName ? "the new sub-jar" : intoName}. ${currentJarName}'s total balance stays the same.`
+            : `Moves money back from ${intoName} into ${currentJarName}. ${currentJarName}'s total balance stays the same.`}
         </p>
       )}
 
@@ -314,8 +314,8 @@ export function EntryForm({
             <div className="text-sm font-semibold">Add someone first</div>
             <div className="text-sm text-muted-foreground">
               {isIn
-                ? "Every drop in is from someone. There's nobody on this jar yet."
-                : "Every take out is for someone. There's nobody on this jar yet."}
+                ? "Every deposit requires a person. No one is on this jar yet."
+                : "Every expense requires a person. No one is on this jar yet."}
             </div>
             {onAddPerson && (
               <Button size="large" block icon={<UserPlus size={16} />} onClick={onAddPerson}>
@@ -380,7 +380,7 @@ export function EntryForm({
                   </div>
                   <div className="text-sm text-muted-foreground">
                     {initialValues
-                      ? "This payment stays. The next ones follow it on the same setup."
+                      ? "This entry stays. Future ones repeat on this schedule."
                       : isIn
                         ? "Money that keeps coming in, like a salary."
                         : "A payment that keeps going out, like rent."}

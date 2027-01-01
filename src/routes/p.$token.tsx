@@ -260,12 +260,12 @@ function JarShell() {
       <div className="jar-app flex min-h-screen items-center justify-center bg-background p-6">
         <Result
           status="warning"
-          title="We couldn't find this jar"
+          title="Couldn't find this jar"
           subTitle={error?.message ?? "This link may have expired or the jar was removed."}
           extra={
             <Link to="/">
               <Button type="primary" icon={<ArrowLeft size={15} />}>
-                Start a new jar
+                Go home
               </Button>
             </Link>
           }
@@ -651,9 +651,6 @@ function JarShell() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2.5 text-sm font-semibold text-[#0c0d0b]/75">
                       <span>Available balance · {pot.currency}</span>
-                      <span className="font-hand rounded-full bg-[#0c0d0b]/10 px-2.5 py-0.5 text-base leading-none text-[#0c0d0b]">
-                        your money, your rules
-                      </span>
                     </div>
                     <h1 className="number-tabular mt-2.5 mb-0 text-4xl leading-none font-extrabold tracking-tight text-[#0c0d0b] sm:text-[48px]">
                       {balanceLabel}
@@ -776,7 +773,7 @@ function JarShell() {
                     </span>
                     <span className="truncate text-foreground/90">
                       {isOwner
-                        ? "This jar isn't saved to an email. Lose the link and it's gone."
+                        ? "This jar isn't saved to an account. If you lose the link, you lose access."
                         : "Save this jar to your email so you don't have to keep the link around."}
                     </span>
                   </div>

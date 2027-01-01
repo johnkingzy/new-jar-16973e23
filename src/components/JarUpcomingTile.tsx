@@ -161,8 +161,8 @@ export function JarUpcomingTile({
           ))}
           {showNote && (
             <p className="jar-empty">
-              These aren't in the jar yet. Each one lands on its date. A repeat shows its next date
-              only.
+              Upcoming items aren't in the balance yet. Each one is added on its date. Repeats show
+              only their next date.
             </p>
           )}
         </div>
@@ -197,11 +197,12 @@ export function JarUpcomingTile({
         title="Stop this repeat?"
         description={
           <>
-            No more {formatCurrency(currencySymbol, stopping?.amount ?? 0)} will be added on its
-            own. Payments already in the history stay. Pause it if you only want a break.
+            Future {stopping?.direction === "in" ? "deposits" : "expenses"} of{" "}
+            {formatCurrency(currencySymbol, stopping?.amount ?? 0)} won't run automatically. Past
+            entries in Activity stay. Pause it instead if you only want a break.
           </>
         }
-        confirmLabel="Stop it"
+        confirmLabel="Stop repeat"
         destructive
         onConfirm={() => {
           if (stopping?.ruleId) onStopRecurring(stopping.ruleId);

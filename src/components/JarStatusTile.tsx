@@ -4,7 +4,7 @@ import { formatCurrency, formatDay, type Commitments, type JarStatus } from "@/l
 const STATUS: Record<JarStatus, { label: string; color: string }> = {
   funded: { label: "All good", color: "success" },
   low: { label: "Running low", color: "warning" },
-  owe: { label: "Top up needed", color: "error" },
+  owe: { label: "Overdrawn", color: "error" },
 };
 
 interface JarStatusTileProps {
@@ -36,7 +36,8 @@ export function JarStatusTile({
       size="small"
     >
       <Typography.Paragraph type="secondary" style={{ marginBottom: includesSubJars ? 4 : 0 }}>
-        {status === "owe" && `The jar is short ${formatCurrency(currencySymbol, Math.abs(balance))}.`}
+        {status === "owe" &&
+          `This jar is overdrawn by ${formatCurrency(currencySymbol, Math.abs(balance))}.`}
         {status === "low" &&
           `What's scheduled comes to more than the jar holds. Add ${formatCurrency(
             currencySymbol,

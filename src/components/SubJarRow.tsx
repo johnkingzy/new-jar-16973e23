@@ -39,7 +39,7 @@ export function SubJarRow({ jar, currencySymbol, canEdit, onOpen, onIn, onOut }:
                 type="text"
                 shape="circle"
                 size="small"
-                aria-label={`Drop in to ${jar.name}`}
+                aria-label={`Add money to ${jar.name}`}
                 onClick={onIn}
                 icon={<Plus size={15} />}
               />
@@ -47,7 +47,7 @@ export function SubJarRow({ jar, currencySymbol, canEdit, onOpen, onIn, onOut }:
                 type="text"
                 shape="circle"
                 size="small"
-                aria-label={`Take out of ${jar.name}`}
+                aria-label={`Log expense from ${jar.name}`}
                 onClick={onOut}
                 icon={<Minus size={15} />}
               />

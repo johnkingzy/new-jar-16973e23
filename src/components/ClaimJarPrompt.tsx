@@ -116,7 +116,7 @@ export function ClaimPendingJarPrompt({
         </>
       }
       pending={pending}
-      saveLabel="Add it"
+      saveLabel="Save to my account"
       stack
       onSave={onSave}
       onDismiss={onDismiss}

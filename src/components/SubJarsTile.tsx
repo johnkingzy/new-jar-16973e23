@@ -75,7 +75,7 @@ export function SubJarsTile({
         <div className="machined-card rounded-2xl border border-border bg-card px-6 py-12 text-center">
           <p className="m-0 text-sm font-medium text-foreground">No sub-jars yet</p>
           <p className="mt-1 mb-0 text-xs text-muted-foreground">
-            Create separate pots for rent, bills, groceries, or savings inside {parentName}.
+            Create separate sub-jars for rent, bills, groceries, or savings inside {parentName}.
           </p>
         </div>
       ) : (
@@ -127,7 +127,7 @@ export function SubJarsTile({
                       <button
                         type="button"
                         aria-label={`Move ${child.name} out of ${parentName}`}
-                        title="Move out as standalone jar"
+                        title="Move out as a standalone jar"
                         onClick={() => setPending({ kind: "unlink", jar: child })}
                         className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                       >

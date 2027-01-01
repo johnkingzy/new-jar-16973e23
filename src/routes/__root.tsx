@@ -45,8 +45,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     <div className="flex min-h-screen items-center justify-center px-4">
       <Result
         status="error"
-        title="This page didn't load"
-        subTitle="Something went wrong on our end. You can try refreshing or head back home."
+        title="This page couldn't load"
+        subTitle="A loading error prevented this page from opening."
         extra={
           <div className="flex flex-wrap justify-center gap-2">
             <Button
@@ -57,7 +57,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
                 reset();
               }}
             >
-              Try again
+              Reload page
             </Button>
             <a href="/">
               <Button size="large">Go home</Button>

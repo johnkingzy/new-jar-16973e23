@@ -29,11 +29,11 @@ function AuthCallbackPage() {
           const res = await verifyLinkFn({ data: { tokenHash } });
           setStoredSession(res.token, res.user);
         } else if (!getStoredToken()) {
-          setError("That link is missing its sign-in details. Try entering the code instead.");
+          setError("This sign-in link is incomplete. Request a new sign-in email.");
           return;
         }
       } catch {
-        setError("That link didn't work. It may have expired or already been used.");
+        setError("This sign-in link expired or was already used. Request a new sign-in email.");
         return;
       }
 
@@ -62,7 +62,7 @@ function AuthCallbackPage() {
       <div className="text-center">
         <Spin size="large" />
         <Typography.Paragraph type="secondary" className="mt-4">
-          Signing you in...
+          Signing you in…
         </Typography.Paragraph>
       </div>
     </div>
@@ -74,7 +74,7 @@ function SpaceButtons() {
     <div className="flex flex-col items-center gap-2">
       <Link to="/jars">
         <Button type="primary" size="large">
-          Enter my code instead
+          Request a new email
         </Button>
       </Link>
       <Link to="/">

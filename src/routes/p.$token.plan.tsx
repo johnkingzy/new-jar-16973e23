@@ -467,7 +467,7 @@ function PlanPage() {
                     setCutModalOpen(true);
                   }}
                 >
-                  Cover shortfall (Cut)
+                  Cut allocation
                 </Button>
               )}
             </div>
@@ -757,7 +757,7 @@ function PlanPage() {
       <Modal
         open={cutModalOpen}
         onCancel={() => setCutModalOpen(false)}
-        title="Cover shortfall (Cut)"
+        title="Cut allocation"
         footer={null}
         centered
         destroyOnHidden
@@ -852,7 +852,7 @@ function PlanPage() {
             <Input maxLength={200} placeholder="e.g. Restored from savings" />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={restoreMutation.isPending}>
-            Confirm restore
+            Restore borrow
           </Button>
         </Form>
       </Modal>

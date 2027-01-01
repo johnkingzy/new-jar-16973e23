@@ -109,7 +109,7 @@ export function PeopleManager({
 
       {live.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">
-          Nobody yet. Add the person this jar is for.
+          No people yet. Add someone who puts money in or spends from this jar.
         </p>
       ) : (
         <div className="machined-card overflow-hidden rounded-xl border border-border bg-card">
@@ -163,8 +163,8 @@ export function PeopleManager({
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={removing ? `Remove ${removing.name}?` : "Remove this person?"}
-        description="They come off the list. Entries already logged stay in the jar, with no name on them."
-        confirmLabel="Remove them"
+        description="Removes them from the list. Existing entries stay in Activity without a name."
+        confirmLabel="Remove person"
         destructive
         pending={deleting}
         onConfirm={() => {
