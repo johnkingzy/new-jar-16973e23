@@ -52,8 +52,8 @@ const QUERY_TOOLS = new Set([
 ]);
 
 const TOOL_LABELS: Record<string, string> = {
-  query_ledger: "Checked the ledger",
-  query_facts: "Checked pending rows",
+  query_ledger: "Checked activity",
+  query_facts: "Checked rows waiting for review",
   get_totals: "Checked totals",
   list_upcoming: "Checked upcoming",
   search_documents: "Searched documents",
@@ -326,7 +326,7 @@ function ProposalParts({
               resolution={resolutions[proposal.proposalId]}
               confirmLabel={meta.confirm}
               onConfirm={() => onConfirmChange(proposal)}
-              onSkip={() => onSkipChange(proposal.proposalId, proposal.kind, "Skipped.")}
+              onSkip={() => onSkipChange(proposal.proposalId, proposal.kind, "Nothing changed.")}
             />
           );
         }

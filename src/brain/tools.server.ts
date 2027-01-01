@@ -749,7 +749,7 @@ export function buildJarTools(ctx: BrainContext) {
               person_id: personId ?? entry.person_id,
               direction: entry.direction,
             },
-            summary: "Replace the booked row. One write, not a second line.",
+            summary: "Replace this entry. It stays one entry.",
           });
         },
       });
@@ -777,7 +777,7 @@ export function buildJarTools(ctx: BrainContext) {
               direction: entry.direction,
               is_transfer: Boolean(entry.transfer_group),
             },
-            summary: "Remove this booked row.",
+            summary: "Remove this entry.",
           });
         },
       });
@@ -832,7 +832,7 @@ export function buildJarTools(ctx: BrainContext) {
               note: input.note === undefined ? rule.note : input.note,
               direction: rule.direction,
             },
-            summary: "Update the live repeat. Booked rows stay as they were.",
+            summary: "Update this repeat. Past payments stay as they were.",
           });
         },
       });
@@ -907,7 +907,7 @@ export function buildJarTools(ctx: BrainContext) {
               note: rule.note,
               direction: rule.direction,
             },
-            summary: "Stop this repeat. Booked rows stay.",
+            summary: "Stop this repeat. Past payments stay.",
           });
         },
       });

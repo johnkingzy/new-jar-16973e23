@@ -19,9 +19,9 @@ const CADENCE_OPTIONS: Array<{ value: PlanningCadence; label: string; hint: stri
 ];
 
 const CARRY_OPTIONS: Array<{ value: CarryRule; label: string }> = [
-  { value: "add_on_top", label: "Add on top" },
-  { value: "refill_up_to", label: "Refill up to" },
-  { value: "carry_none", label: "Start fresh" },
+  { value: "add_on_top", label: "Add on top (carry leftover)" },
+  { value: "refill_up_to", label: "Refill up to target" },
+  { value: "carry_none", label: "Carry none (reset each period)" },
 ];
 
 export interface PlanningSetupPot {
@@ -248,7 +248,7 @@ export function PlanningSetupModal({
                     />
                     <Select
                       size="small"
-                      style={{ width: 120 }}
+                      style={{ width: 220 }}
                       value={potCarryRules[pot.id] ?? "add_on_top"}
                       options={CARRY_OPTIONS}
                       onChange={(val: CarryRule) =>

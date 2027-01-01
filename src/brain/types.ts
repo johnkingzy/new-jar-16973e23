@@ -10,7 +10,7 @@ export type BrainSourceStatus = "queued" | "extracting" | "ready" | "failed";
 export type BrainIndexStatus = "pending" | "ready" | "failed";
 
 export const SHARED_BRAIN_COPY =
-  "Anyone signed in on this jar can read these chats, the uploads, and pending rows.";
+  "Anyone signed in on this jar can read these chats, the uploads, and rows waiting for review.";
 
 export type BrainStatus =
   | { enabled: false }

@@ -10,8 +10,7 @@ function ResolvedSummary({ resolution }: { resolution: BrainProposalResolution }
   return (
     <Card size="small" className="mb-3">
       <Typography.Text>
-        {resolution.outcome === "skipped" ? "Skipped. " : "Done. "}
-        {resolution.summary}
+        {resolution.outcome === "skipped" ? resolution.summary : `Done. ${resolution.summary}`}
       </Typography.Text>
     </Card>
   );
@@ -133,7 +132,7 @@ export function EntryProposalCard({
                 );
               }}
             >
-              Confirm
+              Book these
             </Button>
             <Button
               disabled={acting === "confirm"}
@@ -146,7 +145,7 @@ export function EntryProposalCard({
                 );
               }}
             >
-              Skip
+              Don't book
             </Button>
           </Space>
         )}
@@ -213,7 +212,7 @@ export function AllocateProposalCard({
                 onConfirm(proposalId);
               }}
             >
-              Confirm move
+              Move it
             </Button>
             <Button
               disabled={acting === "confirm"}
@@ -223,7 +222,7 @@ export function AllocateProposalCard({
                 onSkip(proposalId);
               }}
             >
-              Skip
+              Don't move
             </Button>
           </Space>
         )}
@@ -284,7 +283,7 @@ export function ChangeProposalCard({
                 onSkip();
               }}
             >
-              Skip
+              Leave it
             </Button>
           </Space>
         )}

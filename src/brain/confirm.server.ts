@@ -74,7 +74,7 @@ export async function confirmFacts(
   await reapStaleBookings(ctx.brain.id);
 
   if (input.factIds.length === 0) {
-    return { booked: 0, summary: "Booked 0 rows." };
+    return { booked: 0, summary: "No rows booked." };
   }
 
   const db = await getDb();
@@ -308,10 +308,10 @@ export async function confirmFacts(
   });
   const summary =
     failed > 0
-      ? `Booked ${booked} row${booked === 1 ? "" : "s"}. ${failed} failed (${firstError}).`
+      ? `${booked} row${booked === 1 ? "" : "s"} booked. ${failed} failed (${firstError}).`
       : booked === 1
-        ? "Booked 1 row."
-        : `Booked ${booked} rows.`;
+        ? "1 row booked."
+        : `${booked} rows booked.`;
   if (input.proposalId) {
     await recordProposalResolution(ctx, {
       proposalId: input.proposalId,
@@ -346,7 +346,12 @@ export async function dismissFacts(
     dismissed = res.results?.length ?? 0;
   }
 
-  const summary = dismissed === 1 ? "Skipped 1 row." : `Skipped ${dismissed} rows.`;
+  const summary =
+    dismissed === 0
+      ? "No rows were waiting."
+      : dismissed === 1
+        ? "1 row was not booked."
+        : `${dismissed} rows were not booked.`;
   if (proposalId) {
     await recordProposalResolution(ctx, {
       proposalId,
@@ -451,7 +456,7 @@ export async function confirmAllocation(
     pot_id: ctx.scope.id,
     kind: "allocate",
   });
-  const summary = "Filed money into the jar.";
+  const summary = "Moved money into the jar.";
   if (input.proposalId) {
     await recordProposalResolution(ctx, {
       proposalId: input.proposalId,
@@ -476,7 +481,7 @@ export async function skipProposal(
     const skipped = await dismissFacts(ctx, input.factIds, input.proposalId);
     return { summary: skipped.summary };
   }
-  const summary = input.summary?.trim() || "Skipped.";
+  const summary = input.summary?.trim() || "Nothing changed.";
   const recorded = await recordProposalResolution(ctx, {
     proposalId: input.proposalId,
     kind: input.kind,
@@ -523,11 +528,11 @@ async function applyChange(ctx: BrainContext, proposal: ChangeProposal): Promise
         direction: proposal.after.direction,
         auditSource: "jar_brain",
       });
-      return proposal.summary.trim() || "Updated the booked row.";
+      return proposal.summary.trim() || "Updated the entry.";
     }
     case "delete_entry": {
       await deleteEntry(ctx.token, proposal.entry_id, proposal.pot_id, "jar_brain");
-      return proposal.summary.trim() || "Removed the booked row.";
+      return proposal.summary.trim() || "Removed the entry.";
     }
     case "edit_repeat": {
       await updateRecurring(ctx.token, proposal.rule_id, {

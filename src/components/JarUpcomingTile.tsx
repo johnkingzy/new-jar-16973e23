@@ -199,7 +199,8 @@ export function JarUpcomingTile({
           <>
             Future {stopping?.direction === "in" ? "deposits" : "expenses"} of{" "}
             {formatCurrency(currencySymbol, stopping?.amount ?? 0)} won't run automatically. Past
-            entries in Activity stay. Pause it instead if you only want a break.
+            payments in Activity stay. Owners can restore the repeat from Settings for 30 days.
+            Pause it instead if you only want a break.
           </>
         }
         confirmLabel="Stop repeat"

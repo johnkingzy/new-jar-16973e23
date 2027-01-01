@@ -30,6 +30,7 @@ export function formatChangeLines(
     case "delete_entry":
       return [
         `Remove ${formatSignedCurrency(currencySymbol, proposal.before.amount, proposal.before.direction)} on ${proposal.before.entry_date} (${personName(people, proposal.before.person_id)}).`,
+        "Owners can restore it from Settings for 30 days.",
       ];
     case "edit_repeat":
       return [
@@ -44,7 +45,7 @@ export function formatChangeLines(
       ];
     case "cancel_repeat":
       return [
-        `Stop the ${proposal.before.frequency} ${formatSignedCurrency(currencySymbol, proposal.before.amount)} repeat. Booked rows stay.`,
+        `Stop the ${proposal.before.frequency} ${formatSignedCurrency(currencySymbol, proposal.before.amount)} repeat. Past payments stay. Owners can restore the repeat from Settings for 30 days.`,
       ];
   }
 }
