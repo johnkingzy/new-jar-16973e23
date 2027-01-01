@@ -1018,7 +1018,6 @@ export async function decideChangeRequest(
     return { status: "rejected" };
   }
 
-  // Claim atomically before applying so concurrent confirms cannot apply twice.
   const claimed = await db
     .prepare(
       `UPDATE change_requests
@@ -1030,29 +1029,42 @@ export async function decideChangeRequest(
     .first<{ id: string }>();
   if (!claimed) throw new Error("Change request was already decided");
 
+  let applied = false;
   try {
     const result = await applyChangeRequest(rootPotId, req, decidedBy);
-    await buildAuditStatement(db, {
-      rootPotId,
-      actor: decidedBy,
-      source,
-      action: "confirm",
-      entity: "change_request",
-      entityId: req.id,
-      before: { status: "pending", tool: req.tool },
-      after: { status: "confirmed", result: result as Json },
-    }).run();
+    applied = true;
+    let auditError: unknown;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await buildAuditStatement(db, {
+          rootPotId,
+          actor: decidedBy,
+          source,
+          action: "confirm",
+          entity: "change_request",
+          entityId: req.id,
+          before: { status: "pending", tool: req.tool },
+          after: { status: "confirmed", result: result as Json },
+        }).run();
+        auditError = undefined;
+        break;
+      } catch (err) {
+        auditError = err;
+      }
+    }
+    void auditError;
     return { status: "confirmed", result: result as Json };
   } catch (err) {
-    // Roll status back to pending if applying failed
-    await db
-      .prepare(
-        `UPDATE change_requests
-         SET status = 'pending', decided_at = NULL, decided_by = NULL
-         WHERE id = ?`,
-      )
-      .bind(req.id)
-      .run();
+    if (!applied) {
+      await db
+        .prepare(
+          `UPDATE change_requests
+           SET status = 'pending', decided_at = NULL, decided_by = NULL
+           WHERE id = ?`,
+        )
+        .bind(req.id)
+        .run();
+    }
     throw err;
   }
 }
@@ -1498,6 +1510,23 @@ export async function handleMcpJsonRpc(
       const name = String(params["name"] ?? "");
       const args = (params["arguments"] ?? {}) as Record<string, unknown>;
       const data = await executeMcpTool(auth, name, args);
+      const spec = MCP_TOOL_SPECS.find((t) => t.name === name);
+      if (spec && (!spec.mutating || name === "stage_import")) {
+        try {
+          const db = await getDb();
+          await buildAuditStatement(db, {
+            rootPotId: auth.rootPotId,
+            actor: `token:${auth.tokenId}`,
+            source: "mcp",
+            action: spec.mutating ? "create" : "read",
+            entity: "mcp_tool",
+            entityId: name,
+            after: { token_name: auth.tokenName, tool: name },
+          }).run();
+        } catch (auditError) {
+          void auditError;
+        }
+      }
       return {
         jsonrpc: "2.0",
         id,

@@ -1,0 +1,4 @@
+AUTH_SECRET=replace-with-a-long-random-string
+RESEND_API_KEY=
+AUTH_EMAIL_FROM=
+JAR_BRAIN_ORIGINS=

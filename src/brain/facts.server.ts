@@ -8,20 +8,25 @@ import {
   type RawRow,
 } from "@/db/mappers";
 import { findMatchingPendingEntry } from "@/lib/jar-planning";
+import {
+  assignLoadedFactOccurrences,
+  decideIncomingImport,
+  dedupLookupKeys,
+  findCompatibleFact,
+  indexedFactTaken,
+  normalizeMerchant,
+  postedFollowupKey,
+  registrationLookupKeys,
+  rememberIndexedFact,
+  transactionFingerprint,
+  type ExistingFactMatch,
+  type FactIndex,
+} from "@/lib/import-dedup";
 import { toMinorUnits } from "@/lib/jar-totals";
 import type { BrainContext } from "./access.server";
 import type { ExtractedFact } from "./extract-schema";
 
-export function normalizeMerchant(value: string | null | undefined): string {
-  if (!value) return "";
-  return value
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^the /, "");
-}
+export { normalizeMerchant };
 
 export function uploadDedupKey(input: {
   sourceId?: string | undefined;
@@ -32,20 +37,13 @@ export function uploadDedupKey(input: {
   merchant: string;
   sameRowIndex?: number | undefined;
 }): string {
-  const idx = input.sameRowIndex ?? input.occurrence ?? 0;
-  return crypto
-    .createHash("sha256")
-    .update(
-      [
-        "upload",
-        input.entryDate,
-        String(input.amountMinor),
-        input.direction,
-        normalizeMerchant(input.merchant),
-        idx > 0 ? `#${idx}` : "",
-      ].join("|"),
-    )
-    .digest("hex");
+  return transactionFingerprint({
+    date: input.entryDate,
+    amountCents: input.amountMinor,
+    direction: input.direction,
+    merchant: input.merchant,
+    sameRowIndex: input.sameRowIndex ?? input.occurrence,
+  });
 }
 
 function suggestPotFromRules(
@@ -75,10 +73,24 @@ export async function insertExtractedFacts(
   const db = await getDb();
   const subtreeIds = [...ctx.subtreeIds];
   const ph = placeholders(subtreeIds.length);
+  const rootBrain = await db
+    .prepare(`SELECT id FROM jar_brains WHERE pot_id = ? LIMIT 1`)
+    .bind(ctx.resolved.pot.id)
+    .first<{ id: string }>();
+  const brainIds = [
+    ...new Set(
+      [ctx.brain.id, ...ctx.subtreeBrainIds, rootBrain?.id].filter((id): id is string =>
+        Boolean(id),
+      ),
+    ),
+  ];
+  const brainPh = placeholders(brainIds.length);
 
-  const [rulesRes, entriesRes, statesRes] = await Promise.all([
+  const [rulesRes, entriesRes, statesRes, existingFactsRes] = await Promise.all([
     db
-      .prepare(`SELECT merchant_pattern, target_pot_id FROM merchant_pot_rules WHERE root_pot_id = ?`)
+      .prepare(
+        `SELECT merchant_pattern, target_pot_id FROM merchant_pot_rules WHERE root_pot_id = ?`,
+      )
       .bind(ctx.resolved.pot.id)
       .all<{ merchant_pattern: string; target_pot_id: string }>(),
     subtreeIds.length > 0
@@ -100,6 +112,14 @@ export async function insertExtractedFacts(
           .bind(...subtreeIds)
           .all<RawRow>()
       : Promise.resolve({ results: [] as RawRow[] }),
+    db
+      .prepare(
+        `SELECT id, brain_id, dedup_key, account_ref, amount, entry_date, direction, merchant, note, status, entry_state, booked_entry_id
+         FROM brain_facts
+         WHERE brain_id IN (${brainPh})`,
+      )
+      .bind(...brainIds)
+      .all<RawRow>(),
   ]);
 
   const merchantRules = (rulesRes.results ?? []).filter((r) => ctx.subtreeIds.has(r.target_pot_id));
@@ -122,8 +142,46 @@ export async function insertExtractedFacts(
       note: e.note,
     }));
 
-  // Count repeated identical rows within the same upload so two legitimate identical
-  // transactions in one statement are both kept while cross-upload duplicates collide.
+  const existingByDedup: FactIndex = new Map();
+  const rememberFact = (meta: ExistingFactMatch, extraKeys: string[] = []) => {
+    rememberIndexedFact(existingByDedup, meta, extraKeys);
+  };
+  const existingFacts = existingFactsRes.results ?? [];
+  const loadedOccurrences = assignLoadedFactOccurrences(
+    existingFacts.map((f) => ({
+      id: String(f["id"]),
+      dedupKey: String(f["dedup_key"]),
+      entryState: f["entry_state"] === "pending" ? "pending" : "posted",
+      accountRef: (f["account_ref"] as string | null) ?? null,
+      date: String(f["entry_date"]),
+      amountCents: Number(f["amount"]),
+      direction: f["direction"] as "in" | "out",
+      merchant: (f["merchant"] as string | null) ?? null,
+      note: (f["note"] as string | null) ?? null,
+    })),
+  );
+  for (const f of existingFacts) {
+    const identity = {
+      accountRef: (f["account_ref"] as string | null) ?? null,
+      date: String(f["entry_date"]),
+      amountCents: Number(f["amount"]),
+      direction: f["direction"] as "in" | "out",
+      merchant: (f["merchant"] as string | null) ?? null,
+      note: (f["note"] as string | null) ?? null,
+      sameRowIndex: loadedOccurrences.get(String(f["id"])) ?? 0,
+    };
+    const meta: ExistingFactMatch = {
+      id: String(f["id"]),
+      status: String(f["status"]),
+      entryState: f["entry_state"] === "pending" ? "pending" : "posted",
+      bookedEntryId: (f["booked_entry_id"] as string | null) ?? null,
+      dedupKey: String(f["dedup_key"]),
+      brainId: String(f["brain_id"]),
+      accountRef: identity.accountRef,
+    };
+    rememberFact(meta, registrationLookupKeys(meta.dedupKey, identity));
+  }
+
   const seenCountInUpload = new Map<string, number>();
 
   let occurrence = startOccurrence;
@@ -148,13 +206,64 @@ export async function insertExtractedFacts(
     const sameRowIndex = seenCountInUpload.get(baseSig) ?? 0;
     seenCountInUpload.set(baseSig, sameRowIndex + 1);
 
-    const dedupKey = uploadDedupKey({
+    const baseKey = uploadDedupKey({
       entryDate: fact.entry_date,
       amountMinor,
       direction: fact.direction,
       merchant: merchant ?? fact.note ?? "",
       sameRowIndex,
     });
+    const lookupKeys = [
+      baseKey,
+      ...dedupLookupKeys({
+        date: fact.entry_date,
+        amountCents: amountMinor,
+        direction: fact.direction,
+        merchant,
+        note: fact.note ?? null,
+        sameRowIndex,
+      }),
+    ];
+    const dupMeta = findCompatibleFact(existingByDedup, lookupKeys, null);
+    const decision = decideIncomingImport({
+      incomingPending: false,
+      baseKey,
+      existing: dupMeta,
+      postedKeyTaken: indexedFactTaken(existingByDedup, postedFollowupKey(baseKey)),
+      targetBrainId: ctx.brain.id,
+    });
+
+    if (decision.action === "duplicate") {
+      occurrence += 1;
+      continue;
+    }
+
+    if (decision.action === "upgrade") {
+      await db
+        .prepare(
+          `UPDATE brain_facts
+           SET entry_state = 'posted',
+               entry_date = ?,
+               amount = ?,
+               merchant = COALESCE(?, merchant),
+               note = COALESCE(?, note),
+               updated_at = ?
+           WHERE id = ? AND status = 'pending'`,
+        )
+        .bind(
+          fact.entry_date,
+          amountMinor,
+          merchant,
+          fact.note ?? merchant,
+          new Date().toISOString(),
+          decision.factId,
+        )
+        .run();
+      if (dupMeta) dupMeta.entryState = "posted";
+      inserted += 1;
+      occurrence += 1;
+      continue;
+    }
 
     let matchedEntryId: string | null = null;
     let matchedPendingPotId: string | null = null;
@@ -196,6 +305,7 @@ export async function insertExtractedFacts(
       amount_major: fact.amount_major,
     });
 
+    const factId = crypto.randomUUID();
     try {
       await db
         .prepare(
@@ -204,7 +314,7 @@ export async function insertExtractedFacts(
            VALUES (?, ?, ?, 'upload', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
-          crypto.randomUUID(),
+          factId,
           ctx.brain.id,
           sourceId,
           fact.direction,
@@ -213,11 +323,30 @@ export async function insertExtractedFacts(
           merchant,
           fact.note ?? null,
           targetPotId,
-          dedupKey,
+          decision.dedupKey,
           matchedEntryId,
           rawJson,
         )
         .run();
+      rememberFact(
+        {
+          id: factId,
+          status: "pending",
+          entryState: "posted",
+          bookedEntryId: null,
+          dedupKey: decision.dedupKey,
+          brainId: ctx.brain.id,
+          accountRef: null,
+        },
+        dedupLookupKeys({
+          date: fact.entry_date,
+          amountCents: amountMinor,
+          direction: fact.direction,
+          merchant,
+          note: fact.note ?? null,
+          sameRowIndex,
+        }),
+      );
       inserted += 1;
     } catch (err) {
       if (!isUniqueViolation(err)) {

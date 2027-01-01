@@ -66,6 +66,7 @@ export const confirmReviewFacts = createServerFn({ method: "POST" })
         token: z.string().min(1),
         factIds: z.array(z.string().uuid()).min(1).max(100),
         personId: z.string().uuid().nullable().optional(),
+        personByFactId: z.record(z.string().uuid(), z.string().uuid().nullable()).optional(),
         targetPotId: z.string().uuid().optional(),
         treatMatchedPostedAsSame: z.boolean().optional(),
       })
@@ -75,6 +76,7 @@ export const confirmReviewFacts = createServerFn({ method: "POST" })
     confirmReviewFactsServer(data.token, {
       factIds: data.factIds,
       personId: data.personId,
+      personByFactId: data.personByFactId,
       targetPotId: data.targetPotId,
       treatMatchedPostedAsSame: data.treatMatchedPostedAsSame,
     }),
