@@ -58,7 +58,7 @@ export const JAR_PRESETS: readonly JarPreset[] = [
   {
     id: "cleaner-nanny",
     name: "Cleaner or Nanny Tab",
-    description: "A simple shared ledger for ongoing household help, tracking who funded and who took out.",
+    description: "A simple shared jar for ongoing household help, tracking who put money in and who took it out.",
     planningEnabled: false,
     personRequired: true,
     periodLabel: "Period",

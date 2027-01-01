@@ -488,12 +488,12 @@ export function BrainPanel({
                   proposalId,
                   kind: "allocate",
                   outcome: "skipped",
-                  summary: "Skipped the move.",
+                  summary: "The money was not moved.",
                 });
                 return;
               }
               mutations.skipProposal.mutate(
-                { proposalId: id, kind: "allocate", summary: "Skipped the move." },
+                { proposalId: id, kind: "allocate", summary: "The money was not moved." },
                 {
                   onSuccess: (result) =>
                     rememberResolution({

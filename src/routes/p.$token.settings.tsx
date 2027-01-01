@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Alert, Button, Checkbox, Collapse, Form, Input, Modal, Select, Tag } from "antd";
 import { Filter, History, Inbox, KeyRound, Layers, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { OwnerOnly } from "@/components/OwnerOnly";
 import { PlanningSetupModal } from "@/components/PlanningSetupModal";
 import { SectionTabs } from "@/components/SectionTabs";
@@ -34,6 +35,32 @@ export const Route = createFileRoute("/p/$token/settings")({
   component: SettingsPage,
 });
 
+const SCOPE_LABEL: Record<ApiTokenScope, string> = {
+  "pots:read": "Read this jar",
+  "pots:write": "Request changes for review",
+  "pots:import": "Stage imported rows",
+  "pots:delete": "Request deletes for review",
+  "pots:confirm": "Apply or reject changes without review",
+};
+
+const CHANGE_TOOL_LABEL: Record<string, string> = {
+  create_pot: "Add a jar",
+  update_pot: "Change a jar",
+  create_entry: "Add an entry",
+  update_entry: "Change an entry",
+  move_between_jars: "Move money between jars",
+  create_repeat: "Add a repeat",
+  update_repeat: "Change a repeat",
+  stop_repeat: "Stop a repeat",
+  create_funding_period: "Add a funding period",
+  allocate_period: "Fill a funding period",
+  record_adjustment: "Record a plan adjustment",
+  upsert_due_item: "Save a due item",
+  delete_entry: "Remove an entry",
+  delete_pot: "Remove a jar",
+  restore: "Restore a deleted item",
+};
+
 function formatTimestamp(iso: string) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -53,6 +80,8 @@ function SettingsPage() {
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [planningSetupOpen, setPlanningSetupOpen] = useState(false);
   const [createdRawToken, setCreatedRawToken] = useState<string | null>(null);
+  const [revokingToken, setRevokingToken] = useState<{ id: string; name: string } | null>(null);
+  const [removingRule, setRemovingRule] = useState<{ id: string; pattern: string } | null>(null);
   const [reviewPersonByFact, setReviewPersonByFact] = useState<Record<string, string | undefined>>({});
   const [selectedReviewIds, setSelectedReviewIds] = useState<string[]>([]);
   const [rulePattern, setRulePattern] = useState("");
@@ -151,7 +180,11 @@ function SettingsPage() {
       void queryClient.invalidateQueries({ queryKey: ["pot", token] });
       void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
       void queryClient.invalidateQueries({ queryKey: ["pot-audit", token] });
-      notify.ok(vars.decision === "confirmed" ? "Change request applied" : "Change request rejected");
+      notify.ok(
+        vars.decision === "confirmed"
+          ? "Change applied"
+          : "Change rejected. Nothing in the jar changed.",
+      );
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -179,7 +212,7 @@ function SettingsPage() {
       setTokenModalOpen(false);
       tokenForm.resetFields();
       void queryClient.invalidateQueries({ queryKey: ["pot-api-tokens", token] });
-      notify.ok("API token created — copy it now, it won't be shown again");
+      notify.ok("Token created. Copy it now. It won't be shown again.");
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -217,7 +250,7 @@ function SettingsPage() {
       void queryClient.invalidateQueries({ queryKey: ["pot", token] });
       void queryClient.invalidateQueries({ queryKey: ["pot-planning", token] });
       notify.ok(
-        result.booked === 1 ? "Import confirmed and booked" : `${result.booked} imports confirmed`,
+        result.booked === 1 ? "Review row saved" : `${result.booked} review rows saved`,
       );
     },
     onError: (err: Error) => {
@@ -233,8 +266,8 @@ function SettingsPage() {
       void queryClient.invalidateQueries({ queryKey: ["pot-review-queue", token] });
       notify.ok(
         result.dismissed === 1
-          ? "Staged import dismissed"
-          : `${result.dismissed} staged imports dismissed`,
+          ? "Import left out of the jar"
+          : `${result.dismissed} imports left out of the jar`,
       );
     },
     onError: (err: Error) => notify.fail(err.message),
@@ -273,7 +306,7 @@ function SettingsPage() {
             showIcon
             closable
             onClose={() => setCreatedRawToken(null)}
-            message="Copy your new API token now — it won't be shown again"
+            message="Copy this token now. It won't be shown again."
             description={<code className="break-all text-xs">{createdRawToken}</code>}
           />
         )}
@@ -286,7 +319,7 @@ function SettingsPage() {
               label: (
                 <span className="inline-flex items-center gap-2 font-semibold">
                   <Inbox size={15} />
-                  Review queue (imports & MCP changes)
+                  Review queue
                 </span>
               ),
               children: reviewQuery.isLoading || changesQuery.isLoading ? (
@@ -296,10 +329,14 @@ function SettingsPage() {
                 <p className="jar-empty">Nothing waiting for review.</p>
               ) : (
                 <div className="space-y-3">
+                  <p className="m-0 text-xs text-muted-foreground">
+                    Imported rows and requested changes wait here until you book them, link a
+                    duplicate, or leave them out.
+                  </p>
                   {changesQuery.data && changesQuery.data.length > 0 && (
                     <div className="space-y-2">
                       <div className="text-xs font-semibold uppercase text-muted-foreground">
-                        MCP change requests
+                        Changes waiting for you
                       </div>
                       {changesQuery.data.map((req) => (
                         <div
@@ -309,7 +346,9 @@ function SettingsPage() {
                         >
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <Tag color={req.kind === "delete" ? "red" : "purple"}>{req.tool}</Tag>
+                              <Tag color={req.kind === "delete" ? "red" : "purple"}>
+                                {CHANGE_TOOL_LABEL[req.tool] ?? req.tool}
+                              </Tag>
                               <span className="text-xs text-muted-foreground">
                                 {formatTimestamp(req.created_at)}
                               </span>
@@ -330,7 +369,7 @@ function SettingsPage() {
                                 })
                               }
                             >
-                              Confirm
+                              Apply
                             </Button>
                             <Button
                               size="small"
@@ -350,63 +389,81 @@ function SettingsPage() {
                     </div>
                   )}
                   {(reviewQuery.data ?? []).length > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Checkbox
-                        checked={
-                          selectedReviewIds.length > 0 &&
-                          selectedReviewIds.length === (reviewQuery.data ?? []).length
-                        }
-                        indeterminate={
-                          selectedReviewIds.length > 0 &&
-                          selectedReviewIds.length < (reviewQuery.data ?? []).length
-                        }
-                        onChange={(e) =>
-                          setSelectedReviewIds(
-                            e.target.checked ? (reviewQuery.data ?? []).map((item) => item.id) : [],
-                          )
-                        }
-                      >
-                        Select all
-                      </Checkbox>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                          size="small"
-                          type="primary"
-                          disabled={
-                            selectedReviewIds.length === 0 ||
-                            (reviewQuery.data ?? []).some((item) => {
-                              if (!selectedReviewIds.includes(item.id)) return false;
-                              const pickedPersonId =
-                                reviewPersonByFact[item.id] ?? item.personId ?? null;
-                              return data.settings.person_required && !pickedPersonId;
-                            })
+                    <div className="space-y-2">
+                      {(reviewQuery.data ?? []).length === 100 && (
+                        <p className="m-0 text-xs text-muted-foreground">
+                          Showing the newest 100. Older rows stay waiting.
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Checkbox
+                          checked={
+                            selectedReviewIds.length > 0 &&
+                            selectedReviewIds.length === (reviewQuery.data ?? []).length
                           }
-                          loading={confirmFactMutation.isPending}
-                          onClick={() => {
-                            const personByFactId: Record<string, string | null> = {};
-                            for (const item of reviewQuery.data ?? []) {
-                              if (!selectedReviewIds.includes(item.id)) continue;
-                              personByFactId[item.id] =
-                                reviewPersonByFact[item.id] ?? item.personId ?? null;
+                          indeterminate={
+                            selectedReviewIds.length > 0 &&
+                            selectedReviewIds.length < (reviewQuery.data ?? []).length
+                          }
+                          onChange={(e) =>
+                            setSelectedReviewIds(
+                              e.target.checked ? (reviewQuery.data ?? []).map((item) => item.id) : [],
+                            )
+                          }
+                        >
+                          Select all shown
+                        </Checkbox>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            size="small"
+                            type="primary"
+                            disabled={
+                              selectedReviewIds.length === 0 ||
+                              (reviewQuery.data ?? []).some((item) => {
+                                if (!selectedReviewIds.includes(item.id)) return false;
+                                const pickedPersonId =
+                                  reviewPersonByFact[item.id] ?? item.personId ?? null;
+                                return data.settings.person_required && !pickedPersonId;
+                              })
                             }
-                            confirmFactMutation.mutate({
-                              factIds: selectedReviewIds,
-                              personByFactId,
-                              treatMatchedPostedAsSame: true,
-                            });
-                          }}
-                        >
-                          Confirm selected
-                        </Button>
-                        <Button
-                          size="small"
-                          disabled={selectedReviewIds.length === 0}
-                          loading={dismissFactMutation.isPending}
-                          onClick={() => dismissFactMutation.mutate(selectedReviewIds)}
-                        >
-                          Dismiss selected
-                        </Button>
+                            loading={confirmFactMutation.isPending}
+                            onClick={() => {
+                              const personByFactId: Record<string, string | null> = {};
+                              for (const item of reviewQuery.data ?? []) {
+                                if (!selectedReviewIds.includes(item.id)) continue;
+                                personByFactId[item.id] =
+                                  reviewPersonByFact[item.id] ?? item.personId ?? null;
+                              }
+                              confirmFactMutation.mutate({
+                                factIds: selectedReviewIds,
+                                personByFactId,
+                                treatMatchedPostedAsSame: true,
+                              });
+                            }}
+                          >
+                            Book selected
+                          </Button>
+                          <Button
+                            size="small"
+                            disabled={selectedReviewIds.length === 0}
+                            loading={dismissFactMutation.isPending}
+                            onClick={() => dismissFactMutation.mutate(selectedReviewIds)}
+                          >
+                            Don't book selected
+                          </Button>
+                        </div>
                       </div>
+                      {selectedReviewIds.length > 0 &&
+                        (reviewQuery.data ?? []).some(
+                          (item) =>
+                            selectedReviewIds.includes(item.id) &&
+                            item.matchedEntryState === "posted",
+                        ) && (
+                          <p className="m-0 text-xs text-muted-foreground">
+                            Possible duplicates in this selection will be linked to the existing
+                            entry, not booked again.
+                          </p>
+                        )}
                     </div>
                   )}
                   {(reviewQuery.data ?? []).map((item) => {
@@ -436,13 +493,15 @@ function SettingsPage() {
                                 {formatCurrency(data.pot.currency_symbol, item.amount)}
                               </span>
                               <span>{item.merchant || item.note || "Imported row"}</span>
-                              <Tag>{item.sourceKind}</Tag>
-                              {item.entryState === "pending" && <Tag color="gold">pending</Tag>}
+                              <Tag>{item.sourceKind === "integration" ? "Connection" : "Upload"}</Tag>
+                              {item.entryState === "pending" && (
+                                <Tag color="gold">Not posted yet</Tag>
+                              )}
                               {item.matchedEntryState === "pending" && (
-                                <Tag color="blue">matches pending</Tag>
+                                <Tag color="blue">Matches a pending entry</Tag>
                               )}
                               {item.matchedEntryState === "posted" && (
-                                <Tag color="orange">possible duplicate</Tag>
+                                <Tag color="orange">Looks already booked</Tag>
                               )}
                             </div>
                             <div className="text-xs text-muted-foreground">
@@ -454,7 +513,7 @@ function SettingsPage() {
                           {data.settings.person_required && (
                             <Select
                               size="small"
-                              placeholder="Pick person"
+                              placeholder="Who"
                               style={{ minWidth: 120 }}
                               value={pickedPersonId ?? undefined}
                               onChange={(val) =>
@@ -478,7 +537,7 @@ function SettingsPage() {
                               })
                             }
                           >
-                            {item.matchedEntryState === "posted" ? "Link duplicate" : "Confirm"}
+                            {item.matchedEntryState === "posted" ? "Link to existing" : "Book"}
                           </Button>
                           {item.matchedEntryState === "posted" && (
                             <Button
@@ -493,7 +552,7 @@ function SettingsPage() {
                                 })
                               }
                             >
-                              Add as new
+                              Book as new
                             </Button>
                           )}
                           <Button
@@ -501,7 +560,7 @@ function SettingsPage() {
                             loading={dismissFactMutation.isPending}
                             onClick={() => dismissFactMutation.mutate([item.id])}
                           >
-                            Dismiss
+                            Don't book
                           </Button>
                         </div>
                       </div>
@@ -515,27 +574,26 @@ function SettingsPage() {
               label: (
                 <span className="inline-flex items-center gap-2 font-semibold">
                   <Filter size={15} />
-                  Merchant pot rules
+                  Merchant rules
                 </span>
               ),
               children: (
                 <div className="space-y-3">
                   <p className="text-xs text-muted-foreground">
-                    Automatically route imported transactions matching a merchant name to a
-                    specific sub-jar.
+                    Send imported rows that match a merchant name to a jar.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
                       size="small"
                       style={{ flex: "1 1 180px" }}
-                      placeholder="Merchant text (e.g. Whole Foods)"
+                      placeholder="Merchant name, e.g. Whole Foods"
                       value={rulePattern}
                       onChange={(e) => setRulePattern(e.target.value)}
                     />
                     <Select
                       size="small"
                       style={{ minWidth: 160 }}
-                      placeholder="Route to pot"
+                      placeholder="Put in this jar"
                       value={ruleTargetPotId}
                       onChange={(val) => setRuleTargetPotId(val)}
                       options={[
@@ -581,7 +639,9 @@ function SettingsPage() {
                             size="small"
                             danger
                             loading={deleteRuleMutation.isPending}
-                            onClick={() => deleteRuleMutation.mutate(rule.id)}
+                            onClick={() =>
+                              setRemovingRule({ id: rule.id, pattern: rule.merchantPattern })
+                            }
                           >
                             Remove
                           </Button>
@@ -628,7 +688,7 @@ function SettingsPage() {
                             </div>
                             <div className="mt-0.5 flex flex-wrap gap-1">
                               {t.scopes.map((s) => (
-                                <Tag key={s}>{s}</Tag>
+                                <Tag key={s}>{SCOPE_LABEL[s] ?? s}</Tag>
                               ))}
                             </div>
                           </div>
@@ -637,7 +697,7 @@ function SettingsPage() {
                               size="small"
                               danger
                               loading={revokeTokenMutation.isPending}
-                              onClick={() => revokeTokenMutation.mutate(t.id)}
+                              onClick={() => setRevokingToken({ id: t.id, name: t.name })}
                             >
                               Revoke
                             </Button>
@@ -789,6 +849,9 @@ function SettingsPage() {
         centered
         destroyOnHidden
       >
+        <p className="mb-3 text-xs text-muted-foreground">
+          You'll see the token once, after you create it. Copy it then.
+        </p>
         <Form
           form={tokenForm}
           layout="vertical"
@@ -799,14 +862,14 @@ function SettingsPage() {
           <Form.Item name="name" label="Token name" rules={[{ required: true }]}>
             <Input maxLength={80} placeholder="e.g. Monthly statement sync" />
           </Form.Item>
-          <Form.Item name="scopes" label="Scopes" rules={[{ required: true }]}>
+          <Form.Item name="scopes" label="This token can" rules={[{ required: true }]}>
             <Checkbox.Group
               options={[
-                { label: "pots:read", value: "pots:read" },
-                { label: "pots:write (staged for review)", value: "pots:write" },
-                { label: "pots:import (stage rows)", value: "pots:import" },
-                { label: "pots:delete (staged soft delete)", value: "pots:delete" },
-                { label: "pots:confirm (off by default)", value: "pots:confirm" },
+                { label: SCOPE_LABEL["pots:read"], value: "pots:read" },
+                { label: SCOPE_LABEL["pots:write"], value: "pots:write" },
+                { label: SCOPE_LABEL["pots:import"], value: "pots:import" },
+                { label: SCOPE_LABEL["pots:delete"], value: "pots:delete" },
+                { label: SCOPE_LABEL["pots:confirm"], value: "pots:confirm" },
               ]}
             />
           </Form.Item>
@@ -815,6 +878,36 @@ function SettingsPage() {
           </Button>
         </Form>
       </Modal>
+
+      <ConfirmDialog
+        open={revokingToken !== null}
+        onOpenChange={(open) => !open && setRevokingToken(null)}
+        title={revokingToken ? `Revoke ${revokingToken.name}?` : "Revoke this token?"}
+        description="Anything using this token stops working immediately. You can't turn it back on."
+        confirmLabel="Revoke it"
+        destructive
+        pending={revokeTokenMutation.isPending}
+        onConfirm={() => {
+          if (!revokingToken) return;
+          revokeTokenMutation.mutate(revokingToken.id);
+          setRevokingToken(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={removingRule !== null}
+        onOpenChange={(open) => !open && setRemovingRule(null)}
+        title={removingRule ? `Remove the rule for ${removingRule.pattern}?` : "Remove this rule?"}
+        description="Imported rows will stop going to that jar automatically. You can't restore this rule."
+        confirmLabel="Remove it"
+        destructive
+        pending={deleteRuleMutation.isPending}
+        onConfirm={() => {
+          if (!removingRule) return;
+          deleteRuleMutation.mutate(removingRule.id);
+          setRemovingRule(null);
+        }}
+      />
     </OwnerOnly>
   );
 }

@@ -34,7 +34,7 @@ describe("everyFactHasPerson", () => {
 });
 
 describe("formatChangeLines", () => {
-  it("describes replacing a booked row", () => {
+  it("describes replacing an entry", () => {
     const lines = formatChangeLines(
       {
         proposalId: "11111111-1111-4111-8111-111111111111",

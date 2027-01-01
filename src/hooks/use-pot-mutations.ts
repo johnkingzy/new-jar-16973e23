@@ -158,7 +158,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
     mutationFn: (ruleId: string) => cancelRecurringFn({ data: { token, ruleId } }),
     onSuccess: () => {
       invalidate();
-      notify.ok("Repeat stopped — past entries stay");
+      notify.ok("Repeat stopped. Past payments stay.");
     },
     onError,
   });
@@ -306,7 +306,7 @@ export function usePotMutations(token: string, potId: string | undefined, callba
       invalidate();
       queryClient.invalidateQueries({ queryKey: ["linkable-jars"] });
       queryClient.invalidateQueries({ queryKey: ["my-jars"] });
-      notify.ok("Sub-jar unlinked — it's now a standalone jar");
+      notify.ok("Sub-jar unlinked. It still works on its own.");
     },
     onError,
   });

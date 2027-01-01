@@ -109,7 +109,7 @@ function JarsPage() {
     if (!pendingJar) return;
     declinePendingClaim(pendingJar.token);
     setPendingJar(null);
-    notify.info("Skipped. You'll need that jar's link to add it later.");
+    notify.info("Not added. You'll need that jar's link to add it later.");
   };
 
   const forget = async () => {

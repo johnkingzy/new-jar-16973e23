@@ -170,7 +170,7 @@ export function ShareManager({ links, people, onCreate, onRevoke }: ShareManager
                           setRevoking(null);
                         }}
                       >
-                        Confirm revoke
+                        Revoke it
                       </Button>
                       <Button size="small" onClick={() => setRevoking(null)}>
                         Cancel

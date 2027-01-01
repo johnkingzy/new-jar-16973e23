@@ -153,7 +153,7 @@ function PlanPage() {
       invalidatePlan();
       notify.ok(
         res.shortfallCents > 0
-          ? "Filled in priority order — shortfall remains"
+          ? "Filled in priority order. A shortfall remains."
           : "Filled pots from plan",
       );
     },
@@ -190,7 +190,7 @@ function PlanPage() {
       setCutModalOpen(false);
       cutForm.resetFields();
       invalidatePlan();
-      notify.ok("Shortfall cut recorded");
+      notify.ok("Pot amount lowered");
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -222,7 +222,7 @@ function PlanPage() {
       setBorrowModalOpen(false);
       borrowForm.resetFields();
       invalidatePlan();
-      notify.ok("Borrow recorded");
+      notify.ok("Money moved");
     },
     onError: (err: Error) => notify.fail(err.message),
   });
@@ -443,11 +443,11 @@ function PlanPage() {
             <div className="space-y-2">
               {planData && planData.shortfallSuggestions.length > 0 && (
                 <div className="text-xs">
-                  Suggestion (by fill priority — never applied automatically):{" "}
+                  Suggestion, by fill priority. Nothing is applied until you lower a pot:{" "}
                   {planData.shortfallSuggestions
                     .map(
                       (s) =>
-                        `cut ${s.potName} by ${formatCurrency(symbol, s.suggestedCutCents)} (to ${formatCurrency(symbol, s.afterCutCents)})`,
+                        `lower ${s.potName} by ${formatCurrency(symbol, s.suggestedCutCents)} (to ${formatCurrency(symbol, s.afterCutCents)})`,
                     )
                     .join(", ")}
                   .
@@ -467,7 +467,7 @@ function PlanPage() {
                     setCutModalOpen(true);
                   }}
                 >
-                  Cut allocation
+                  Cover shortfall
                 </Button>
               )}
             </div>
@@ -694,7 +694,7 @@ function PlanPage() {
           <Form.Item name="periodDate" label="Date" rules={[{ required: true }]}>
             <DatePicker format="YYYY-MM-DD" style={{ width: "100%" }} allowClear={false} />
           </Form.Item>
-          <Form.Item name="cadence" label="Cadence" rules={[{ required: true }]}>
+          <Form.Item name="cadence" label="How often" rules={[{ required: true }]}>
             <Select options={CADENCE_OPTIONS} />
           </Form.Item>
           <Form.Item name="expectedMajor" label="Expected amount" rules={[{ required: true }]}>
@@ -735,7 +735,11 @@ function PlanPage() {
           <Form.Item name="carryRule" label="Carry-forward rule" rules={[{ required: true }]}>
             <Select options={CARRY_OPTIONS} />
           </Form.Item>
-          <Form.Item name="carryCapMajor" label="Carry cap (optional)">
+          <Form.Item
+            name="carryCapMajor"
+            label="Carry cap (optional)"
+            extra="Leftover above this amount does not carry into the next period."
+          >
             <InputNumber min={0} precision={2} prefix={symbol} style={{ width: "100%" }} />
           </Form.Item>
           <Form.Item
@@ -757,7 +761,7 @@ function PlanPage() {
       <Modal
         open={cutModalOpen}
         onCancel={() => setCutModalOpen(false)}
-        title="Cut allocation"
+        title="Cover shortfall"
         footer={null}
         centered
         destroyOnHidden
@@ -768,19 +772,24 @@ function PlanPage() {
           requiredMark={false}
           onFinish={(values) => cutMutation.mutate(values)}
         >
-          <Form.Item name="potId" label="Pot to cut" rules={[{ required: true }]}>
+          <Form.Item name="potId" label="Pot to lower" rules={[{ required: true }]}>
             <Select
               options={(planData?.rows ?? []).map((r) => ({ value: r.potId, label: r.potName }))}
             />
           </Form.Item>
-          <Form.Item name="newAllocatedMajor" label="New amount" rules={[{ required: true }]}>
+          <Form.Item
+            name="newAllocatedMajor"
+            label="New amount for this pot"
+            extra="Must be less than the current planned or allocated amount. The difference covers the shortfall."
+            rules={[{ required: true }]}
+          >
             <InputNumber min={0} precision={2} prefix={symbol} style={{ width: "100%" }} />
           </Form.Item>
           <Form.Item name="reason" label="Reason">
             <Input maxLength={200} placeholder="e.g. Shortfall cut" />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={cutMutation.isPending}>
-            Record cut
+            Lower this pot
           </Button>
         </Form>
       </Modal>
@@ -819,7 +828,7 @@ function PlanPage() {
             <Input maxLength={200} placeholder="e.g. Covered bills before next pay" />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={borrowMutation.isPending}>
-            Record borrow
+            Move the money
           </Button>
         </Form>
       </Modal>
@@ -852,7 +861,7 @@ function PlanPage() {
             <Input maxLength={200} placeholder="e.g. Restored from savings" />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={restoreMutation.isPending}>
-            Restore borrow
+            Restore it
           </Button>
         </Form>
       </Modal>

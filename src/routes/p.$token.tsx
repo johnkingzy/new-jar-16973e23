@@ -307,7 +307,7 @@ function JarShell() {
     if (!hasEntries && !next) return "Ready when you are. Add money or log your first expense.";
     if (status === "owe") {
       return next
-        ? `Running short — next up is ${formatCurrency(pot.currency_symbol, next.amount)} on ${formatDay(next.date)}${nextPerson ? ` (${nextPerson.name})` : ""}.`
+        ? `Running short. Next up is ${formatCurrency(pot.currency_symbol, next.amount)} on ${formatDay(next.date)}${nextPerson ? ` (${nextPerson.name})` : ""}.`
         : "More has gone out than come in.";
     }
     if (next) {
